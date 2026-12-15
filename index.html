@@ -209,32 +209,44 @@ body[data-view="debug"] .chat-layout,
 body[data-view="debug"] .samples-layout,
 body[data-view="debug"] .cases-layout,
 body[data-view="debug"] .evals-layout,
-body[data-view="debug"] .monitor-layout{display:none}
+body[data-view="debug"] .monitor-layout,
+body[data-view="debug"] .experiments-layout{display:none}
 body[data-view="chat"] .layout,
 body[data-view="chat"] .samples-layout,
 body[data-view="chat"] .cases-layout,
 body[data-view="chat"] .evals-layout,
-body[data-view="chat"] .monitor-layout{display:none}
+body[data-view="chat"] .monitor-layout,
+body[data-view="chat"] .experiments-layout{display:none}
 body[data-view="samples"] .layout,
 body[data-view="samples"] .chat-layout,
 body[data-view="samples"] .cases-layout,
 body[data-view="samples"] .evals-layout,
-body[data-view="samples"] .monitor-layout{display:none}
+body[data-view="samples"] .monitor-layout,
+body[data-view="samples"] .experiments-layout{display:none}
 body[data-view="cases"] .layout,
 body[data-view="cases"] .chat-layout,
 body[data-view="cases"] .samples-layout,
 body[data-view="cases"] .evals-layout,
-body[data-view="cases"] .monitor-layout{display:none}
+body[data-view="cases"] .monitor-layout,
+body[data-view="cases"] .experiments-layout{display:none}
 body[data-view="evals"] .layout,
 body[data-view="evals"] .chat-layout,
 body[data-view="evals"] .samples-layout,
 body[data-view="evals"] .cases-layout,
-body[data-view="evals"] .monitor-layout{display:none}
+body[data-view="evals"] .monitor-layout,
+body[data-view="evals"] .experiments-layout{display:none}
 body[data-view="monitor"] .layout,
 body[data-view="monitor"] .chat-layout,
 body[data-view="monitor"] .samples-layout,
 body[data-view="monitor"] .cases-layout,
-body[data-view="monitor"] .evals-layout{display:none}
+body[data-view="monitor"] .evals-layout,
+body[data-view="monitor"] .experiments-layout{display:none}
+body[data-view="experiments"] .layout,
+body[data-view="experiments"] .chat-layout,
+body[data-view="experiments"] .samples-layout,
+body[data-view="experiments"] .cases-layout,
+body[data-view="experiments"] .evals-layout,
+body[data-view="experiments"] .monitor-layout{display:none}
 
 /* ======================= Chatbot ======================= */
 .chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
@@ -243,8 +255,9 @@ body[data-view="samples"]{height:100vh;overflow:hidden}
 body[data-view="cases"]{height:100vh;overflow:hidden}
 body[data-view="evals"]{height:100vh;overflow:hidden}
 body[data-view="monitor"]{height:100vh;overflow:hidden}
+body[data-view="experiments"]{height:100vh;overflow:hidden}
 @media (max-width:900px){
-  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"],body[data-view="monitor"]{height:auto;overflow:auto}
+  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"],body[data-view="monitor"],body[data-view="experiments"]{height:auto;overflow:auto}
 }
 @media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
 @media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
@@ -684,6 +697,20 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .mon-item .meta{font-size:12px;color:var(--muted)}
 .mon-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 
+
+/* ======================= 对比实验 ======================= */
+.experiments-layout{display:grid;grid-template-columns:1fr;gap:14px;padding:14px;flex:1;min-height:0}
+.experiments-layout .exp-card{max-height:calc(100vh - 88px);overflow:auto}
+.exp-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.exp-grid{grid-template-columns:1fr}}
+.exp-col{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff}
+.exp-col h4{margin:0 0 8px;font-size:13px}
+.exp-notice{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#9a3412;line-height:1.55;margin:8px 0 12px}
+.exp-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;margin-bottom:8px}
+.exp-item .q{font-weight:600}
+.exp-item .meta{font-size:12px;color:var(--muted)}
+.mon-alert-list{display:grid;gap:8px;margin-top:8px}
+
 </style>
 </head>
 <body data-view="debug">
@@ -699,6 +726,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <button type="button" data-view="cases">Case 池</button>
     <button type="button" data-view="evals">离线评测</button>
     <button type="button" data-view="monitor">在线监控</button>
+    <button type="button" data-view="experiments">对比实验</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -899,6 +927,8 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     </div>
     <div class="case-actions">
       <button type="button" class="btn small" id="caseRefresh">刷新</button>
+      <button type="button" class="btn small" id="caseBatchAutoBtn">批量自动建议</button>
+      <button type="button" class="btn small" id="caseBatchRefluxBtn">批量回流已归因</button>
       <span class="sp"></span>
       <span class="hint" id="caseListHint">来自样本加入或 Chatbot 反馈</span>
     </div>
@@ -934,6 +964,13 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 <main class="monitor-layout" id="monitorView">
   <section class="card mon-card" id="monMain">
     <div class="samp-empty">加载在线监控…</div>
+  </section>
+</main>
+
+
+<main class="experiments-layout" id="experimentsView">
+  <section class="card exp-card" id="expMain">
+    <div class="samp-empty">加载对比实验…</div>
   </section>
 </main>
 
@@ -2123,7 +2160,7 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals' && v !== 'monitor') v = 'debug';
+  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals' && v !== 'monitor' && v !== 'experiments') v = 'debug';
   document.body.dataset.view = v;
   $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
@@ -2132,11 +2169,12 @@ function switchView(v){
   if (v === 'cases'){ casesLoad(); }
   if (v === 'evals'){ evalsLoad(); }
   if (v === 'monitor'){ monLoad(); } else if (typeof monClearTimer === 'function'){ monClearTimer(); }
+  if (v === 'experiments'){ expLoad(); }
 }
 function initViewTabs(){
   $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals' || location.hash === '#monitor') switchView(location.hash.slice(1));
+    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals' || location.hash === '#monitor' || location.hash === '#experiments') switchView(location.hash.slice(1));
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
@@ -2146,6 +2184,7 @@ function initViewTabs(){
   if (location.hash === '#cases') v = 'cases';
   if (location.hash === '#evals') v = 'evals';
   if (location.hash === '#monitor') v = 'monitor';
+  if (location.hash === '#experiments') v = 'experiments';
   switchView(v);
 }
 
@@ -4176,7 +4215,15 @@ function casesRenderDetail(){
     '</select></div></div>' +
     '<div><label>原因</label><textarea id="caseEditReason" placeholder="归因原因">' + esc(c.reason || '') + '</textarea></div>' +
     '<div><label>备注</label><textarea id="caseEditNote" placeholder="备注">' + esc(c.note || '') + '</textarea></div>' +
-    '<div><button type="button" class="btn primary" id="caseSaveBtn">保存归因</button></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+    '<button type="button" class="btn primary" id="caseSaveBtn">保存归因</button>' +
+    '<button type="button" class="btn small" id="caseAutoSuggestBtn">生成自动归因建议</button>' +
+    '<button type="button" class="btn small" id="caseApplySuggestBtn">采用建议到表单</button>' +
+    '</div>' +
+    (c.suggestedReason ? ('<div class="eval-rules" style="margin-top:10px"><b>自动建议</b>（' + esc(c.suggestedRule || '') + ' · ' + esc(c.suggestedAt || '') + '）<br>分类：' + esc((CASE_CAT_LABELS[c.suggestedCategory] || (c.suggestedCategory ? c.suggestedCategory : '保持待归因/未分类'))) + '<br>' + esc(c.suggestedReason || '') + '</div>') : '') +
+    AUTO_ATTR_RULES_HTML +
+    '<div class="case-form" style="margin-top:10px"><div class="row"><div><label>回流到评测集</label><select id="caseRefluxSuite"></select></div>' +
+    '<div><label>&nbsp;</label><button type="button" class="btn small" id="caseRefluxBtn">回流本条（需已归因）</button></div></div></div>' +
     '</div></div>' +
     (fb ? ('<div class="sec"><div class="lbl">反馈内容</div><div class="block">' +
       esc((fb.helpful === true ? '有帮助' : fb.helpful === false ? '没帮助' : '（未标记）') + (fb.text ? ('\n' + fb.text) : '')) +
@@ -4197,6 +4244,36 @@ function casesRenderDetail(){
     (c.sampleId ? ('<div style="margin-top:10px"><button type="button" class="btn small" id="caseGotoSample">在样本沉淀中查看</button></div>') : '') +
     '</div>';
 
+  const autoBtn = $('#caseAutoSuggestBtn');
+  if (autoBtn) autoBtn.onclick = async () => {
+    try { const updated = await casesApplyAutoSuggest(c); casesState.selectedId = updated.id || c.id; await casesLoad(true); casesToast('已写入建议'); }
+    catch (e) { casesToast('自动建议失败：' + e.message); }
+  };
+  const applyBtn = $('#caseApplySuggestBtn');
+  if (applyBtn) applyBtn.onclick = () => {
+    if (!c.suggestedReason) { casesToast('暂无建议，请先生成'); return; }
+    const cat = $('#caseEditCategory'); if (cat) cat.value = c.suggestedCategory || '';
+    const reason = $('#caseEditReason'); if (reason && c.suggestedReason) reason.value = c.suggestedReason;
+    if (c.suggestedCategory) { const st = $('#caseEditStatus'); if (st && st.value === 'pending') st.value = 'attributed'; }
+    casesToast('已填入表单，请确认后点保存归因');
+  };
+  const refluxSel = $('#caseRefluxSuite');
+  if (refluxSel) {
+    (async () => {
+      try { await evalsLoad(); } catch (e) {}
+      const suites = (evalsState.suites || []);
+      refluxSel.innerHTML = suites.length ? suites.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name || s.id) + '</option>').join('') : '<option value="">（请先建评测集）</option>';
+    })();
+  }
+  const refluxBtn = $('#caseRefluxBtn');
+  if (refluxBtn) refluxBtn.onclick = async () => {
+    try {
+      const sid = refluxSel && refluxSel.value;
+      const r = await casesRefluxToSuite([c.id], sid);
+      casesToast('回流完成：新增 ' + r.added + '，跳过 ' + r.skipped);
+      if (r.added && confirm('是否打开离线评测？')) switchView('evals');
+    } catch (e) { casesToast('回流失败：' + e.message); }
+  };
   const save = $('#caseSaveBtn');
   if (save) save.onclick = () => casesSaveAttribution(c.id);
   const del = $('#caseDeleteBtn');
@@ -4295,6 +4372,16 @@ function initCases(){
   bindFilter($('#caseFilterSource'));
   bindFilter($('#caseFilterKeyword'));
   if ($('#caseRefresh')) $('#caseRefresh').onclick = () => casesLoad();
+  if ($('#caseBatchAutoBtn')) $('#caseBatchAutoBtn').onclick = () => casesBatchAutoSuggest();
+  if ($('#caseBatchRefluxBtn')) $('#caseBatchRefluxBtn').onclick = async () => {
+    try { await evalsLoad(); const suites = evalsState.suites || []; if (!suites.length) { casesToast('请先建评测集'); return; }
+      let sid = evalsState.selectedSuiteId || suites[0].id;
+      if (suites.length > 1) { const pick = prompt('评测集 id（默认第一个）', sid); if (pick) sid = pick.trim(); }
+      const ids = (casesState.cases || casesState.items || []).filter(c => c.status === 'attributed').map(c => c.id);
+      const r = await casesRefluxToSuite(ids, sid); casesToast('批量回流：新增 ' + r.added + '，跳过 ' + r.skipped);
+      if (r.added && confirm('打开离线评测？')) switchView('evals');
+    } catch (e) { casesToast('批量回流失败：' + e.message); }
+  };
   if ($('#caseList')) $('#caseList').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-cid]');
     if (!li) return;
@@ -4446,6 +4533,8 @@ async function evalsReplayOne(item, versionMeta){
     chat.cfg.mockSlow = false; chat.cfg.mockError = false; chat.cfg.mockScenario = '';
     chat.cfg.contract = versionMeta.contract || chat.cfg.contract;
     if (versionMeta.agentCode) chat.cfg.agentCode = versionMeta.agentCode;
+    if (versionMeta.systemPrompt !== undefined) chat.cfg.systemPrompt = versionMeta.systemPrompt;
+    if (versionMeta.skills !== undefined) chat.cfg.skills = versionMeta.skills;
     chat.cfg.sessionId = 'eval-' + (versionMeta.runId || 'run') + '-' + (item.id || Math.random().toString(36).slice(2,6));
     let req;
     try { req = chatBuildBody(query); }
@@ -4457,7 +4546,9 @@ async function evalsReplayOne(item, versionMeta){
     delete req.body.mockSlow; delete req.body.mockError; delete req.body.mockScenario;
     turn = chatNewTurn(versionMeta.contract || chat.cfg.contract, query, req.body);
     turn.base = versionMeta.base || baseClean();
-    const {resp} = await proxyFetch('POST', req.path, { body: JSON.stringify(req.body), headers: {'Content-Type':'application/json','Accept':'text/event-stream'}, signal: ac ? ac.signal : undefined });
+    const _expHeaders = {'Content-Type':'application/json','Accept':'text/event-stream'};
+    if (versionMeta.base) _expHeaders['X-Upstream-Base'] = versionMeta.base;
+    const {resp} = await proxyFetch('POST', req.path, { body: JSON.stringify(req.body), headers: _expHeaders, signal: ac ? ac.signal : undefined });
     turn.httpStatus = resp.status;
     const ctype = resp.headers.get('content-type') || '';
     if (resp.status < 200 || resp.status >= 300 || !/text\/event-stream/i.test(ctype)){
@@ -4796,7 +4887,7 @@ const MONITOR_PERIOD_HTML = '<div class="mon-rules"><b>周期检查实际行为<
   + '关闭标签页、切换到其他标签、或关闭自动巡检后都会停止。没有服务端后台定时任务。间隔须 ≥30 秒才会启用。</div>';
 
 const monState = {
-  queries: [], runs: [], settings: { intervalSec: 0, autoEnabled: false },
+  queries: [], runs: [], settings: { intervalSec: 0, autoEnabled: false }, alerts: [],
   samples: [], sampleStats: null,
   selectedRunId: null, loading: false, running: false,
   timerId: null, trendGrain: 'day',
@@ -4973,11 +5064,13 @@ async function monLoad(){
     monState.queries = Array.isArray(mon.queries) ? mon.queries : [];
     monState.runs = Array.isArray(mon.runs) ? mon.runs : [];
     monState.settings = mon.settings || { intervalSec: 0, autoEnabled: false };
+    monState.alerts = Array.isArray(mon.alerts) ? mon.alerts : [];
     if (!monState.runs.some(r => r.id === monState.selectedRunId)) {
       monState.selectedRunId = monState.runs[0] ? monState.runs[0].id : null;
     }
     monRender();
     monSyncTimer();
+    try { await monCheckAndRaiseAlerts({ source: 'onload', toast: false }); const m2 = await monApi(''); monState.alerts = Array.isArray(m2.alerts) ? m2.alerts : monState.alerts; monRender(); } catch (e) { console.warn(e); }
   } catch (e) {
     monToast('加载监控失败：' + e.message);
   } finally {
@@ -4995,7 +5088,7 @@ function monRender(){
   parts.push('<h3 style="margin:0">在线监控</h3>');
   parts.push('<button type="button" class="btn small" id="monRefresh">刷新</button>');
   parts.push('<span class="hint">data/monitor.json · 样本来自 data/samples.json</span></div>');
-  parts.push('<p class="muted small" style="margin:0 0 8px">基于已沉淀样本做汇总与趋势；巡检用固定 Query 调用当前对话接口。不做 AB、影子、告警推送、自动归因。</p>');
+  parts.push('<p class="muted small" style="margin:0 0 8px">基于已沉淀样本做汇总与趋势；巡检用固定 Query 调用当前对话接口。告警仅本机记录不外发；AB/影子见「对比实验」标签。</p>');
   parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>样本汇总</h3>');
   parts.push('<div class="mon-stats">');
   parts.push('<div class="mon-stat"><div class="n">' + agg.sampleCount + '</div><div class="l">样本数</div></div>');
@@ -5090,6 +5183,7 @@ function monRender(){
       parts.push('</div>');
     }
   }
+  monRenderAlertsSection(parts);
   parts.push('</div></div>');
   box.innerHTML = parts.join('');
   monBind();
@@ -5135,7 +5229,14 @@ function monBind(){
     } catch (e) { monToast('保存失败：' + e.message); }
   };
   document.querySelectorAll('[data-mon-run]').forEach(el => el.onclick = () => { monState.selectedRunId = el.getAttribute('data-mon-run'); monRender(); });
-  document.querySelectorAll('[data-mon-case]').forEach(btn => btn.onclick = () => monAddFailToCase(btn.getAttribute('data-mon-case')));
+  document.querySelectorAll('[data-mon-case]').forEach(btn => btn.onclick = () => monAddFailToCase(btn.getAttribute('data-mon-case')));  const chk = document.getElementById('monCheckAlerts');
+  if (chk) chk.onclick = async () => { await monCheckAndRaiseAlerts({ source: 'manual', toast: true }); await monLoad(); };
+  document.querySelectorAll('[data-ack-alert]').forEach(btn => btn.onclick = async () => {
+    try {
+      await monApi('/alerts/' + encodeURIComponent(btn.getAttribute('data-ack-alert')), { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ status: 'acked' }) });
+      monToast('已确认告警'); await monLoad();
+    } catch (e) { monToast('确认失败：' + e.message); }
+  });
 }
 
 async function monAddFailToCase(key){
@@ -5276,6 +5377,342 @@ function initMonitor(){
 }
 
 
+/* =====================================================================
+ * 对比实验（AB / 影子）：本机 /__api__/experiments → data/experiments.json
+ * 调试页发起，不是网关分流
+ * ===================================================================== */
+const EXP_NOTICE_HTML = '<div class="exp-notice"><b>说明</b>：接口文档没有 AB 分流或影子流量接口。这里是<strong>调试页发起的对比实验</strong>：'
+  + '对同一问题分别用两组配置真实调用当前环境的对话接口（经本机代理）。不是网关分流，也不替换线上正式流量。'
+  + '影子模式下，主配置结果作为正式展示，影子配置结果只记录对比。</div>';
+
+const expState = { experiments: [], selectedId: null, loading: false, running: false };
+
+function expToast(msg){ if (typeof samplesToast === 'function') samplesToast(msg); else console.log(msg); }
+
+async function expApi(path, opts){
+  opts = opts || {};
+  const resp = await fetch('/__api__/experiments' + path, Object.assign({ cache: 'no-store' }, opts));
+  const js = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+  return js;
+}
+
+function expCfgFromForm(prefix){
+  return {
+    agentCode: (document.getElementById(prefix + 'Agent') && document.getElementById(prefix + 'Agent').value || '').trim(),
+    systemPrompt: (document.getElementById(prefix + 'Prompt') && document.getElementById(prefix + 'Prompt').value) || '',
+    skills: (document.getElementById(prefix + 'Skills') && document.getElementById(prefix + 'Skills').value) || '',
+    base: (document.getElementById(prefix + 'Base') && document.getElementById(prefix + 'Base').value || '').trim() || baseClean(),
+    contract: (document.getElementById(prefix + 'Contract') && document.getElementById(prefix + 'Contract').value) || (chat.cfg.contract || 'official'),
+  };
+}
+
+function expCfgFields(prefix, title, defaults){
+  defaults = defaults || {};
+  let h = '<div class="exp-col"><h4>' + esc(title) + '</h4><div class="mon-form">';
+  h += '<div><label>agentCode</label><input id="' + prefix + 'Agent" value="' + esc(defaults.agentCode || (chat.cfg.agentCode || 'lingxi')) + '"></div>';
+  h += '<div><label>systemPrompt</label><textarea id="' + prefix + 'Prompt">' + esc(defaults.systemPrompt != null ? defaults.systemPrompt : (chat.cfg.systemPrompt || '')) + '</textarea></div>';
+  h += '<div><label>skills</label><input id="' + prefix + 'Skills" value="' + esc(defaults.skills != null ? defaults.skills : (chat.cfg.skills || '')) + '"></div>';
+  h += '<div><label>BASE（可与当前页不同）</label><input id="' + prefix + 'Base" value="' + esc(defaults.base || baseClean()) + '"></div>';
+  h += '<div><label>契约</label><select id="' + prefix + 'Contract"><option value="official">正式</option><option value="compat">兼容</option></select></div>';
+  h += '</div></div>';
+  return h;
+}
+
+function expResultHtml(label, r){
+  if (!r) return '<div class="muted small">无结果</div>';
+  let h = '<div class="exp-item"><div class="q"><span class="eval-badge ' + esc(r.verdict||'') + '">' + esc(typeof evalsVerdictLabel==='function'?evalsVerdictLabel(r.verdict):(r.verdict||'')) + '</span> ' + esc(label) + '</div>';
+  h += '<div class="meta">状态 ' + esc(r.status||'') + ' · ' + esc(String(r.elapsedMs||0)) + ' ms' + (r.traceId?(' · '+esc(r.traceId)):'') + '</div>';
+  if (r.verdictReason) h += '<div class="meta">' + esc(r.verdictReason) + '</div>';
+  const tools = (r.tools||[]).map(t => t.tool).filter(Boolean);
+  if (tools.length) h += '<div class="meta">工具 ' + esc(tools.join(', ')) + '</div>';
+  if (r.answer) h += '<div class="block" style="margin-top:6px">' + esc(String(r.answer).slice(0,500)) + '</div>';
+  if (r.error) h += '<div class="chat-err" style="margin-top:6px">' + esc(r.error) + '</div>';
+  h += '</div>';
+  return h;
+}
+
+async function expLoad(){
+  if (expState.loading) return;
+  expState.loading = true;
+  try {
+    const js = await expApi('');
+    expState.experiments = Array.isArray(js.experiments) ? js.experiments : [];
+    if (!expState.experiments.some(e => e.id === expState.selectedId)) expState.selectedId = expState.experiments[0] ? expState.experiments[0].id : null;
+    expRender();
+  } catch (e) { expToast('加载实验失败：' + e.message); }
+  finally { expState.loading = false; }
+}
+
+function expRender(){
+  const box = document.getElementById('expMain'); if (!box) return;
+  const parts = [];
+  parts.push('<div class="eval-panel">');
+  parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
+  parts.push('<h3 style="margin:0">对比实验</h3>');
+  parts.push('<button type="button" class="btn small" id="expRefresh">刷新</button>');
+  parts.push('<span class="hint">data/experiments.json</span></div>');
+  parts.push(EXP_NOTICE_HTML);
+  parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>发起实验</h3>');
+  parts.push('<div class="mon-form">');
+  parts.push('<div class="row"><div><label>模式</label><select id="expMode"><option value="ab">AB 对比</option><option value="shadow">影子模式</option></select></div>');
+  parts.push('<div><label>名称（可选）</label><input id="expName" placeholder="如 prompt-v2 vs baseline"></div></div>');
+  parts.push('<div><label>同一问题</label><textarea id="expQuery" placeholder="用户问题"></textarea></div>');
+  parts.push('<div class="row"><div><label>期望包含文字</label><input id="expContains" placeholder="可选，用于判定"></div>');
+  parts.push('<div><label>期望工具</label><input id="expTools" placeholder="可选，逗号分隔"></div></div>');
+  parts.push('<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="expNotFail" checked> 期望不要失败</label>');
+  parts.push('</div>');
+  parts.push('<div class="exp-grid">');
+  parts.push(expCfgFields('expP', '主配置 / A'));
+  parts.push(expCfgFields('expV', '对比配置 / B（影子）'));
+  parts.push('</div>');
+  parts.push('<div class="mon-runbar"><button type="button" class="btn primary" id="expStart"' + (expState.running?' disabled':'') + '>' + (expState.running?'实验进行中…':'开始实验') + '</button></div>');
+  parts.push('<div class="eval-rules">判定规则复用离线评测：期望不要失败 / 包含文字 / 调用工具。</div></div>');
+  parts.push('<div class="mon-sec"><h3>历史记录</h3>');
+  if (!expState.experiments.length) parts.push('<div class="muted small">尚无实验记录。</div>');
+  else {
+    for (const e of expState.experiments.slice(0, 30)){
+      const active = e.id === expState.selectedId ? ' style="border-color:var(--brand)"' : '';
+      parts.push('<div class="exp-item"' + active + ' data-exp="' + esc(e.id) + '" style="cursor:pointer">');
+      parts.push('<div class="q">' + esc(e.mode === 'shadow' ? '影子' : 'AB') + ' · ' + esc(e.name || e.query || e.id) + ' <span class="meta">' + esc(e.status||'') + '</span></div>');
+      parts.push('<div class="meta">' + esc(e.startedAt||'') + ' · ' + esc((e.query||'').slice(0,80)) + '</div></div>');
+    }
+    const sel = expState.experiments.find(e => e.id === expState.selectedId) || expState.experiments[0];
+    if (sel){
+      parts.push('<h3 style="margin-top:14px">详情</h3>');
+      parts.push('<div class="meta">主：' + esc(JSON.stringify(sel.primary||{})) + '</div>');
+      parts.push('<div class="meta">对比：' + esc(JSON.stringify(sel.variant||{})) + '</div>');
+      parts.push('<div class="exp-grid" style="margin-top:10px">');
+      parts.push('<div>' + expResultHtml(sel.mode==='shadow'?'正式（主）':'A', sel.primaryResult) + '</div>');
+      parts.push('<div>' + expResultHtml(sel.mode==='shadow'?'影子（仅记录）':'B', sel.variantResult) + '</div>');
+      parts.push('</div>');
+    }
+  }
+  parts.push('</div></div>');
+  box.innerHTML = parts.join('');
+  const pc = document.getElementById('expPContract'); if (pc) pc.value = (chat.cfg.contract==='compat'?'compat':'official');
+  const vc = document.getElementById('expVContract'); if (vc) vc.value = (chat.cfg.contract==='compat'?'compat':'official');
+  expBind();
+}
+
+function expBind(){
+  const ref = document.getElementById('expRefresh'); if (ref) ref.onclick = () => expLoad();
+  const start = document.getElementById('expStart'); if (start) start.onclick = () => expStart();
+  document.querySelectorAll('[data-exp]').forEach(el => el.onclick = () => { expState.selectedId = el.getAttribute('data-exp'); expRender(); });
+}
+
+async function expStart(){
+  if (expState.running) { expToast('已有实验在进行'); return; }
+  if (typeof evalsReplayOne !== 'function') { expToast('缺少回放函数'); return; }
+  const query = (document.getElementById('expQuery').value || '').trim();
+  if (!query) { expToast('请填写问题'); return; }
+  const mode = (document.getElementById('expMode').value || 'ab');
+  const primary = expCfgFromForm('expP');
+  const variant = expCfgFromForm('expV');
+  if (!primary.agentCode || !variant.agentCode) { expToast('两组都需要 agentCode'); return; }
+  const expectContains = (document.getElementById('expContains').value || '').trim();
+  const expectTools = (typeof evalsParseToolsInput==='function') ? evalsParseToolsInput(document.getElementById('expTools').value||'') : [];
+  const expectNotFail = !!(document.getElementById('expNotFail') && document.getElementById('expNotFail').checked);
+  const item = { id: 'exp-item', query, expectContains, expectTools, expectNotFail };
+  const meta = {
+    mode, name: (document.getElementById('expName').value||'').trim(), query,
+    primary, variant, expectContains, expectTools, expectNotFail, status: 'running',
+  };
+  expState.running = true; expRender();
+  let exp;
+  try {
+    const created = await expApi('', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(meta) });
+    exp = created.experiment; expState.selectedId = exp.id;
+  } catch (e) {
+    expState.running = false; expToast('创建实验失败：' + e.message); expRender(); return;
+  }
+  try {
+    expToast(mode === 'shadow' ? '先跑主配置…' : '跑 A…');
+    const primaryResult = await evalsReplayOne(item, Object.assign({ runId: exp.id + '-p' }, primary));
+    expToast(mode === 'shadow' ? '再跑影子配置（仅记录）…' : '跑 B…');
+    const variantResult = await evalsReplayOne(item, Object.assign({ runId: exp.id + '-v' }, variant));
+    await expApi('/' + encodeURIComponent(exp.id), {
+      method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ primaryResult, variantResult, status:'done', finishedAt: new Date().toISOString() })
+    });
+    expToast('实验完成');
+  } catch (e) {
+    try { await expApi('/' + encodeURIComponent(exp.id), { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ status:'error', error: e.message||String(e), finishedAt: new Date().toISOString() }) }); } catch (e2) {}
+    expToast('实验失败：' + e.message);
+  }
+  expState.running = false;
+  await expLoad();
+}
+
+function initExperiments(){ /* render binds */ }
+
+/* =====================================================================
+ * 告警（落在 monitor.json alerts）+ 自动归因建议 + Case 回流评测集
+ * ===================================================================== */
+const AUTO_ATTR_RULES_HTML = '<div class="eval-rules"><b>自动归因规则（规则建议，非模型）</b>：'
+  + '<br>1) 工具列表中有 success===false，或错误/回答文本含工具失败、tool error、调用失败 → 建议「Skill/Tool 调用失败」；'
+  + '<br>2) 错误/回答/轨迹文本含上下文、截断、历史对话、context window、session 丢失等明确信号 → 建议「上下文管理异常」；'
+  + '<br>3) 拒答、答非所问等无明确程序信号的情况<strong>不</strong>自动判为意图识别，保持待归因并提示人工；'
+  + '<br>4) 其余有失败信号但无法归入以上 → 建议「其他 Harness 异常」；完全无信号 → 保持待归因。'
+  + '<br>结果仅写在建议字段，人工确认后仍需点保存归因。</div>';
+
+async function monApiAlerts(path, opts){
+  return monApi('/alerts' + path, opts);
+}
+
+function monAlertTypeFromMessage(msg){
+  if (/失败率/.test(msg)) return 'fail_rate';
+  if (/耗时/.test(msg)) return 'latency';
+  if (/Token|token/.test(msg)) return 'token';
+  return 'anomaly';
+}
+
+async function monCheckAndRaiseAlerts(opts){
+  opts = opts || {};
+  if (!monState.samples || !monState.samples.length){
+    if (opts.toast) monToast('无样本，跳过告警检查');
+    return { insufficient: true, created: [] };
+  }
+  const anom = monDetectAnomalies(monState.samples);
+  if (anom.insufficient){
+    if (opts.toast) monToast('样本不足，不生成告警');
+    return { insufficient: true, created: [] };
+  }
+  if (anom.ok){
+    if (opts.toast) monToast('未发现异常，无新告警');
+    return { insufficient: false, created: [] };
+  }
+  const alerts = anom.messages.map(m => ({
+    type: monAlertTypeFromMessage(m),
+    message: m,
+    detail: { recent: anom.recent, base: anom.base },
+    status: 'open',
+    source: opts.source || 'manual',
+  }));
+  try {
+    const js = await monApi('/alerts', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ alerts }) });
+    const created = js.alerts || [];
+    if (opts.toast) monToast('告警检查完成：本次写入/复用 ' + created.length + ' 条');
+    return { insufficient: false, created };
+  } catch (e) {
+    if (opts.toast) monToast('告警写入失败：' + e.message);
+    return { insufficient: false, created: [], error: e.message };
+  }
+}
+
+function monRenderAlertsSection(parts){
+  const alerts = monState.alerts || [];
+  parts.push('<div class="mon-sec"><h3>告警记录</h3>');
+  parts.push('<div class="mon-rules">告警由异常波动规则生成，仅本机保存，<b>不发送</b>邮件/短信/外部通知。样本不足时不生成。</div>');
+  parts.push('<div class="mon-runbar"><button type="button" class="btn small primary" id="monCheckAlerts">手动检查并生成告警</button></div>');
+  if (!alerts.length) parts.push('<div class="muted small">暂无告警。</div>');
+  else {
+    parts.push('<div class="mon-alert-list">');
+    for (const a of alerts.slice(0, 30)){
+      const cls = a.status === 'acked' ? 'na' : 'bad';
+      parts.push('<div class="mon-alert ' + cls + '">');
+      parts.push('<div><b>' + esc(a.type||'') + '</b> · ' + esc(a.status||'') + ' · ' + esc(a.createdAt||'') + '</div>');
+      parts.push('<div>' + esc(a.message||'') + '</div>');
+      if (a.status !== 'acked') parts.push('<div style="margin-top:6px"><button type="button" class="btn small" data-ack-alert="' + esc(a.id) + '">标记已确认</button></div>');
+      else if (a.ackedAt) parts.push('<div class="meta">已确认 ' + esc(a.ackedAt) + '</div>');
+      parts.push('</div>');
+    }
+    parts.push('</div>');
+  }
+  parts.push('</div>');
+}
+
+// ---- auto attribution ----
+function casesAutoSuggest(c){
+  const snap = (c && c.snapshot) || {};
+  const tools = Array.isArray(snap.tools) ? snap.tools : [];
+  const blob = [snap.query, snap.answer, snap.status, c.reason, c.note, c.feedback && c.feedback.text,
+    ...(tools.map(t => [t.tool, t.success, t.error, t.message].join(' ')))].map(x => String(x||'')).join('\n').toLowerCase();
+  const toolFail = tools.some(t => t && t.success === false);
+  const toolFailText = /工具失败|tool error|tool_fail|调用失败|skill.*fail|tool.*fail/.test(blob);
+  if (toolFail || toolFailText){
+    return { category: 'tool_failure', reason: '规则：存在工具 success=false 或失败相关文本', rule: 'tool_failure' };
+  }
+  if (/上下文|截断|context window|历史对话|session.*(丢失|过期)|context.*(fail|error|truncat)/.test(blob)){
+    return { category: 'context', reason: '规则：文本出现上下文/截断/历史相关失败信号', rule: 'context' };
+  }
+  if (/拒答|无法回答|不能回答|答非所问|guard/.test(blob)){
+    return { category: '', reason: '规则：疑似拒答/答非所问，需人工判断（不自动标为意图识别）', rule: 'needs_human' };
+  }
+  if (snap.status === 'failure' || snap.status === 'error' || snap.status === 'stopped' || (c.feedback && c.feedback.helpful === false)){
+    return { category: 'harness', reason: '规则：有失败/停止/负反馈信号，但无法归入工具或上下文', rule: 'harness' };
+  }
+  return { category: '', reason: '规则：无明显自动信号，保持待归因', rule: 'none' };
+}
+
+async function casesApplyAutoSuggest(c, opts){
+  opts = opts || {};
+  const sug = casesAutoSuggest(c);
+  const patch = {
+    suggestedCategory: sug.category,
+    suggestedReason: sug.reason,
+    suggestedRule: sug.rule,
+    suggestedAt: new Date().toISOString(),
+  };
+  // do not auto-change category/status — suggestion only
+  const resp = await fetch('/__api__/cases/' + encodeURIComponent(c.id), {
+    method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(patch), cache: 'no-store'
+  });
+  const js = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+  return js.case || Object.assign({}, c, patch);
+}
+
+async function casesBatchAutoSuggest(){
+  const pending = (casesState.items || casesState.cases || []).filter(c => (c.status || 'pending') === 'pending');
+  if (!pending.length) { casesToast('没有待归因 Case'); return; }
+  let n = 0;
+  for (const c of pending){
+    try { await casesApplyAutoSuggest(c); n++; } catch (e) { console.warn(e); }
+  }
+  casesToast('已为 ' + n + ' 条待归因 Case 写入建议');
+  await casesLoad(true);
+}
+
+async function casesRefluxToSuite(caseIds, suiteId){
+  if (!suiteId) throw new Error('请选择评测集');
+  await evalsLoad();
+  const suite = (evalsState.suites || []).find(s => s.id === suiteId);
+  if (!suite) throw new Error('评测集不存在');
+  const existing = new Set((suite.items || []).filter(it => it.source === 'case' && it.sourceId).map(it => it.sourceId));
+  let added = 0, skipped = 0;
+  for (const id of caseIds){
+    const c = (casesState.items || casesState.cases || []).find(x => x.id === id);
+    if (!c) continue;
+    if ((c.status || '') === 'ignored') { skipped++; continue; }
+    if ((c.status || '') !== 'attributed') { skipped++; continue; }
+    if (existing.has(c.id)) { skipped++; continue; }
+    const snap = c.snapshot || {};
+    const tools = (snap.tools || []).map(t => t.tool).filter(Boolean);
+    // temporarily select suite
+    const prev = evalsState.selectedSuiteId;
+    evalsState.selectedSuiteId = suiteId;
+    try {
+      await evalsAddItem({
+        query: snap.query || '',
+        expectNote: (c.reason || c.note || '') + '（回流 Case ' + c.id + '）',
+        expectContains: '',
+        expectTools: tools.slice(0, 3),
+        expectNotFail: true,
+        source: 'case',
+        sourceId: c.id,
+      });
+      existing.add(c.id);
+      added++;
+    } finally {
+      evalsState.selectedSuiteId = prev;
+    }
+  }
+  await evalsLoad();
+  return { added, skipped };
+}
+
+
 initTop();
 renderAll();
 initChat();
@@ -5283,6 +5720,7 @@ initSamples();
 initCases();
 initEvals();
 initMonitor();
+initExperiments();
 initViewTabs();
 </script>
 </body>

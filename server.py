@@ -36,11 +36,13 @@ SAMPLES_PATH = os.path.join(DATA_DIR, "samples.json")
 CASES_PATH = os.path.join(DATA_DIR, "cases.json")
 EVALS_PATH = os.path.join(DATA_DIR, "evals.json")
 MONITOR_PATH = os.path.join(DATA_DIR, "monitor.json")
+EXPERIMENTS_PATH = os.path.join(DATA_DIR, "experiments.json")
 PROXY_PREFIX = "/__proxy__"
 SAMPLES_API = "/__api__/samples"
 CASES_API = "/__api__/cases"
 EVALS_API = "/__api__/evals"
 MONITOR_API = "/__api__/monitor"
+EXPERIMENTS_API = "/__api__/experiments"
 CASE_CATEGORIES = {
     "": "未分类",
     "intent": "意图识别",
@@ -66,6 +68,7 @@ _samples_lock = threading.Lock()
 _cases_lock = threading.Lock()
 _evals_lock = threading.Lock()
 _monitor_lock = threading.Lock()
+_experiments_lock = threading.Lock()
 
 
 def _ensure_data_dir():
@@ -166,6 +169,7 @@ def _sanitize_case(obj, partial=False):
     allow = {
         "id", "createdAt", "updatedAt", "source", "sampleId", "turnId",
         "category", "status", "reason", "note", "feedback", "snapshot",
+        "suggestedCategory", "suggestedReason", "suggestedAt", "suggestedRule",
     }
     out = {k: obj[k] for k in allow if k in obj}
     if not partial:
@@ -529,6 +533,7 @@ def _empty_monitor_store():
         "queries": [],
         "runs": [],
         "settings": {"intervalSec": 0, "autoEnabled": False},
+        "alerts": [],
     }
 
 
@@ -555,6 +560,8 @@ def _load_monitor_unlocked():
             "intervalSec": int(settings.get("intervalSec") or 0),
             "autoEnabled": bool(settings.get("autoEnabled")),
         }
+        alerts = obj.get("alerts") if isinstance(obj.get("alerts"), list) else []
+        out["alerts"] = alerts
         return out
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return _empty_monitor_store()
@@ -651,6 +658,104 @@ def _monitor_stats(store):
         "queryCount": len(store.get("queries") or []),
         "runCount": len(store.get("runs") or []),
     }
+
+
+def _empty_experiments_store():
+    return {"version": 1, "experiments": []}
+
+
+def _load_experiments_unlocked():
+    _ensure_data_dir()
+    if not os.path.exists(EXPERIMENTS_PATH):
+        return _empty_experiments_store()
+    try:
+        with open(EXPERIMENTS_PATH, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return _empty_experiments_store()
+        obj = json.loads(raw)
+        if not isinstance(obj, dict):
+            return _empty_experiments_store()
+        exps = obj.get("experiments") if isinstance(obj.get("experiments"), list) else []
+        return {"version": int(obj.get("version") or 1), "experiments": exps}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return _empty_experiments_store()
+
+
+def _save_experiments_unlocked(store):
+    _ensure_data_dir()
+    tmp = EXPERIMENTS_PATH + ".tmp"
+    data = json.dumps(store, ensure_ascii=False, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, EXPERIMENTS_PATH)
+
+
+def _sanitize_experiment(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("实验记录必须是对象")
+    _secret_walk(obj)
+    allow = {
+        "id", "mode", "name", "query", "startedAt", "finishedAt", "status",
+        "primary", "variant", "primaryResult", "variantResult", "expectContains",
+        "expectTools", "expectNotFail", "note", "error",
+    }
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        mode = out.get("mode") or "ab"
+        if mode not in ("ab", "shadow"):
+            raise ValueError("mode 必须是 ab / shadow")
+        out["mode"] = mode
+        if not str(out.get("query") or "").strip():
+            raise ValueError("缺少 query")
+        out["query"] = str(out["query"]).strip()
+        st = out.get("status") or "running"
+        if st not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        out["status"] = st
+    else:
+        if "mode" in out and out["mode"] not in ("ab", "shadow"):
+            raise ValueError("mode 必须是 ab / shadow")
+        if "status" in out and out["status"] not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        if "query" in out:
+            if not str(out.get("query") or "").strip():
+                raise ValueError("query 不能为空")
+            out["query"] = str(out["query"]).strip()
+    if "expectTools" in out and out["expectTools"] is not None:
+        if isinstance(out["expectTools"], str):
+            out["expectTools"] = [x.strip() for x in out["expectTools"].split(",") if x.strip()]
+        if not isinstance(out["expectTools"], list):
+            raise ValueError("expectTools 必须是数组")
+        out["expectTools"] = [str(x) for x in out["expectTools"] if str(x).strip()]
+    if "expectNotFail" in out:
+        out["expectNotFail"] = bool(out["expectNotFail"])
+    return out
+
+
+def _sanitize_alert(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("告警必须是对象")
+    _secret_walk(obj)
+    allow = {"id", "createdAt", "type", "message", "detail", "status", "ackedAt", "source"}
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        if not str(out.get("type") or "").strip():
+            raise ValueError("缺少 type")
+        out["type"] = str(out["type"]).strip()
+        if not str(out.get("message") or "").strip():
+            raise ValueError("缺少 message")
+        out["message"] = str(out["message"]).strip()
+        st = out.get("status") or "open"
+        if st not in ("open", "acked"):
+            raise ValueError("status 必须是 open / acked")
+        out["status"] = st
+    else:
+        if "status" in out and out["status"] not in ("open", "acked"):
+            raise ValueError("status 必须是 open / acked")
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1268,11 +1373,13 @@ class Handler(BaseHTTPRequestHandler):
                     runs = sorted(store["runs"], key=lambda r: r.get("startedAt") or "", reverse=True)
                     settings = store.get("settings") or {"intervalSec": 0, "autoEnabled": False}
                     stats = _monitor_stats(store)
+                alerts = sorted(store.get("alerts") or [], key=lambda a: a.get("createdAt") or "", reverse=True)
                 return self._json(200, {
                     "queries": queries,
                     "runs": runs,
                     "settings": settings,
                     "stats": stats,
+                    "alerts": alerts,
                 })
             return self._json(405, {"error": "method not allowed"})
 
@@ -1425,8 +1532,165 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "id": rid})
             return self._json(405, {"error": "method not allowed"})
 
+
+        if path.rstrip("/") == MONITOR_API + "/alerts":
+            if method in ("GET", "HEAD"):
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    alerts = sorted(store.get("alerts") or [], key=lambda a: a.get("createdAt") or "", reverse=True)
+                return self._json(200, {"alerts": alerts, "total": len(alerts)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                # support batch: {alerts:[...]} or single alert
+                items = body.get("alerts") if isinstance(body, dict) and isinstance(body.get("alerts"), list) else [body]
+                created = []
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    alerts = list(store.get("alerts") or [])
+                    for raw in items:
+                        try:
+                            a = _sanitize_alert(raw, partial=False)
+                        except ValueError as e:
+                            return self._json(400, {"error": str(e)})
+                        if not a.get("id"):
+                            a["id"] = "al-" + uuid.uuid4().hex[:12]
+                        a["createdAt"] = a.get("createdAt") or _now_iso()
+                        # dedupe open alerts of same type+message
+                        exists = next((x for x in alerts if x.get("status") == "open" and x.get("type") == a.get("type") and x.get("message") == a.get("message")), None)
+                        if exists:
+                            created.append(exists)
+                            continue
+                        alerts.append(a)
+                        created.append(a)
+                    store["alerts"] = sorted(alerts, key=lambda a: a.get("createdAt") or "")[-200:]
+                    _save_monitor_unlocked(store)
+                return self._json(201, {"ok": True, "alerts": created})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.startswith(MONITOR_API + "/alerts/"):
+            aid = unquote(path[len(MONITOR_API + "/alerts/"):]).strip("/")
+            if not aid or "/" in aid:
+                return self._json(404, {"error": "not found"})
+            if method == "PATCH":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    patch = _sanitize_alert(body, partial=True)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    found = None
+                    alerts = list(store.get("alerts") or [])
+                    for i, a in enumerate(alerts):
+                        if a.get("id") != aid:
+                            continue
+                        a2 = dict(a)
+                        for k in ("status", "ackedAt", "message", "detail"):
+                            if k in patch:
+                                a2[k] = patch[k]
+                        if a2.get("status") == "acked" and not a2.get("ackedAt"):
+                            a2["ackedAt"] = _now_iso()
+                        alerts[i] = a2
+                        found = a2
+                        break
+                    if found is None:
+                        return self._json(404, {"error": "告警不存在"})
+                    store["alerts"] = alerts
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "alert": found})
+            return self._json(405, {"error": "method not allowed"})
+
         return self._json(404, {"error": "not found"})
 
+
+
+    def _experiments_api(self):
+        parts = urlsplit(self.path)
+        path = parts.path
+        method = self.command
+
+        if path.rstrip("/") == EXPERIMENTS_API:
+            if method in ("GET", "HEAD"):
+                with _experiments_lock:
+                    store = _load_experiments_unlocked()
+                    exps = sorted(store["experiments"], key=lambda e: e.get("startedAt") or "", reverse=True)
+                return self._json(200, {"experiments": exps, "total": len(exps)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    exp = _sanitize_experiment(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not exp.get("id"):
+                    exp["id"] = "ex-" + uuid.uuid4().hex[:12]
+                exp["startedAt"] = exp.get("startedAt") or _now_iso()
+                with _experiments_lock:
+                    store = _load_experiments_unlocked()
+                    store["experiments"].append(exp)
+                    store["experiments"] = sorted(store["experiments"], key=lambda e: e.get("startedAt") or "")[-100:]
+                    _save_experiments_unlocked(store)
+                return self._json(201, {"ok": True, "experiment": exp})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.startswith(EXPERIMENTS_API + "/"):
+            eid = unquote(path[len(EXPERIMENTS_API + "/"):]).strip("/")
+            if not eid or "/" in eid:
+                return self._json(404, {"error": "not found"})
+            if method in ("GET", "HEAD"):
+                with _experiments_lock:
+                    store = _load_experiments_unlocked()
+                    for e in store["experiments"]:
+                        if e.get("id") == eid:
+                            return self._json(200, e)
+                return self._json(404, {"error": "实验不存在"})
+            if method == "PATCH":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    patch = _sanitize_experiment(body, partial=True)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _experiments_lock:
+                    store = _load_experiments_unlocked()
+                    found = None
+                    for i, e in enumerate(store["experiments"]):
+                        if e.get("id") != eid:
+                            continue
+                        e2 = dict(e)
+                        for k in ("status", "finishedAt", "primary", "variant", "primaryResult", "variantResult",
+                                  "name", "note", "error", "expectContains", "expectTools", "expectNotFail", "query", "mode"):
+                            if k in patch:
+                                e2[k] = patch[k]
+                        store["experiments"][i] = e2
+                        found = e2
+                        break
+                    if found is None:
+                        return self._json(404, {"error": "实验不存在"})
+                    _save_experiments_unlocked(store)
+                return self._json(200, {"ok": True, "experiment": found})
+            if method == "DELETE":
+                with _experiments_lock:
+                    store = _load_experiments_unlocked()
+                    before = len(store["experiments"])
+                    store["experiments"] = [e for e in store["experiments"] if e.get("id") != eid]
+                    if len(store["experiments"]) == before:
+                        return self._json(404, {"error": "实验不存在"})
+                    _save_experiments_unlocked(store)
+                return self._json(200, {"ok": True, "id": eid})
+            return self._json(405, {"error": "method not allowed"})
+
+        return self._json(404, {"error": "not found"})
 
     # ------------------------------------------------------------ dispatch
     def _dispatch(self):
@@ -1441,6 +1705,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._evals_api()
         if path.startswith(MONITOR_API):
             return self._monitor_api()
+        if path.startswith(EXPERIMENTS_API):
+            return self._experiments_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})
@@ -1485,6 +1751,9 @@ def main():
     if not os.path.exists(MONITOR_PATH):
         with _monitor_lock:
             _save_monitor_unlocked(_empty_monitor_store())
+    if not os.path.exists(EXPERIMENTS_PATH):
+        with _experiments_lock:
+            _save_experiments_unlocked(_empty_experiments_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
@@ -1493,6 +1762,7 @@ def main():
     print("Case 池数据文件：%s" % CASES_PATH, flush=True)
     print("离线评测数据文件：%s" % EVALS_PATH, flush=True)
     print("在线监控数据文件：%s" % MONITOR_PATH, flush=True)
+    print("对比实验数据文件：%s" % EXPERIMENTS_PATH, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
