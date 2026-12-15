@@ -207,24 +207,33 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
 body[data-view="debug"] .chat-layout,
 body[data-view="debug"] .samples-layout,
-body[data-view="debug"] .cases-layout{display:none}
+body[data-view="debug"] .cases-layout,
+body[data-view="debug"] .evals-layout{display:none}
 body[data-view="chat"] .layout,
 body[data-view="chat"] .samples-layout,
-body[data-view="chat"] .cases-layout{display:none}
+body[data-view="chat"] .cases-layout,
+body[data-view="chat"] .evals-layout{display:none}
 body[data-view="samples"] .layout,
 body[data-view="samples"] .chat-layout,
-body[data-view="samples"] .cases-layout{display:none}
+body[data-view="samples"] .cases-layout,
+body[data-view="samples"] .evals-layout{display:none}
 body[data-view="cases"] .layout,
 body[data-view="cases"] .chat-layout,
-body[data-view="cases"] .samples-layout{display:none}
+body[data-view="cases"] .samples-layout,
+body[data-view="cases"] .evals-layout{display:none}
+body[data-view="evals"] .layout,
+body[data-view="evals"] .chat-layout,
+body[data-view="evals"] .samples-layout,
+body[data-view="evals"] .cases-layout{display:none}
 
 /* ======================= Chatbot ======================= */
 .chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
 body[data-view="chat"]{height:100vh;overflow:hidden}
 body[data-view="samples"]{height:100vh;overflow:hidden}
 body[data-view="cases"]{height:100vh;overflow:hidden}
+body[data-view="evals"]{height:100vh;overflow:hidden}
 @media (max-width:900px){
-  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"]{height:auto;overflow:auto}
+  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"]{height:auto;overflow:auto}
 }
 @media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
 @media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
@@ -593,6 +602,45 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .fb-note{width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px}
 .fb-done{font-size:12px;color:var(--muted)}
 
+
+/* ======================= 离线评测 ======================= */
+.evals-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
+@media (max-width:900px){.evals-layout{grid-template-columns:1fr}}
+.evals-side,.evals-main{display:flex;flex-direction:column;min-height:0;overflow:hidden;max-height:calc(100vh - 88px)}
+.evals-main{overflow:auto}
+.eval-suite-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1}
+.eval-suite-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
+.eval-suite-list li:hover{border-color:#cfd9ff;background:#f8faff}
+.eval-suite-list li.active{border-color:var(--brand);background:var(--brand-bg)}
+.eval-suite-list .nm{font-weight:650}
+.eval-suite-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px}
+.eval-panel{padding:14px 16px}
+.eval-panel h3{margin:0 0 10px;font-size:15px}
+.eval-rules{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px}
+.eval-rules b{color:var(--text)}
+.eval-form{display:grid;gap:8px;margin-bottom:12px}
+.eval-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.eval-form label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.eval-form input,.eval-form select,.eval-form textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
+.eval-form textarea{min-height:56px;resize:vertical}
+.eval-items{display:grid;gap:8px}
+.eval-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
+.eval-item .q{font-weight:600;margin-bottom:4px}
+.eval-item .meta{font-size:12px;color:var(--muted)}
+.eval-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
+.eval-badge.pass{background:var(--ok-bg);color:var(--ok)}
+.eval-badge.fail{background:var(--err-bg);color:var(--err)}
+.eval-badge.unknown{background:#eef1f5;color:#64748b}
+.eval-badge.regressed{background:var(--err-bg);color:var(--err)}
+.eval-badge.fixed{background:var(--ok-bg);color:var(--ok)}
+.eval-badge.same{background:#eef1f5;color:#64748b}
+.eval-gate{border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:650}
+.eval-gate.ok{background:var(--ok-bg);border:1px solid #86efac;color:var(--ok)}
+.eval-gate.bad{background:var(--err-bg);border:1px solid #f1b4b4;color:var(--err)}
+.eval-gate.na{background:#f7f9fc;border:1px solid var(--line2);color:var(--muted)}
+.eval-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.eval-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
+
 </style>
 </head>
 <body data-view="debug">
@@ -606,6 +654,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <button type="button" data-view="chat">对话 / Chatbot</button>
     <button type="button" data-view="samples">样本沉淀</button>
     <button type="button" data-view="cases">Case 池</button>
+    <button type="button" data-view="evals">离线评测</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -816,6 +865,23 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <div class="case-detail" id="caseDetail">
       <div class="samp-empty">在左侧选择一条 Case 进行归因，或从「样本沉淀」/ Chatbot 反馈加入。</div>
     </div>
+  </section>
+</main>
+
+
+<main class="evals-layout" id="evalsView">
+  <section class="card evals-side">
+    <h2>评测集</h2>
+    <div class="samp-actions" style="border-bottom:1px solid var(--line2)">
+      <button type="button" class="btn small primary" id="evalNewSuite">＋ 新建评测集</button>
+      <button type="button" class="btn small" id="evalRefresh">刷新</button>
+      <span class="sp"></span>
+      <span class="hint" id="evalSideHint">data/evals.json</span>
+    </div>
+    <ul class="eval-suite-list" id="evalSuiteList"></ul>
+  </section>
+  <section class="card evals-main" id="evalMain">
+    <div class="eval-panel samp-empty">选择或新建一个评测集。可从 Case 池 / 样本沉淀加入条目，或手工新增。</div>
   </section>
 </main>
 
@@ -2006,18 +2072,19 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  if (v !== 'chat' && v !== 'samples' && v !== 'cases') v = 'debug';
+  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals') v = 'debug';
   document.body.dataset.view = v;
   $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
   if (v === 'samples'){ samplesLoad(); }
   if (v === 'cases'){ casesLoad(); }
+  if (v === 'evals'){ evalsLoad(); }
 }
 function initViewTabs(){
   $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases') switchView(location.hash.slice(1));
+    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals') switchView(location.hash.slice(1));
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
@@ -2025,6 +2092,7 @@ function initViewTabs(){
   if (location.hash === '#debug') v = 'debug';
   if (location.hash === '#samples') v = 'samples';
   if (location.hash === '#cases') v = 'cases';
+  if (location.hash === '#evals') v = 'evals';
   switchView(v);
 }
 
@@ -3565,6 +3633,7 @@ function samplesRenderDetail(){
     '<div class="hd"><h3>' + esc((s.query || '').slice(0, 80) || '（无问题）') + '</h3>' +
     '<span class="samp-badge ' + esc(s.status || '') + '">' + esc(samplesStatusLabel(s.status)) + '</span>' +
     '<button type="button" class="btn small" id="sampAddCaseBtn">加入 Case 池</button>' +
+    '<button type="button" class="btn small" id="sampAddEvalBtn">加入评测集</button>' +
     '<button type="button" class="btn small danger" id="sampDeleteBtn">删除</button></div>' +
     '<div class="kv">' +
     '<div class="k">savedAt</div><div class="v">' + esc(s.savedAt || '') + '</div>' +
@@ -3603,6 +3672,14 @@ function samplesRenderDetail(){
         switchView('cases');
       }
     } catch (e) { samplesToast('加入失败：' + e.message); }
+  };
+  const addEval = $('#sampAddEvalBtn');
+  if (addEval) addEval.onclick = async () => {
+    try {
+      if (!evalsSelectedSuite()) { switchView('evals'); await evalsLoad(); }
+      await evalsAddFromSample(s);
+      if (confirm('已加入评测集。是否打开离线评测？')) switchView('evals');
+    } catch (e) { samplesToast('加入评测集失败：' + e.message); }
   };
 }
 
@@ -4029,6 +4106,7 @@ function casesRenderDetail(){
     '<div class="hd"><h3>' + esc((snap.query || '').slice(0, 80) || '（无问题）') + '</h3>' +
     '<span class="case-badge ' + esc(c.status || '') + '">' + esc(CASE_STATUS_LABELS[c.status] || '') + '</span>' +
     '<span class="case-badge ' + esc(c.source || '') + '">' + esc(c.source === 'feedback' ? '反馈' : '样本') + '</span>' +
+    '<button type="button" class="btn small" id="caseAddEvalBtn">加入评测集</button>' +
     '<button type="button" class="btn small danger" id="caseDeleteBtn">删除</button></div>' +
     '<div class="kv">' +
     '<div class="k">id</div><div class="v mono">' + esc(c.id || '') + '</div>' +
@@ -4070,6 +4148,14 @@ function casesRenderDetail(){
   if (save) save.onclick = () => casesSaveAttribution(c.id);
   const del = $('#caseDeleteBtn');
   if (del) del.onclick = () => casesDelete(c.id);
+  const addEval = $('#caseAddEvalBtn');
+  if (addEval) addEval.onclick = async () => {
+    try {
+      if (!evalsSelectedSuite()) { switchView('evals'); await evalsLoad(); }
+      await evalsAddFromCase(c);
+      if (confirm('已加入评测集。是否打开离线评测？')) switchView('evals');
+    } catch (e) { casesToast('加入评测集失败：' + e.message); }
+  };
   const go = $('#caseGotoSample');
   if (go) go.onclick = () => {
     samplesState.selectedId = c.sampleId;
@@ -4166,11 +4252,490 @@ function initCases(){
 }
 
 
+/* =====================================================================
+ * 离线评测 / 回测：本机 /__api__/evals → data/evals.json
+ * ===================================================================== */
+const evalsState = {
+  suites: [], runs: [], stats: null, selectedSuiteId: null, selectedRunId: null,
+  compareBaseId: '', compareCurrId: '', loading: false, running: false,
+};
+
+const EVAL_RULES_HTML = '<div class="eval-rules"><b>判定规则（固定、可解释，非模型裁判）</b><br>' +
+  '1. 若设置「期望不要失败」：本轮状态须为成功，否则<strong>失败</strong>。<br>' +
+  '2. 若设置「期望包含文字」：最终回答须包含该子串，否则<strong>失败</strong>。<br>' +
+  '3. 若设置「期望调用的工具」：工具名列表须全部出现在本轮工具调用中，否则<strong>失败</strong>。<br>' +
+  '4. 以上已设置的规则全部满足 → <strong>通过</strong>。<br>' +
+  '5. 未设置任何上述期望 → <strong>无法判定</strong>。<br>' +
+  '6. 调用连不上 / 非 SSE / 读取失败：记为错误状态；若设置了「期望不要失败」则失败，否则无法判定（并保留错误信息）。</div>';
+
+function evalsToast(msg){ if (typeof samplesToast === 'function') samplesToast(msg); else console.log(msg); }
+
+function evalsJudge(item, result){
+  const reasons = []; let hasRule = false;
+  const status = result.status || '';
+  const answer = result.answer || '';
+  const tools = Array.isArray(result.tools) ? result.tools : [];
+  const names = tools.map(t => (t && t.tool) || '').filter(Boolean);
+  if (item.expectNotFail){ hasRule = true; if (status !== 'success') reasons.push('期望不要失败，但本轮状态为 ' + (status || '未知')); }
+  if (item.expectContains){ hasRule = true; if (!answer.includes(String(item.expectContains))) reasons.push('回答未包含期望文字「' + item.expectContains + '」'); }
+  if (item.expectTools && item.expectTools.length){ hasRule = true; for (const t of item.expectTools){ if (!names.includes(t)) reasons.push('未调用期望工具：' + t); } }
+  if (!hasRule){ let reason = '未设置可判定的期望规则'; if (result.error) reason += '；调用错误：' + result.error; return { verdict: 'unknown', verdictReason: reason }; }
+  if (reasons.length) return { verdict: 'fail', verdictReason: reasons.join('；') };
+  return { verdict: 'pass', verdictReason: '全部期望规则通过' };
+}
+function evalsVerdictLabel(v){ if (v==='pass') return '通过'; if (v==='fail') return '失败'; return '无法判定'; }
+
+async function evalsApi(path, opts){
+  opts = opts || {};
+  const resp = await fetch('/__api__/evals' + path, Object.assign({ cache: 'no-store' }, opts));
+  const js = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+  return js;
+}
+
+async function evalsLoad(){
+  if (evalsState.loading) return; evalsState.loading = true;
+  try {
+    const js = await evalsApi('');
+    evalsState.suites = Array.isArray(js.suites) ? js.suites : [];
+    evalsState.runs = Array.isArray(js.runs) ? js.runs : [];
+    evalsState.stats = js.stats || null;
+    if (!evalsState.suites.some(s => s.id === evalsState.selectedSuiteId)) evalsState.selectedSuiteId = evalsState.suites[0] ? evalsState.suites[0].id : null;
+    evalsRender();
+    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/evals.json';
+  } catch (e) { evalsToast('加载评测失败：' + e.message); }
+  finally { evalsState.loading = false; }
+}
+function evalsSelectedSuite(){ return evalsState.suites.find(s => s.id === evalsState.selectedSuiteId) || null; }
+
+function evalsRenderSuiteList(){
+  const ul = document.getElementById('evalSuiteList'); if (!ul) return;
+  if (!evalsState.suites.length){ ul.innerHTML = '<li class="samp-empty" style="border:none;cursor:default;background:transparent">暂无评测集，点上方新建。</li>'; return; }
+  ul.innerHTML = evalsState.suites.map(s => {
+    const active = s.id === evalsState.selectedSuiteId ? ' active' : '';
+    const n = (s.items || []).length;
+    return '<li class="' + active + '" data-suite="' + esc(s.id) + '"><div class="nm">' + esc(s.name || '') + '</div><div class="meta">' + n + ' 条 · ' + esc(s.updatedAt || s.createdAt || '') + '</div></li>';
+  }).join('');
+}
+function evalsParseToolsInput(s){
+  if (!s || !String(s).trim()) return [];
+  return String(s).split(/[,，\s]+/).map(x => x.trim()).filter(Boolean);
+}
+
+async function evalsCreateSuite(){
+  const name = prompt('评测集名称', '默认评测集');
+  if (!name || !name.trim()) return;
+  try {
+    const js = await evalsApi('/suites', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name: name.trim(), items: [] }) });
+    evalsState.selectedSuiteId = js.suite && js.suite.id;
+    evalsToast('已创建评测集');
+    await evalsLoad();
+  } catch (e) { evalsToast('创建失败：' + e.message); }
+}
+
+async function evalsAddItem(payload){
+  const suite = evalsSelectedSuite();
+  if (!suite) throw new Error('请先选择评测集');
+  const js = await evalsApi('/suites/' + encodeURIComponent(suite.id) + '/items', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+  });
+  return js;
+}
+
+async function evalsAddFromSample(sample){
+  if (!sample) throw new Error('样本无效');
+  if (!evalsSelectedSuite()) {
+    await evalsLoad();
+    if (!evalsSelectedSuite()) await evalsCreateSuite();
+  }
+  const tools = (sample.tools || []).map(t => t.tool).filter(Boolean);
+  const payload = {
+    query: sample.query || '',
+    expectNote: '来自样本 ' + (sample.id || ''),
+    expectContains: '',
+    expectTools: tools.slice(0, 3),
+    expectNotFail: sample.status === 'success',
+    source: 'sample',
+    sourceId: sample.id || '',
+  };
+  await evalsAddItem(payload);
+  evalsToast('已加入评测集');
+  await evalsLoad();
+}
+
+async function evalsAddFromCase(c){
+  if (!c) throw new Error('Case 无效');
+  const snap = c.snapshot || {};
+  if (!evalsSelectedSuite()) { await evalsLoad(); if (!evalsSelectedSuite()) await evalsCreateSuite(); }
+  const tools = (snap.tools || []).map(t => t.tool).filter(Boolean);
+  await evalsAddItem({
+    query: snap.query || '',
+    expectNote: (c.reason || c.note || ('来自 Case ' + (c.id || ''))),
+    expectContains: '',
+    expectTools: tools.slice(0, 3),
+    expectNotFail: true,
+    source: 'case',
+    sourceId: c.id || '',
+  });
+  evalsToast('已从 Case 加入评测集');
+  await evalsLoad();
+}
+
+async function evalsReplayOne(item, versionMeta){
+  const query = item.query || '';
+  const result = { itemId: item.id, query, answer: '', traceId: '', tools: [], elapsedMs: 0, status: 'error', error: '', verdict: 'unknown', verdictReason: '' };
+  const t0 = performance.now();
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => { try { ac.abort(); } catch (e) {} }, 45000) : null;
+  let turn;
+  try {
+    const saved = { mockSlow: chat.cfg.mockSlow, mockError: chat.cfg.mockError, mockScenario: chat.cfg.mockScenario, sessionId: chat.cfg.sessionId, contract: chat.cfg.contract, agentCode: chat.cfg.agentCode, systemPrompt: chat.cfg.systemPrompt, skills: chat.cfg.skills };
+    chat.cfg.mockSlow = false; chat.cfg.mockError = false; chat.cfg.mockScenario = '';
+    chat.cfg.contract = versionMeta.contract || chat.cfg.contract;
+    if (versionMeta.agentCode) chat.cfg.agentCode = versionMeta.agentCode;
+    chat.cfg.sessionId = 'eval-' + (versionMeta.runId || 'run') + '-' + (item.id || Math.random().toString(36).slice(2,6));
+    let req;
+    try { req = chatBuildBody(query); }
+    finally {
+      chat.cfg.mockSlow = saved.mockSlow; chat.cfg.mockError = saved.mockError; chat.cfg.mockScenario = saved.mockScenario;
+      chat.cfg.sessionId = saved.sessionId; chat.cfg.contract = saved.contract; chat.cfg.agentCode = saved.agentCode;
+      chat.cfg.systemPrompt = saved.systemPrompt; chat.cfg.skills = saved.skills;
+    }
+    delete req.body.mockSlow; delete req.body.mockError; delete req.body.mockScenario;
+    turn = chatNewTurn(versionMeta.contract || chat.cfg.contract, query, req.body);
+    turn.base = versionMeta.base || baseClean();
+    const {resp} = await proxyFetch('POST', req.path, { body: JSON.stringify(req.body), headers: {'Content-Type':'application/json','Accept':'text/event-stream'}, signal: ac ? ac.signal : undefined });
+    turn.httpStatus = resp.status;
+    const ctype = resp.headers.get('content-type') || '';
+    if (resp.status < 200 || resp.status >= 300 || !/text\/event-stream/i.test(ctype)){
+      const txt = await resp.text().catch(()=> '');
+      const js = tryJson(txt);
+      if (js && js.proxyError) result.error = '无法访问后端：' + js.message;
+      else result.error = 'HTTP ' + resp.status + (txt ? (' ' + txt.slice(0,300)) : '');
+      result.status = 'error';
+      result.elapsedMs = Math.round(performance.now() - t0);
+      Object.assign(result, evalsJudge(item, result));
+      return result;
+    }
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder('utf-8');
+    const parser = new SseParser(f => {
+      if ((versionMeta.contract || chat.cfg.contract) === 'official') chatOnOfficialFrame(turn, f); else chatOnCompatFrame(turn, f);
+    });
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      parser.feed(dec.decode(value, {stream:true}));
+      if (turn.finalAnswer !== null && turn.finalAnswer !== undefined){
+        try { await reader.cancel(); } catch (e) {}
+        break;
+      }
+      if (turn.errorMsg){
+        try { await reader.cancel(); } catch (e) {}
+        break;
+      }
+    }
+    const tail = dec.decode(); if (tail) parser.feed(tail); parser.end();
+    result.elapsedMs = Math.round(performance.now() - t0);
+    result.traceId = turn.traceId || '';
+    result.tools = (typeof samplesToolsFromTurn === 'function') ? samplesToolsFromTurn(turn) : [];
+    if (turn.errorMsg) { result.status = 'failure'; result.answer = String(turn.errorMsg); result.error = turn.errorMsg; }
+    else if (turn.finalAnswer !== null && turn.finalAnswer !== undefined) { result.status = 'success'; result.answer = String(turn.finalAnswer); }
+    else { result.status = 'failure'; result.answer = ''; result.error = '未收到最终答案帧'; }
+    Object.assign(result, evalsJudge(item, result));
+    return result;
+  } catch (e) {
+    result.elapsedMs = Math.round(performance.now() - t0);
+    result.status = 'error';
+    const msg = e && e.name === 'AbortError' ? '回放超时或已中止（请检查 BASE / 环境是否可达）' : (e.message || String(e));
+    result.error = msg;
+    Object.assign(result, evalsJudge(item, result));
+    return result;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function evalsStartRun(){
+  const suite = evalsSelectedSuite();
+  if (!suite) { evalsToast('请先选择评测集'); return; }
+  if (!(suite.items || []).length) { evalsToast('评测集没有条目'); return; }
+  if (evalsState.running) { evalsToast('已有回测在进行'); return; }
+  const versionLabel = (document.getElementById('evalVersionLabel') && document.getElementById('evalVersionLabel').value || '').trim();
+  if (!versionLabel) { evalsToast('请填写版本标签'); return; }
+  const contract = (document.getElementById('evalContract') && document.getElementById('evalContract').value) || chat.cfg.contract || 'official';
+  const meta = {
+    suiteId: suite.id,
+    suiteName: suite.name,
+    versionLabel,
+    env: state.env || '',
+    base: baseClean(),
+    agentCode: chat.cfg.agentCode || '',
+    systemPrompt: chat.cfg.systemPrompt || '',
+    skills: chat.cfg.skills || '',
+    contract,
+    status: 'running',
+    results: [],
+  };
+  evalsState.running = true;
+  evalsRender();
+  let run;
+  try {
+    const created = await evalsApi('/runs', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(meta) });
+    run = created.run;
+    evalsState.selectedRunId = run.id;
+  } catch (e) {
+    evalsState.running = false;
+    evalsToast('创建回测失败：' + e.message);
+    evalsRender();
+    return;
+  }
+  const results = [];
+  const versionMeta = Object.assign({}, meta, { runId: run.id });
+  const items = Array.isArray(suite.items) ? suite.items.slice() : [];
+  try {
+  for (let i = 0; i < items.length; i++){
+    const item = items[i];
+    evalsToast('回测中 ' + (i+1) + '/' + suite.items.length);
+    const one = await evalsReplayOne(item, versionMeta);
+    results.push(one);
+    try {
+      await evalsApi('/runs/' + encodeURIComponent(run.id), {
+        method:'PATCH', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ results, status: 'running' })
+      });
+    } catch (e) { console.warn(e); }
+    evalsState.runs = evalsState.runs.map(r => r.id === run.id ? Object.assign({}, r, { results }) : r);
+    if (!evalsState.runs.some(r => r.id === run.id)) evalsState.runs.unshift(Object.assign({}, run, { results }));
+    evalsRender();
+  }
+  } catch (e) {
+    evalsToast('回测中断：' + (e.message || e));
+  }
+  const summary = {
+    total: results.length,
+    pass: results.filter(r => r.verdict === 'pass').length,
+    fail: results.filter(r => r.verdict === 'fail').length,
+    unknown: results.filter(r => r.verdict === 'unknown').length,
+  };
+  try {
+    const fin = await evalsApi('/runs/' + encodeURIComponent(run.id), {
+      method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ results, summary, status: 'done', finishedAt: new Date().toISOString() })
+    });
+    run = fin.run;
+  } catch (e) { evalsToast('保存回测结果失败：' + e.message); }
+  evalsState.running = false;
+  evalsToast('回测完成：通过 ' + summary.pass + ' / 失败 ' + summary.fail + ' / 无法判定 ' + summary.unknown);
+  await evalsLoad();
+}
+
+function evalsCompare(baseRun, currRun){
+  const baseMap = {};
+  for (const r of (baseRun.results || [])) baseMap[r.itemId] = r;
+  const rows = [];
+  let regressed = 0, fixed = 0, stillFail = 0, stillPass = 0, other = 0;
+  const ids = new Set([...(currRun.results || []).map(r => r.itemId), ...Object.keys(baseMap)]);
+  for (const id of ids){
+    const b = baseMap[id];
+    const c = (currRun.results || []).find(r => r.itemId === id);
+    const bv = b ? b.verdict : null;
+    const cv = c ? c.verdict : null;
+    let kind = 'other';
+    if (bv === 'pass' && cv === 'fail') { kind = 'regressed'; regressed++; }
+    else if (bv === 'fail' && cv === 'pass') { kind = 'fixed'; fixed++; }
+    else if (bv === 'fail' && cv === 'fail') { kind = 'stillFail'; stillFail++; }
+    else if (bv === 'pass' && cv === 'pass') { kind = 'stillPass'; stillPass++; }
+    else other++;
+    rows.push({ itemId: id, query: (c && c.query) || (b && b.query) || '', base: bv, curr: cv, kind, baseResult: b, currResult: c });
+  }
+  const currPass = (currRun.results || []).filter(r => r.verdict === 'pass').length;
+  const currTotal = (currRun.results || []).length || 1;
+  return { rows, regressed, fixed, stillFail, stillPass, other, passRate: currPass / currTotal, gateOk: regressed === 0 };
+}
+
+function evalsRenderCompare(htmlParts, suite){
+  const suiteRuns = evalsState.runs.filter(r => r.suiteId === (suite && suite.id));
+  htmlParts.push('<div class="eval-sec"><h3>回归对比与上线门禁</h3>');
+  if (suiteRuns.length < 2){ htmlParts.push('<div class="muted small">至少需要两次回测运行才能对比。</div></div>'); return; }
+  const curr = suiteRuns.find(r => r.id === evalsState.compareCurrId) || suiteRuns[0];
+  const base = suiteRuns.find(r => r.id === evalsState.compareBaseId) || suiteRuns.find(r => curr && r.id !== curr.id) || suiteRuns[1];
+  htmlParts.push('<div class="eval-form"><div class="row">');
+  htmlParts.push('<div><label>基线运行</label><select id="evalCompareBase">');
+  for (const r of suiteRuns){
+    htmlParts.push('<option value="' + esc(r.id) + '"' + (base && r.id === base.id ? ' selected' : '') + '>' + esc((r.versionLabel || r.id) + ' · ' + (r.startedAt || '')) + '</option>');
+  }
+  htmlParts.push('</select></div><div><label>本次运行</label><select id="evalCompareCurr">');
+  for (const r of suiteRuns){
+    htmlParts.push('<option value="' + esc(r.id) + '"' + (curr && r.id === curr.id ? ' selected' : '') + '>' + esc((r.versionLabel || r.id) + ' · ' + (r.startedAt || '')) + '</option>');
+  }
+  htmlParts.push('</select></div></div>');
+  htmlParts.push('<button type="button" class="btn primary" id="evalDoCompare">对比</button></div>');
+  if (base && curr && base.id !== curr.id){
+    const cmp = evalsCompare(base, curr);
+    const gateClass = cmp.gateOk ? 'ok' : 'bad';
+    const gateText = cmp.gateOk ? '回归通过（相对基线无退化）' : '不建议上线（相对基线有 ' + cmp.regressed + ' 条退化）';
+    htmlParts.push('<div class="eval-gate ' + gateClass + '">' + esc(gateText) + '</div>');
+    htmlParts.push('<div class="muted small">本次通过率 ' + Math.round(cmp.passRate * 100) + '% · 退化 ' + cmp.regressed + ' · 修复 ' + cmp.fixed + ' · 仍失败 ' + cmp.stillFail + ' · 仍通过 ' + cmp.stillPass + '</div>');
+    htmlParts.push('<div class="eval-items" style="margin-top:10px">');
+    for (const row of cmp.rows){
+      const kindLabel = ({regressed:'退化', fixed:'修复', stillFail:'仍失败', stillPass:'仍通过', other:'其他'})[row.kind] || row.kind;
+      htmlParts.push('<div class="eval-item"><div class="q">' + esc(row.query.slice(0,100) || row.itemId) + '</div>');
+      htmlParts.push('<div class="meta"><span class="eval-badge ' + esc(row.kind) + '">' + esc(kindLabel) + '</span> ');
+      htmlParts.push('基线 ' + esc(evalsVerdictLabel(row.base)) + ' → 本次 ' + esc(evalsVerdictLabel(row.curr)) + '</div></div>');
+    }
+    htmlParts.push('</div>');
+  } else {
+    htmlParts.push('<div class="eval-gate na">请选择两次不同的回测运行后点「对比」。</div>');
+  }
+  htmlParts.push('</div>');
+}
+function evalsRenderMain(){
+  const box = document.getElementById('evalMain'); if (!box) return;
+  const suite = evalsSelectedSuite();
+  if (!suite){ box.innerHTML = '<div class="eval-panel samp-empty">选择或新建一个评测集。</div>'; return; }
+  const parts = [];
+  parts.push('<div class="eval-panel">');
+  parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">');
+  parts.push('<h3 style="margin:0">' + esc(suite.name) + '</h3>');
+  parts.push('<span class="meta mono">' + esc(suite.id) + '</span>');
+  parts.push('<button type="button" class="btn small danger" id="evalDeleteSuite">删除评测集</button></div>');
+  parts.push(EVAL_RULES_HTML);
+  parts.push('<div class="eval-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>条目（' + (suite.items||[]).length + '）</h3>');
+  parts.push('<div class="eval-form">');
+  parts.push('<div><label>手工新增：问题</label><textarea id="evalNewQuery" placeholder="用户问题"></textarea></div>');
+  parts.push('<div class="row"><div><label>期望包含文字</label><input id="evalNewContains" placeholder="可选"></div>');
+  parts.push('<div><label>期望调用的工具（逗号分隔）</label><input id="evalNewTools" placeholder="如 skill_load"></div></div>');
+  parts.push('<div class="row"><div><label>期望说明</label><input id="evalNewNote" placeholder="可选"></div>');
+  parts.push('<div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="evalNewNotFail" checked> 期望不要失败</label></div></div>');
+  parts.push('<button type="button" class="btn small primary" id="evalAddManual">添加条目</button></div>');
+  if (!(suite.items||[]).length) parts.push('<div class="muted small">暂无条目。可手工添加，或从 Case 池 / 样本沉淀加入。</div>');
+  else {
+    parts.push('<div class="eval-items">');
+    for (const it of suite.items){
+      parts.push('<div class="eval-item"><div class="q">' + esc(it.query || '') + '</div><div class="meta">');
+      parts.push(esc(it.source || 'manual'));
+      if (it.expectNotFail) parts.push(' · 勿失败');
+      if (it.expectContains) parts.push(' · 含「' + esc(it.expectContains) + '」');
+      if (it.expectTools && it.expectTools.length) parts.push(' · 工具 ' + esc(it.expectTools.join(',')));
+      if (it.expectNote) parts.push('<div class="meta">说明：' + esc(it.expectNote) + '</div>');
+      parts.push('</div><div style="margin-top:6px"><button type="button" class="btn small danger" data-del-item="' + esc(it.id) + '">删除</button></div></div>');
+    }
+    parts.push('</div>');
+  }
+  parts.push('</div>');
+
+  parts.push('<div class="eval-sec"><h3>发起回测</h3>');
+  parts.push('<div class="eval-form"><div class="row">');
+  parts.push('<div><label>版本标签（必填）</label><input id="evalVersionLabel" placeholder="如 prompt-v2 / mock-baseline"></div>');
+  parts.push('<div><label>接口契约</label><select id="evalContract"><option value="official">正式契约</option><option value="compat">兼容契约</option></select></div></div>');
+  parts.push('<div class="muted small">将使用当前页面环境/BASE、对话设置中的 agentCode / systemPrompt / skills。回测过程中不会改动你正在进行的 Chatbot 对话界面内容（使用独立临时 turn）。</div>');
+  parts.push('<div class="eval-runbar"><button type="button" class="btn primary" id="evalStartRun"' + (evalsState.running ? ' disabled' : '') + '>' + (evalsState.running ? '回测进行中…' : '开始批量回放') + '</button></div></div></div>');
+
+  const suiteRuns = evalsState.runs.filter(r => r.suiteId === suite.id);
+  parts.push('<div class="eval-sec"><h3>历史运行（' + suiteRuns.length + '）</h3>');
+  if (!suiteRuns.length) parts.push('<div class="muted small">尚无回测运行。</div>');
+  else {
+    parts.push('<div class="eval-items">');
+    for (const r of suiteRuns){
+      const sum = r.summary || {};
+      const active = r.id === evalsState.selectedRunId ? ' style="border-color:var(--brand)"' : '';
+      parts.push('<div class="eval-item"' + active + ' data-run="' + esc(r.id) + '" style="cursor:pointer">');
+      parts.push('<div class="q">' + esc(r.versionLabel || r.id) + ' <span class="meta">' + esc(r.status || '') + '</span></div>');
+      parts.push('<div class="meta">' + esc(r.startedAt || '') + ' · ' + esc(r.env || '') + ' · ' + esc(r.base || '') + ' · ' + esc(r.agentCode || '') + ' · ' + esc(r.contract || '') + '</div>');
+      parts.push('<div class="meta">通过 ' + (sum.pass||0) + ' / 失败 ' + (sum.fail||0) + ' / 无法判定 ' + (sum.unknown||0) + ' · 共 ' + (sum.total || (r.results||[]).length) + '</div>');
+      if (r.systemPrompt) parts.push('<div class="meta">systemPrompt：' + esc(String(r.systemPrompt).slice(0,80)) + '</div>');
+      if (r.skills) parts.push('<div class="meta">skills：' + esc(String(r.skills)) + '</div>');
+      parts.push('</div>');
+    }
+    parts.push('</div>');
+    const sel = suiteRuns.find(r => r.id === evalsState.selectedRunId) || suiteRuns[0];
+    if (sel){
+      parts.push('<h3 style="margin-top:14px">运行详情：' + esc(sel.versionLabel || sel.id) + '</h3>');
+      parts.push('<div class="eval-items">');
+      for (const one of (sel.results || [])){
+        parts.push('<div class="eval-item"><div class="q"><span class="eval-badge ' + esc(one.verdict||'') + '">' + esc(evalsVerdictLabel(one.verdict)) + '</span> ' + esc((one.query||'').slice(0,100)) + '</div>');
+        parts.push('<div class="meta">' + esc(one.verdictReason || '') + '</div>');
+        parts.push('<div class="meta">状态 ' + esc(one.status||'') + ' · ' + esc(String(one.elapsedMs||0)) + ' ms' + (one.traceId ? (' · ' + esc(one.traceId)) : '') + '</div>');
+        if (one.answer) parts.push('<div class="block" style="margin-top:6px">' + esc(String(one.answer).slice(0,500)) + '</div>');
+        if (one.error) parts.push('<div class="chat-err" style="margin-top:6px">' + esc(one.error) + '</div>');
+        parts.push('</div>');
+      }
+      parts.push('</div>');
+    }
+  }
+  parts.push('</div>');
+  evalsRenderCompare(parts, suite);
+  parts.push('</div>');
+  box.innerHTML = parts.join('');
+  const contractSel = document.getElementById('evalContract');
+  if (contractSel) contractSel.value = chat.cfg.contract === 'compat' ? 'compat' : 'official';
+  evalsBindMain();
+}
+
+function evalsRender(){ evalsRenderSuiteList(); evalsRenderMain(); }
+
+function evalsBindMain(){
+  const add = document.getElementById('evalAddManual');
+  if (add) add.onclick = async () => {
+    const query = (document.getElementById('evalNewQuery').value || '').trim();
+    if (!query) { evalsToast('请填写问题'); return; }
+    try {
+      await evalsAddItem({
+        query,
+        expectContains: (document.getElementById('evalNewContains').value || '').trim(),
+        expectTools: evalsParseToolsInput(document.getElementById('evalNewTools').value || ''),
+        expectNote: (document.getElementById('evalNewNote').value || '').trim(),
+        expectNotFail: !!(document.getElementById('evalNewNotFail') && document.getElementById('evalNewNotFail').checked),
+        source: 'manual',
+      });
+      evalsToast('已添加条目'); await evalsLoad();
+    } catch (e) { evalsToast('添加失败：' + e.message); }
+  };
+  const delSuite = document.getElementById('evalDeleteSuite');
+  if (delSuite) delSuite.onclick = async () => {
+    const suite = evalsSelectedSuite(); if (!suite) return;
+    if (!confirm('删除评测集「' + suite.name + '」？条目会一起删除（历史运行仍保留）。')) return;
+    try { await evalsApi('/suites/' + encodeURIComponent(suite.id), { method:'DELETE' }); evalsState.selectedSuiteId = null; await evalsLoad(); }
+    catch (e) { evalsToast('删除失败：' + e.message); }
+  };
+  document.querySelectorAll('[data-del-item]').forEach(btn => btn.onclick = async () => {
+    const suite = evalsSelectedSuite(); if (!suite) return;
+    if (!confirm('删除该条目？')) return;
+    try { await evalsApi('/suites/' + encodeURIComponent(suite.id) + '/items/' + encodeURIComponent(btn.getAttribute('data-del-item')), { method:'DELETE' }); await evalsLoad(); }
+    catch (e) { evalsToast('删除失败：' + e.message); }
+  });
+  const start = document.getElementById('evalStartRun'); if (start) start.onclick = () => evalsStartRun();
+  document.querySelectorAll('[data-run]').forEach(el => el.onclick = () => { evalsState.selectedRunId = el.getAttribute('data-run'); evalsRender(); });
+  const b = document.getElementById('evalCompareBase'); const c = document.getElementById('evalCompareCurr');
+  if (b && b.value) evalsState.compareBaseId = b.value;
+  if (c && c.value) evalsState.compareCurrId = c.value;
+  const doCmp = document.getElementById('evalDoCompare');
+  if (doCmp) doCmp.onclick = () => {
+    evalsState.compareBaseId = document.getElementById('evalCompareBase').value;
+    evalsState.compareCurrId = document.getElementById('evalCompareCurr').value;
+    evalsRender();
+  };
+}
+
+function initEvals(){
+  const neu = document.getElementById('evalNewSuite'); if (neu) neu.onclick = () => evalsCreateSuite();
+  const ref = document.getElementById('evalRefresh'); if (ref) ref.onclick = () => evalsLoad();
+  const ul = document.getElementById('evalSuiteList');
+  if (ul) ul.addEventListener('click', e => {
+    const li = e.target.closest('[data-suite]'); if (!li) return;
+    evalsState.selectedSuiteId = li.getAttribute('data-suite');
+    evalsState.selectedRunId = null;
+    evalsRender();
+  });
+}
+
+
 initTop();
 renderAll();
 initChat();
 initSamples();
 initCases();
+initEvals();
 initViewTabs();
 </script>
 </body>

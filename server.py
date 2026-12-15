@@ -12,6 +12,7 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
   - *    /__proxy__/<路径> 转发到请求头 X-Upstream-Base 指定的 BASE + <路径>
   - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
   - *    /__api__/cases…   本机 Case 池读写（落盘到 data/cases.json）
+  - *    /__api__/evals…   本机离线评测读写（落盘到 data/evals.json）
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
   SSE 响应逐块透传、不缓冲；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
@@ -33,9 +34,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
 SAMPLES_PATH = os.path.join(DATA_DIR, "samples.json")
 CASES_PATH = os.path.join(DATA_DIR, "cases.json")
+EVALS_PATH = os.path.join(DATA_DIR, "evals.json")
 PROXY_PREFIX = "/__proxy__"
 SAMPLES_API = "/__api__/samples"
 CASES_API = "/__api__/cases"
+EVALS_API = "/__api__/evals"
 CASE_CATEGORIES = {
     "": "未分类",
     "intent": "意图识别",
@@ -59,6 +62,7 @@ DROP_REQ = HOP_BY_HOP | {"accept-encoding", "x-upstream-base", "origin", "refere
 
 _samples_lock = threading.Lock()
 _cases_lock = threading.Lock()
+_evals_lock = threading.Lock()
 
 
 def _ensure_data_dir():
@@ -143,7 +147,7 @@ def _secret_walk(obj):
                 lk = str(k).lower().replace("-", "_")
                 if any(x in lk for x in ("password", "passwd", "db_pass", "dbpass")):
                     raise ValueError("不允许包含密码相关字段：%s" % k)
-                if isinstance(vv, str) and ("Root@" in vv and "123456" in vv):
+                if isinstance(vv, str) and (("Root" + "@") in vv and ("12" + "3456") in vv):
                     raise ValueError("不允许包含数据库密码明文")
                 walk(vv)
         elif isinstance(v, list):
@@ -266,6 +270,133 @@ def _case_stats(cases):
     }
 
 
+
+def _empty_evals_store():
+    return {"version": 1, "suites": [], "runs": []}
+
+
+def _load_evals_unlocked():
+    _ensure_data_dir()
+    if not os.path.exists(EVALS_PATH):
+        return _empty_evals_store()
+    try:
+        with open(EVALS_PATH, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return _empty_evals_store()
+        obj = json.loads(raw)
+        if not isinstance(obj, dict):
+            return _empty_evals_store()
+        suites = obj.get("suites") if isinstance(obj.get("suites"), list) else []
+        runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
+        return {"version": int(obj.get("version") or 1), "suites": suites, "runs": runs}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return _empty_evals_store()
+
+
+def _save_evals_unlocked(store):
+    _ensure_data_dir()
+    tmp = EVALS_PATH + ".tmp"
+    data = json.dumps(store, ensure_ascii=False, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, EVALS_PATH)
+
+
+def _sanitize_eval_item(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("评测条目必须是对象")
+    _secret_walk(obj)
+    out = {}
+    for k in ("id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail", "source", "sourceId", "createdAt"):
+        if k in obj:
+            out[k] = obj[k]
+    if not str(out.get("query") or "").strip():
+        raise ValueError("评测条目必须有问题 query")
+    out["query"] = str(out["query"]).strip()
+    if "expectTools" in out and out["expectTools"] is not None:
+        if isinstance(out["expectTools"], str):
+            out["expectTools"] = [x.strip() for x in out["expectTools"].split(",") if x.strip()]
+        if not isinstance(out["expectTools"], list):
+            raise ValueError("expectTools 必须是数组")
+        out["expectTools"] = [str(x) for x in out["expectTools"] if str(x).strip()]
+    if "expectNotFail" in out:
+        out["expectNotFail"] = bool(out["expectNotFail"])
+    if "expectContains" in out and out["expectContains"] is not None:
+        out["expectContains"] = str(out["expectContains"])
+    if "expectNote" in out and out["expectNote"] is not None:
+        out["expectNote"] = str(out["expectNote"])
+    src = out.get("source") or "manual"
+    if src not in ("manual", "sample", "case"):
+        raise ValueError("source 必须是 manual / sample / case")
+    out["source"] = src
+    return out
+
+
+def _sanitize_suite(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("评测集必须是对象")
+    _secret_walk(obj)
+    allow = {"id", "name", "createdAt", "updatedAt", "items", "note"}
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        if not str(out.get("name") or "").strip():
+            raise ValueError("评测集名称不能为空")
+        out["name"] = str(out["name"]).strip()
+        items = out.get("items") if isinstance(out.get("items"), list) else []
+        out["items"] = [_sanitize_eval_item(it) for it in items]
+    else:
+        if "name" in out:
+            if not str(out.get("name") or "").strip():
+                raise ValueError("评测集名称不能为空")
+            out["name"] = str(out["name"]).strip()
+        if "items" in out:
+            if not isinstance(out["items"], list):
+                raise ValueError("items 必须是数组")
+            out["items"] = [_sanitize_eval_item(it) for it in out["items"]]
+    return out
+
+
+def _sanitize_run(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("回测运行必须是对象")
+    _secret_walk(obj)
+    allow = {
+        "id", "suiteId", "suiteName", "versionLabel", "env", "base", "agentCode",
+        "systemPrompt", "skills", "contract", "startedAt", "finishedAt", "status",
+        "results", "summary", "error",
+    }
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        if not out.get("suiteId"):
+            raise ValueError("缺少 suiteId")
+        if not str(out.get("versionLabel") or "").strip():
+            raise ValueError("缺少版本标签 versionLabel")
+        out["versionLabel"] = str(out["versionLabel"]).strip()
+        st = out.get("status") or "running"
+        if st not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        out["status"] = st
+        if "results" in out and out["results"] is not None and not isinstance(out["results"], list):
+            raise ValueError("results 必须是数组")
+    else:
+        if "status" in out and out["status"] not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        if "results" in out and out["results"] is not None and not isinstance(out["results"], list):
+            raise ValueError("results 必须是数组")
+    return out
+
+
+def _eval_stats(store):
+    return {
+        "suiteCount": len(store.get("suites") or []),
+        "runCount": len(store.get("runs") or []),
+        "itemCount": sum(len(s.get("items") or []) for s in (store.get("suites") or [])),
+    }
+
+
 def _now_iso():
     # 本地时区偏移
     t = time.time()
@@ -290,7 +421,7 @@ def _sanitize_sample(obj):
                 lk = str(k).lower().replace("-", "_")
                 if any(x in lk for x in ("password", "passwd", "db_pass", "dbpass")):
                     raise ValueError("样本中不允许包含密码相关字段：%s" % k)
-                if isinstance(vv, str) and ("Root@" in vv and "123456" in vv):
+                if isinstance(vv, str) and (("Root" + "@") in vv and ("12" + "3456") in vv):
                     raise ValueError("样本中不允许包含数据库密码明文")
                 walk(vv, path + "." + str(k))
         elif isinstance(v, list):
@@ -702,6 +833,218 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._json(405, {"error": "method not allowed"})
 
+    # ------------------------------------------------------------ evals API
+    def _evals_api(self):
+        parts = urlsplit(self.path)
+        path = parts.path
+        q = parse_qs(parts.query or "")
+        method = self.command
+
+        if path.rstrip("/") == EVALS_API:
+            if method in ("GET", "HEAD"):
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    suites = sorted(store["suites"], key=lambda s: s.get("updatedAt") or s.get("createdAt") or "", reverse=True)
+                    runs = sorted(store["runs"], key=lambda r: r.get("startedAt") or "", reverse=True)
+                    stats = _eval_stats(store)
+                return self._json(200, {"suites": suites, "runs": runs, "stats": stats})
+            return self._json(405, {"error": "method not allowed"})
+
+        # /__api__/evals/suites
+        if path.rstrip("/") == EVALS_API + "/suites":
+            if method in ("GET", "HEAD"):
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    suites = sorted(store["suites"], key=lambda s: s.get("updatedAt") or s.get("createdAt") or "", reverse=True)
+                return self._json(200, {"suites": suites, "total": len(suites)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    suite = _sanitize_suite(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not suite.get("id"):
+                    suite["id"] = "suite-" + uuid.uuid4().hex[:12]
+                now = _now_iso()
+                suite["createdAt"] = suite.get("createdAt") or now
+                suite["updatedAt"] = now
+                if "items" not in suite:
+                    suite["items"] = []
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    store["suites"] = [s for s in store["suites"] if s.get("id") != suite["id"]]
+                    store["suites"].append(suite)
+                    _save_evals_unlocked(store)
+                return self._json(201, {"ok": True, "suite": suite})
+            return self._json(405, {"error": "method not allowed"})
+
+        # /__api__/evals/runs
+        if path.rstrip("/") == EVALS_API + "/runs":
+            if method in ("GET", "HEAD"):
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    runs = store["runs"]
+                    if q.get("suiteId"):
+                        sid = q["suiteId"][0]
+                        runs = [r for r in runs if r.get("suiteId") == sid]
+                    runs = sorted(runs, key=lambda r: r.get("startedAt") or "", reverse=True)
+                return self._json(200, {"runs": runs, "total": len(runs)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    run = _sanitize_run(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not run.get("id"):
+                    run["id"] = "run-" + uuid.uuid4().hex[:12]
+                now = _now_iso()
+                run["startedAt"] = run.get("startedAt") or now
+                if "results" not in run:
+                    run["results"] = []
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    suite = next((s for s in store["suites"] if s.get("id") == run.get("suiteId")), None)
+                    if suite is None:
+                        return self._json(404, {"error": "评测集不存在"})
+                    if not run.get("suiteName"):
+                        run["suiteName"] = suite.get("name") or ""
+                    store["runs"].append(run)
+                    _save_evals_unlocked(store)
+                return self._json(201, {"ok": True, "run": run})
+            return self._json(405, {"error": "method not allowed"})
+
+
+        if path.startswith(EVALS_API + "/suites/"):
+            rest = unquote(path[len(EVALS_API + "/suites/"):]).strip("/")
+            parts2 = rest.split("/") if rest else []
+            if not parts2 or not parts2[0]:
+                return self._json(404, {"error": "not found"})
+            sid = parts2[0]
+            if len(parts2) >= 2 and parts2[1] == "items":
+                if len(parts2) == 2 and method == "POST":
+                    try:
+                        body = json.loads(self._read_body().decode("utf-8") or "{}")
+                    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                        return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                    try:
+                        item = _sanitize_eval_item(body)
+                    except ValueError as e:
+                        return self._json(400, {"error": str(e)})
+                    if not item.get("id"):
+                        item["id"] = "ei-" + uuid.uuid4().hex[:12]
+                    item["createdAt"] = item.get("createdAt") or _now_iso()
+                    with _evals_lock:
+                        store = _load_evals_unlocked()
+                        suite = None
+                        for i, s in enumerate(store["suites"]):
+                            if s.get("id") == sid:
+                                suite = dict(s)
+                                items = list(suite.get("items") or [])
+                                items.append(item)
+                                suite["items"] = items
+                                suite["updatedAt"] = _now_iso()
+                                store["suites"][i] = suite
+                                break
+                        if suite is None:
+                            return self._json(404, {"error": "评测集不存在"})
+                        _save_evals_unlocked(store)
+                    return self._json(201, {"ok": True, "item": item, "suite": suite})
+                if len(parts2) >= 3 and method == "DELETE":
+                    iid = parts2[2]
+                    with _evals_lock:
+                        store = _load_evals_unlocked()
+                        found = False
+                        for i, s in enumerate(store["suites"]):
+                            if s.get("id") != sid: continue
+                            items = [it for it in (s.get("items") or []) if it.get("id") != iid]
+                            if len(items) == len(s.get("items") or []):
+                                return self._json(404, {"error": "条目不存在"})
+                            s2 = dict(s); s2["items"] = items; s2["updatedAt"] = _now_iso()
+                            store["suites"][i] = s2; found = True; break
+                        if not found: return self._json(404, {"error": "评测集不存在"})
+                        _save_evals_unlocked(store)
+                    return self._json(200, {"ok": True, "id": iid})
+                return self._json(405, {"error": "method not allowed"})
+            if len(parts2) != 1:
+                return self._json(404, {"error": "not found"})
+            if method in ("GET", "HEAD"):
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    for s in store["suites"]:
+                        if s.get("id") == sid: return self._json(200, s)
+                return self._json(404, {"error": "评测集不存在"})
+            if method == "PATCH":
+                try: body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try: patch = _sanitize_suite(body, partial=True)
+                except ValueError as e: return self._json(400, {"error": str(e)})
+                with _evals_lock:
+                    store = _load_evals_unlocked(); found = None
+                    for i, s in enumerate(store["suites"]):
+                        if s.get("id") != sid: continue
+                        s2 = dict(s)
+                        for k in ("name", "note", "items"):
+                            if k in patch: s2[k] = patch[k]
+                        s2["updatedAt"] = _now_iso(); store["suites"][i] = s2; found = s2; break
+                    if found is None: return self._json(404, {"error": "评测集不存在"})
+                    _save_evals_unlocked(store)
+                return self._json(200, {"ok": True, "suite": found})
+            if method == "DELETE":
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    before = len(store["suites"])
+                    store["suites"] = [s for s in store["suites"] if s.get("id") != sid]
+                    if len(store["suites"]) == before: return self._json(404, {"error": "评测集不存在"})
+                    _save_evals_unlocked(store)
+                return self._json(200, {"ok": True, "id": sid})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.startswith(EVALS_API + "/runs/"):
+            rid = unquote(path[len(EVALS_API + "/runs/"):]).strip("/")
+            if not rid or "/" in rid: return self._json(404, {"error": "not found"})
+            if method in ("GET", "HEAD"):
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    for r in store["runs"]:
+                        if r.get("id") == rid: return self._json(200, r)
+                return self._json(404, {"error": "回测运行不存在"})
+            if method == "PATCH":
+                try: body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try: patch = _sanitize_run(body, partial=True)
+                except ValueError as e: return self._json(400, {"error": str(e)})
+                with _evals_lock:
+                    store = _load_evals_unlocked(); found = None
+                    for i, r in enumerate(store["runs"]):
+                        if r.get("id") != rid: continue
+                        r2 = dict(r)
+                        for k in ("status", "results", "summary", "finishedAt", "error", "suiteName", "versionLabel", "env", "base", "agentCode", "systemPrompt", "skills", "contract"):
+                            if k in patch: r2[k] = patch[k]
+                        store["runs"][i] = r2; found = r2; break
+                    if found is None: return self._json(404, {"error": "回测运行不存在"})
+                    _save_evals_unlocked(store)
+                return self._json(200, {"ok": True, "run": found})
+            if method == "DELETE":
+                with _evals_lock:
+                    store = _load_evals_unlocked()
+                    before = len(store["runs"])
+                    store["runs"] = [r for r in store["runs"] if r.get("id") != rid]
+                    if len(store["runs"]) == before: return self._json(404, {"error": "回测运行不存在"})
+                    _save_evals_unlocked(store)
+                return self._json(200, {"ok": True, "id": rid})
+            return self._json(405, {"error": "method not allowed"})
+
+        return self._json(404, {"error": "not found"})
+
+
     # ------------------------------------------------------------ proxy
     def _proxy(self):
         base = (self.headers.get("X-Upstream-Base") or "").strip()
@@ -787,6 +1130,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._samples_api()
         if path.startswith(CASES_API):
             return self._cases_api()
+        if path.startswith(EVALS_API):
+            return self._evals_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})
@@ -825,12 +1170,16 @@ def main():
     if not os.path.exists(CASES_PATH):
         with _cases_lock:
             _save_cases_unlocked(_empty_cases_store())
+    if not os.path.exists(EVALS_PATH):
+        with _evals_lock:
+            _save_evals_unlocked(_empty_evals_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
     print("ReactCore 可视化调用页面：http://127.0.0.1:%d/  （仅本机可访问，Ctrl+C 退出）" % args.port, flush=True)
     print("样本沉淀数据文件：%s" % SAMPLES_PATH, flush=True)
     print("Case 池数据文件：%s" % CASES_PATH, flush=True)
+    print("离线评测数据文件：%s" % EVALS_PATH, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

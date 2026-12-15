@@ -6,3 +6,5 @@ samples.json  由 server.py 自动读写。Chatbot 每一轮结束（成功 / �
 
 cases.json    由 server.py 自动读写。Case 池条目（来自样本沉淀手动加入，或 Chatbot 反馈）。
               支持人工归因：分类、原因、备注、状态（待归因 / 已归因 / 已忽略）。
+
+evals.json     离线评测：评测集 suites 与回测运行 runs。由 server.py 读写。
