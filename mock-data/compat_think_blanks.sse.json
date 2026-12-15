@@ -1,0 +1,29 @@
+{
+  "_说明": "frames 为 [发送前延迟秒, SSE 帧原文]；{{TRACE_ID}} 回放时替换为本轮 traceId。思考中的空行按 SSE 规则写成空的 data: 行。",
+  "frames": [
+    [
+      0.2,
+      "event:message\nid:{{TRACE_ID}}\ndata:progress: 第1步完成\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata: thinking:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:  This is a simple factual question about the boiling point of water.\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata: It does not need tools.\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\n\n"
+    ],
+    [
+      0.4,
+      "event:message\nid:{{TRACE_ID}}\ndata: thinking:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata:您好,我是国泰海通证券的智能服务机器人\"灵犀\"...\ndata:\ndata:如果您想了解**期货品种行情...\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata:finish: {\"data\":{\"data\":{\"readMessage\":\"您好,我是国泰海通证券的智能服务机器人\\\"灵犀\\\"，很高兴为您服务。水在标准大气压（101.325 kPa）下的沸点是100℃。\"},\"type\":0},\"replaceMap\":{}}\n\n"
+    ],
+    [
+      0.2,
+      "event:execution_terminal\nid:{{TRACE_ID}}\ndata:{\"traceId\":\"{{TRACE_ID}}\",\"outcome\":\"SUCCEEDED\",\"reasonCode\":\"COMPLETED\"}\n\n"
+    ]
+  ]
+}

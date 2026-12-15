@@ -1,0 +1,17 @@
+{
+  "_mock说明": "mock 占位：接口文档没有给出 tools/list 的响应样例，这里只是占位，不代表真实返回。",
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "name": "lingxi-refer-mock_tool",
+        "description": "mock 占位：文档未给出 tools/list 的响应样例",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  }
+}

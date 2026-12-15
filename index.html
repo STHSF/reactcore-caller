@@ -88,6 +88,9 @@ code,.mono{font-family:var(--mono)}
 .mock-opts{margin-top:6px;font-size:12.5px;color:var(--muted)}
 .mock-opts summary{cursor:pointer}
 .mock-opts label{display:block;margin-top:4px}
+.mock-scn{display:block;margin-top:4px}
+#chatMockScenario, .mock-scn-field select{width:100%;margin-top:3px;font-size:12.5px}
+.mock-scn-desc{margin-top:4px;font-size:12px;color:var(--muted);line-height:1.45}
 .steps{display:grid;gap:8px;margin-bottom:10px}
 .step{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .step .s-t{font-weight:600}
@@ -528,6 +531,9 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
         <div class="field" id="chatExtendField"><label><span class="k">extend</span><span class="opt">兼容契约，JSON 对象</span></label><textarea id="chatExtend" rows="2" spellcheck="false"></textarea></div>
         <div class="chat-mock" id="chatMockOpts" hidden>
           <div>本地 mock 演示选项</div>
+          <label class="mock-scn" for="chatMockScenario">调试场景</label>
+          <select id="chatMockScenario"></select>
+          <div class="hint muted small" id="chatMockScenarioHint"></div>
           <label><input type="checkbox" id="chatMockSlow"> 慢速回放（便于点「停止生成」）</label>
           <label><input type="checkbox" id="chatMockError"> 正式契约最后一帧改为 error</label>
           <label><input type="checkbox" id="chatMockTrace404"> 轨迹查询总是返回 404</label>
@@ -601,13 +607,13 @@ const SAMPLE = {
 
 /* 每个接口的表单值（预填文档样例） */
 const forms = {
-  official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', mockSlow:false, mockError:false},
-  compat:   {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}', mockSlow:false},
-  cancel:   {traceId: SAMPLE.officialTrace},
-  trace:    {traceId: SAMPLE.officialTrace},
-  preview:  {agentCode: 'lingxi', query: '水沸腾多少度', system: '', skills: '', mode: 'base', mockDisabled:false},
-  metrics:  {},
-  mcp:      {group: 'refer', sessionId: '', mockGateway:false,
+  official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', mockSlow:false, mockError:false, mockScenario:''},
+  compat:   {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}', mockSlow:false, mockScenario:''},
+  cancel:   {traceId: SAMPLE.officialTrace, mockScenario:''},
+  trace:    {traceId: SAMPLE.officialTrace, mockScenario:''},
+  preview:  {agentCode: 'lingxi', query: '水沸腾多少度', system: '', skills: '', mode: 'base', mockDisabled:false, mockScenario:''},
+  metrics:  {mockScenario:''},
+  mcp:      {group: 'refer', sessionId: '', mockGateway:false, mockScenario:'',
              initBody: JSON.stringify({jsonrpc:'2.0', id:1, method:'initialize', params:{protocolVersion:'2025-03-26', capabilities:{}, clientInfo:{name:'ops', version:'1'}}}, null, 2),
              listBody: JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/list', params:{}}, null, 2)},
 };
@@ -818,8 +824,14 @@ function renderForm(){
     html += mockOpts([['mockGateway', '模拟经网关对外访问（返回 403 loopback-only）']]);
     actions = `<span class="muted small">两步分别点击上方按钮。</span>`;
   }
-  $('#formBody').innerHTML = html;
+  $('#formBody').innerHTML = mockScenarioSelectHtml() + html;
   $('#formActions').innerHTML = actions;
+  const scSel = $('#formBody [data-mock-scn]');
+  if (scSel) scSel.onchange = () => {
+    forms[state.ep].mockScenario = scSel.value;
+    mockApplyScenarioFields(state.ep);
+    renderForm();
+  };
   bindForm();
   renderCurl();
 }
@@ -891,19 +903,23 @@ function buildRequest(ep, step){
       const ext = parseObj(f.extensions, 'extensions'); if (ext !== undefined) b.extensions = ext;
       if (state.env === 'mock' && f.mockSlow) b.mockSlow = true;
       if (state.env === 'mock' && f.mockError) b.mockError = true;
+      if (state.env === 'mock' && f.mockScenario) b.mockScenario = f.mockScenario;
       return {method:'POST', path:'/api/agent/chat', body: JSON.stringify(b), headers:{'Content-Type':'application/json'}, sse:true, curlN:true};
     }
     if (ep === 'compat'){
       const b = {agentId: f.agentId, userId: f.userId, channel: f.channel, inputs: [{type:'text', text: f.text}]};
       const ext = parseObj(f.extend, 'extend'); b.extend = ext === undefined ? {} : ext;
       if (state.env === 'mock' && f.mockSlow) b.mockSlow = true;
+      if (state.env === 'mock' && f.mockScenario) b.mockScenario = f.mockScenario === 'thinkblanks' ? 'compatblanks' : f.mockScenario;
       return {method:'POST', path:'/api/agent/chat/compat', body: JSON.stringify(b), headers:{'Content-Type':'application/json'}, sse:true, curlN:true};
     }
     if (ep === 'cancel'){
-      return {method:'POST', path:'/api/agent/chat/cancel', body: JSON.stringify({traceId: f.traceId.trim()}), headers:{'Content-Type':'application/json'}};
+      const cq = new URLSearchParams(); mockScnQuery('cancel', cq);
+      return {method:'POST', path:'/api/agent/chat/cancel' + (cq.toString() ? '?' + cq.toString() : ''), body: JSON.stringify({traceId: f.traceId.trim()}), headers:{'Content-Type':'application/json'}};
     }
     if (ep === 'trace'){
-      return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()), headers:{}};
+      const tq = new URLSearchParams(); mockScnQuery('trace', tq);
+      return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()) + (tq.toString() ? '?' + tq.toString() : ''), headers:{}};
     }
     if (ep === 'preview'){
       if (!f.agentCode.trim()){ markInvalid('agentCode'); throw new Error('agentCode 必填'); }
@@ -914,6 +930,7 @@ function buildRequest(ep, step){
       if (f.skills.trim()) q.set('skills', f.skills.trim());
       if (f.mode) q.set('mode', f.mode);
       if (state.env === 'mock' && f.mockDisabled) q.set('mockDisabled', '1');
+      mockScnQuery('preview', q);
       return {method:'GET', path:'/internal/prompt/preview?' + q.toString(), headers:{}};
     }
     if (ep === 'metrics'){
@@ -922,6 +939,7 @@ function buildRequest(ep, step){
     if (ep === 'mcp'){
       let path = '/mcp/' + f.group;
       if (state.env === 'mock' && f.mockGateway) path += '?mockGateway=1';
+      else if (state.env === 'mock' && f.mockScenario === 'gateway') path += '?mockScenario=gateway';
       const headers = {'Content-Type':'application/json', 'Accept':'application/json, text/event-stream'};
       let body;
       if (step === 'list'){
@@ -1598,6 +1616,91 @@ function initViewTabs(){
 }
 
 /* =====================================================================
+ * 本地 mock 调试场景（仅在「本地 mock」下显示 / 生效）
+ * 选中后：对话请求体带 "mockScenario"；轨迹 / 预览 / MCP / 取消带 ?mockScenario=
+ * 不选（默认）时请求与以前完全一致；消息里的 [mock:xxx] 标记继续有效。
+ * ===================================================================== */
+const MOCK_CHAT_SCENARIOS = [
+  ['', '默认（不加场景；消息里的 [mock:xxx] 标记仍有效）', '不带 mockScenario，mock 行为与以前相同。'],
+  ['doc', '正式契约：文档样例流', 'accepted / progress / thinking / tool_start / tool_end / content / done，内容为文档样例。'],
+  ['guard', '正式契约：lingxi-guard 拒答', 'done 帧为文档的拒答样例（即使 agentCode 选 lingxi 也拒答）。'],
+  ['error', '正式契约：error 终帧', '最后一帧为 error（替代 done）。message 文本是 mock 演示文字，文档只给了 {"message":"..."} 结构。'],
+  ['thinkblanks', '思考过程带大量空行（正式 / 兼容）', 'thinking 分片前后带 6～20 个空行，并夹一个只有空行的分片，用于复查思考框空白。兼容契约下自动使用兼容契约的空行样例。'],
+  ['twice', '工具：同一工具调用两次', 'skill_load 调用两次（step 1、2），轨迹 toolCalls 顺序倒过来，验证按 toolUseId 对应。'],
+  ['two', '工具：两个不同工具', 'skill_load 与 lingxi-refer-knowledge_search。'],
+  ['extra', '工具：轨迹多一条无对应卡片的记录', '轨迹多一条 lingxi-data-quote_query（success: false），显示为「仅轨迹」卡片。'],
+  ['tools', '工具：兼容契约轨迹带 toolCalls', '兼容契约没有工具帧，轨迹里给 2 条 toolCalls。'],
+  ['userid', '工具：轨迹 id 拼写为 tool_user_id', '轨迹 toolCalls 的 id 字段名为 tool_user_id。'],
+  ['keyed', '工具：toolCalls 以 toolUseId 为键的对象', '轨迹 toolCalls 是对象而不是数组。'],
+  ['badid', '工具：轨迹多一条 id 对不上的记录', '工具名相同但 id 为 call_unknown_id，不应挂到流式工具下。'],
+  ['nested', '工具：id 与结果在嵌套字段里', 'id 在 detail.tool_use_id，结果在 JSON 字符串 payload_json。'],
+  ['compat', '兼容契约：文档样例流', 'progress / thinking / 多行答案分片 / finish / execution_terminal。'],
+  ['compatguard', '兼容契约：拒答', 'finish 的 readMessage 为拒答内容（mock 编写）。'],
+  ['trace404', '轨迹：本轮轨迹查询返回 404', '本轮结束后的轨迹查询返回 404（Spring 默认错误体）。'],
+  ['trace503', '轨迹：本轮轨迹查询返回 503', '本轮结束后的轨迹查询返回 503（未配置数据源）。'],
+];
+const MOCK_EP_SCENARIOS = {
+  official: MOCK_CHAT_SCENARIOS.filter(([v]) => !['compat', 'compatguard', 'trace404', 'trace503'].includes(v)).map(([v, l, d]) => [v, l, d, {}]),
+  compat: [
+    ['', '默认（agentId 为 lingxi-guard 时回放拒答）', '不带 mockScenario，mock 行为与以前相同。', {}],
+    ['compat', '兼容契约：文档样例流', 'progress / thinking / 多行答案分片 / finish / execution_terminal。', {}],
+    ['compatguard', '兼容契约：拒答', 'finish 的 readMessage 为拒答内容（mock 编写）。', {}],
+    ['thinkblanks', '兼容契约：思考带大量空行', 'thinking 内容前后带大量空行（按 SSE 规则写成空的 data: 行）。', {}],
+    ['tools', '兼容契约：轨迹带 toolCalls', '流本身不变；本轮 traceId 的轨迹带 2 条 toolCalls。', {}],
+  ],
+  cancel: [
+    ['', '默认（按 traceId 实际判断）', 'traceId 为空 400；命中进行中的流 204；否则 404。', {}],
+    ['204', '强制 204 已接受取消', '无响应体。只返回状态码，不会中止任何进行中的流。', {}],
+    ['400', '强制 400 traceId 缺失/空白', '无响应体。', {}],
+    ['404', '强制 404 未命中活跃请求', '无响应体。', {}],
+  ],
+  trace: [
+    ['', '默认（按 traceId 判断）', '01M9CV8JBY78330VX0NY1W4V7M 返回文档成功结构原文；mock 对话轮次的 traceId 返回该轮轨迹；其余 404。', {}],
+    ['doc200', '文档 200 成功结构（原文，含 "..."）', '与直接查询 01M9CV8JBY78330VX0NY1W4V7M 相同。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
+    ['doc200filled', '文档 200 成功结构 + mock 补全', '把文档里 "..." 省略处补成可读的 mock 调试内容，响应里带 _mock说明。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
+    ['404', '404 未命中（Spring 默认错误体）', '即使 traceId 是文档样例也返回 404。', {}],
+    ['503', '503 未配置数据源', '{"message": "执行轨迹查询未启用：未配置数据源"}', {}],
+  ],
+  preview: [
+    ['', '默认（按 mode 参数）', '按表单里的 mode 返回。', {}],
+    ['firstTurn', 'firstTurn 模式', '返回 firstTurn 样例（messages 含 system 与 user）。', {mode: 'firstTurn'}],
+    ['base', 'base 模式', '返回 base 样例（messages 只有 system，reminders 为 {}）。', {mode: 'base'}],
+    ['disabled', '开关未开（404）', 'Spring 默认 404 错误体。', {}],
+  ],
+  metrics: [],
+  mcp: [
+    ['', '默认（本机调用）', 'initialize 返回 Mcp-Session-Id；tools/list 返回 mock 占位（文档未给样例）。', {}],
+    ['gateway', '模拟经网关对外访问（403）', '403 {"error":"mcp endpoint is loopback-only"}', {}],
+  ],
+};
+function mockScenarioOptions(list, cur){
+  return list.map(([v, l]) => `<option value="${esc(v)}" ${v === (cur || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+function mockScenarioDesc(list, cur){
+  const it = list.find(([v]) => v === (cur || '')) || list[0];
+  return it ? esc(it[2]) : '';
+}
+function mockScenarioSelectHtml(){
+  if (state.env !== 'mock') return '';
+  if (state.ep === 'metrics') return `<div class="mock-scn-desc">本地 mock：指标返回文档样例 <code>{"reactcore.trace.written": 11}</code>。</div>`;
+  const list = MOCK_EP_SCENARIOS[state.ep] || [];
+  if (list.length < 2) return '';
+  const cur = forms[state.ep].mockScenario || '';
+  return `<div class="field mock-scn-field"><label><span class="k">本地 mock 调试场景</span><span class="opt">仅 mock 有效</span></label>
+    <select data-mock-scn="1">${mockScenarioOptions(list, cur)}</select>
+    <div class="mock-scn-desc" id="mockScnDesc">${mockScenarioDesc(list, cur)}</div></div>`;
+}
+function mockApplyScenarioFields(ep){
+  const list = MOCK_EP_SCENARIOS[ep] || [];
+  const it = list.find(([v]) => v === (forms[ep].mockScenario || ''));
+  if (it && it[3]) Object.assign(forms[ep], it[3]);
+}
+function mockScnQuery(ep, q){
+  const sc = state.env === 'mock' ? (forms[ep].mockScenario || '') : '';
+  if (sc) q.set('mockScenario', sc);
+}
+
+/* =====================================================================
  * Chatbot：状态
  * ===================================================================== */
 function newSessionId(){
@@ -1617,6 +1720,7 @@ const chat = {
     extend: '{"max_rounds":3}',
     mockSlow: false,
     mockError: false,
+    mockScenario: '',
   },
   msgs: [],          // {role:'user', text} | {role:'assistant', turn}
   busy: false,
@@ -1627,7 +1731,7 @@ const chat = {
 };
 try {
   const saved = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
-  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false, mockTrace404:false, mockTraceLate:false, mockTrace503:false});
+  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false, mockTrace404:false, mockTraceLate:false, mockTrace503:false, mockScenario:''});
 } catch(e){}
 function chatSaveCfg(){ try { localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg)); } catch(e){} }
 
@@ -1821,6 +1925,7 @@ function chatBuildBody(query){
     const sk = parseSkills(c.skills); if (sk !== undefined) b.skills = sk;
     if (state.env === 'mock' && c.mockSlow) b.mockSlow = true;
     if (state.env === 'mock' && c.mockError) b.mockError = true;
+    if (state.env === 'mock' && c.mockScenario && !c.mockScenario.startsWith('trace')) b.mockScenario = c.mockScenario;
     return {path: '/api/agent/chat', body: b};
   }
   const ext = parseObj(c.extend, 'extend');
@@ -1831,6 +1936,7 @@ function chatBuildBody(query){
   if (c.systemPrompt.trim() && extend.systemPrompt === undefined) extend.systemPrompt = c.systemPrompt;
   const b = {agentId: c.agentCode, userId: c.userId.trim(), channel: c.channel.trim(), inputs: [{type:'text', text: query}], extend};
   if (state.env === 'mock' && c.mockSlow) b.mockSlow = true;
+  if (state.env === 'mock' && c.mockScenario && !c.mockScenario.startsWith('trace')) b.mockScenario = c.mockScenario === 'thinkblanks' ? 'compatblanks' : c.mockScenario;
   return {path: '/api/agent/chat/compat', body: b};
 }
 
@@ -2215,6 +2321,12 @@ function initChat(){
   bind('#chatSystem', 'systemPrompt');
   bind('#chatSkills', 'skills');
   bind('#chatExtend', 'extend');
+  const scnSel = $('#chatMockScenario');
+  if (!MOCK_CHAT_SCENARIOS.some(([v]) => v === (c.mockScenario || ''))) c.mockScenario = '';
+  scnSel.innerHTML = mockScenarioOptions(MOCK_CHAT_SCENARIOS, c.mockScenario);
+  const updScn = () => { $('#chatMockScenarioHint').textContent = (MOCK_CHAT_SCENARIOS.find(([v]) => v === (c.mockScenario || '')) || ['', '', ''])[2]; };
+  scnSel.onchange = () => { c.mockScenario = scnSel.value; updScn(); chatSaveCfg(); };
+  updScn();
   bind('#chatMockSlow', 'mockSlow', 'change');
   bind('#chatMockError', 'mockError', 'change');
   for (const [sel, key] of [['#chatMockTrace404', 'mockTrace404'], ['#chatMockTraceLate', 'mockTraceLate'], ['#chatMockTrace503', 'mockTrace503']]){
@@ -2257,6 +2369,8 @@ function chatTraceQuery(){
   if (c.mockTrace404) return '?mockTrace404=1';
   if (c.mockTraceLate) return '?mockTraceLate=1';
   if (c.mockTrace503) return '?mockTrace503=1';
+  if (c.mockScenario === 'trace404') return '?mockScenario=404';
+  if (c.mockScenario === 'trace503') return '?mockScenario=503';
   return '';
 }
 

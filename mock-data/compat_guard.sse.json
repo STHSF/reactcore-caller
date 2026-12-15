@@ -1,0 +1,25 @@
+{
+  "_说明": "frames 为 [发送前延迟秒, SSE 帧原文]；{{TRACE_ID}} 回放时替换为本轮 traceId",
+  "frames": [
+    [
+      0.2,
+      "event:message\nid:{{TRACE_ID}}\ndata:progress: 第1步完成\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata:thinking: This is a simple factual question about the boiling point of water.\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata:您好,我是国泰海通证券的智能服务机器人\"灵犀\"。\ndata:\ndata:如果您想了解**期货品种行情**...\n\n"
+    ],
+    [
+      0.6,
+      "event:message\nid:{{TRACE_ID}}\ndata:finish: {\"data\":{\"data\":{\"readMessage\":\"您好,我是国泰海通证券的智能服务机器人\\\"灵犀\\\"。这个问题超出了证券金融咨询的范围，我这边不方便回答哦。\\n\\n如果您想了解**期货品种行情**、个股或基金分析，欢迎随时向我提问。\"},\"type\":0},\"replaceMap\":{}}\n\n"
+    ],
+    [
+      0.2,
+      "event:execution_terminal\nid:{{TRACE_ID}}\ndata:{\"traceId\":\"{{TRACE_ID}}\",\"outcome\":\"SUCCEEDED\",\"reasonCode\":\"COMPLETED\"}\n\n"
+    ]
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "_说明": "frames 为 [发送前延迟秒, SSE 帧原文]；{{TRACE_ID}} 回放时替换为本轮 traceId",
+  "frames": [
+    [
+      0.1,
+      "event:accepted\ndata:{\"traceId\":\"{{TRACE_ID}}\"}\n\n"
+    ],
+    [
+      0.5,
+      "id:1\nevent:progress\ndata:{\"text\":\"准备完成，开始处理\"}\n\n"
+    ],
+    [
+      0.6,
+      "id:2\nevent:thinking\ndata:{\"text\":\"The\"}\n\n"
+    ],
+    [
+      0.3,
+      "id:3\nevent:thinking\ndata:{\"text\":\" user asks about the boiling point of water.\"}\n\n"
+    ],
+    [
+      0.3,
+      "id:4\nevent:thinking\ndata:{\"text\":\" I should answer concisely.\"}\n\n"
+    ],
+    [
+      0.7,
+      "id:124\nevent:tool_start\ndata:{\"tool\":\"skill_load\",\"step\":1,\"toolUseId\":\"call_62fcdf2862c64305b56f05f6\"}\n\n"
+    ],
+    [
+      0.9,
+      "id:126\nevent:tool_end\ndata:{\"tool\":\"skill_load\",\"success\":true,\"step\":1,\"toolUseId\":\"call_62fcdf2862c64305b56f05f6\"}\n\n"
+    ],
+    [
+      0.5,
+      "id:40\nevent:content\ndata:{\"text\":\"水在标准大气压下\"}\n\n"
+    ],
+    [
+      0.4,
+      "id:41\nevent:content\ndata:{\"text\":\"的沸点是100摄氏度。\"}\n\n"
+    ],
+    [
+      0.5,
+      "id:56\nevent:error\ndata:{\"message\":\"模型调用失败：上游超时（mock 演示）\"}\n\n"
+    ]
+  ]
+}

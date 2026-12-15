@@ -1,0 +1,29 @@
+{
+  "_说明": "frames 为 [发送前延迟秒, SSE 帧原文]；{{TRACE_ID}} 回放时替换为本轮 traceId",
+  "frames": [
+    [
+      0.1,
+      "event:accepted\ndata:{\"traceId\":\"{{TRACE_ID}}\"}\n\n"
+    ],
+    [
+      0.5,
+      "id:1\nevent:progress\ndata:{\"text\":\"准备完成，开始处理\"}\n\n"
+    ],
+    [
+      0.6,
+      "id:2\nevent:thinking\ndata:{\"text\":\"The\"}\n\n"
+    ],
+    [
+      0.3,
+      "id:3\nevent:thinking\ndata:{\"text\":\" user asks about the boiling point of water.\"}\n\n"
+    ],
+    [
+      0.3,
+      "id:4\nevent:thinking\ndata:{\"text\":\" I should answer concisely.\"}\n\n"
+    ],
+    [
+      0.6,
+      "id:55\nevent:done\ndata:{\"answer\":\"这个问题超出了证券金融咨询的范围，我这边不方便回答哦。\\n\\n灵犀专注于国泰海通证券的行情查询、个股/基金/行业分析、业务规则与投教等服务，如果您有相关金融问题，欢迎随时向我提问。\\n\\n**您想了解一下大盘最新行情走势吗？**\"}\n\n"
+    ]
+  ]
+}

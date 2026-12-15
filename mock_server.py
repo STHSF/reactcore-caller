@@ -26,12 +26,23 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
   - 工具场景（仅 mock，用于演示 toolCalls 与工具卡片的对应）：请求体 "mockTools" 或 query 中写 [mock:xxx]：
       twice = 正式契约同一工具 skill_load 调用两次（step 1、2）；two = 两个不同工具；
       extra = 轨迹 toolCalls 多一条没有对应流式工具卡片的记录；tools = 兼容契约轨迹带 toolCalls（兼容契约本身没有工具帧）。
+  - 调试场景（仅 mock）：请求体 "mockScenario"（对话接口）或查询参数 ?mockScenario=（轨迹 / 预览 / MCP / 取消）
+    选择 mock-data/ 里的样例，页面「本地 mock」下的场景下拉框会带上它；消息里的 [mock:scenario=xxx] 也可以。
+    对话：doc（文档样例流）/ guard（拒答）/ error（error 终帧）/ thinkblanks（思考分片带大量空行）/
+          compat（兼容契约样例）/ compatguard / compatblanks，以及已有的工具场景 twice 等。
+    轨迹：doc200（文档成功结构原文，含 "..."）/ doc200filled（mock 补全）/ 404 / 503。
+    取消：204 / 400 / 404（强制返回该状态码，无响应体；204 不会中止任何流）。
+    预览：firstTurn / base / disabled（404）。MCP：gateway（403）。
+    mockScenario 优先于消息里的 [mock:xxx] 标记；不带 mockScenario 时行为与以前一致。
+  - 样例文件在 mock-data/ 目录；缺失时使用 mock_server.py 内置的同样内容。
   - 每一轮对话生成新的 traceId（accepted.traceId / 兼容契约帧 id），便于区分多轮；
     收到的对话请求体会打印到 stderr（[mock] chat ... / [mock] compat ...），便于核对 sessionId 等多轮参数。
   - 工具帧只含文档样例中的字段（tool / step / toolUseId / success），不额外编造 input / output。
 """
 import argparse
 import json
+import re
+import os
 import socket
 import sys
 import threading
@@ -42,6 +53,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs, unquote
 
 GROUPS = ("refer", "data", "aux", "methods")
+MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-data")
+
+
+def load_mock_file(name):
+    """读取 mock-data/ 下的样例文件；不存在或损坏时返回 None，调用方改用内置内容。"""
+    try:
+        with open(os.path.join(MOCK_DATA_DIR, name), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def load_sse_frames(name, trace_id):
+    data = load_mock_file(name)
+    if not isinstance(data, dict) or not isinstance(data.get("frames"), list):
+        return None
+    try:
+        return [(float(d), str(t).replace("{{TRACE_ID}}", trace_id)) for d, t in data["frames"]]
+    except Exception:
+        return None
 
 # ---------------------------------------------------------------- 样例报文
 OFFICIAL_TRACE = "01M9C9XKZMYK0CJAMDV903XN1N"
@@ -71,6 +102,21 @@ def j(obj):
 MOCK_SCENARIOS = ("twice", "two", "extra", "tools", "userid", "keyed", "badid", "nested")
 
 
+CHAT_DEBUG_SCENARIOS = ("doc", "guard", "error", "thinkblanks", "compat", "compatguard", "compatblanks")
+
+
+def picked_scenario(body, qs=None):
+    """仅 mock：请求体 mockScenario、查询参数 mockScenario，或消息中的 [mock:scenario=xxx]。"""
+    sc = str((body or {}).get("mockScenario") or "").strip()
+    if not sc and qs:
+        sc = str((qs.get("mockScenario") or [""])[0]).strip()
+    if not sc:
+        m = re.search(r"\[mock:scenario=([A-Za-z0-9_-]+)\]", json.dumps(body or {}, ensure_ascii=False))
+        if m:
+            sc = m.group(1)
+    return sc.lower()
+
+
 def mock_scenario(body):
     """仅 mock：请求体 mockTools 或 query 中的 [mock:xxx] 选择工具场景。
     twice = 同一工具调用两次；two = 两个不同工具；extra = 轨迹里多一条没有对应流式工具卡片的 toolCall；
@@ -96,7 +142,7 @@ def tool_pair(tool, step, call_id, n):
     ]
 
 
-def official_frames(trace_id, guard, error, scenario=""):
+def official_frames(trace_id, guard, error, scenario="", debug=""):
     """返回 [(延迟秒, 原始帧文本)]，帧文本含结尾空行。"""
     frames = [
         (0.1, "event:accepted\ndata:%s\n\n" % j({"traceId": trace_id})),
@@ -108,6 +154,26 @@ def official_frames(trace_id, guard, error, scenario=""):
     if guard:
         # 拒答样例（lingxi-guard 触发红线，done 帧）
         frames.append((0.6, "id:55\nevent:done\ndata:%s\n\n" % j({"answer": REFUSAL_ANSWER})))
+        return frames
+    if debug == "thinkblanks":
+        loaded = load_sse_frames("official_think_blanks.sse.json", trace_id)
+        if loaded:
+            return loaded
+        frames = list(frames[:2]) + [
+            (0.6, "id:2\nevent:thinking\ndata:%s\n\n" % j({"text": "\n" * 12 + "The user asks about the boiling point of water." + "\n" * 8})),
+            (0.4, "id:3\nevent:thinking\ndata:%s\n\n" % j({"text": "\n" * 6})),
+            (0.4, "id:4\nevent:thinking\ndata:%s\n\n" % j({"text": "   \n\n\n\nI should check whether a skill is needed." + "\n" * 12})),
+        ]
+        frames += tool_pair("skill_load", 1, "call_62fcdf2862c64305b56f05f6", 0)
+        frames += [
+            (0.4, "id:5\nevent:thinking\ndata:%s\n\n" % j({"text": "\n" * 6 + "skill_load finished, now I can answer." + "\n" * 12})),
+            (0.4, "id:6\nevent:thinking\ndata:%s\n\n" % j({"text": "\n" * 20})),
+        ]
+        frames += [
+            (0.5, "id:40\nevent:content\ndata:%s\n\n" % j({"text": "水在标准大气压下"})),
+            (0.4, "id:41\nevent:content\ndata:%s\n\n" % j({"text": "的沸点是100摄氏度。"})),
+            (0.5, "id:55\nevent:done\ndata:%s\n\n" % j({"answer": NORMAL_ANSWER})),
+        ]
         return frames
     frames += tool_pair("skill_load", 1, "call_62fcdf2862c64305b56f05f6", 0)
     if scenario == "twice":
@@ -126,6 +192,27 @@ def official_frames(trace_id, guard, error, scenario=""):
     return frames
 
 
+def sse_data_lines(text):
+    """把含换行的裸文本写成多条 data: 行（SSE 中同一事件的多条 data 行按换行连接）。"""
+    return "".join("data:%s\n" % ((" " + ln) if ln else "") for ln in text.split("\n"))
+
+
+def compat_blank_frames(trace_id):
+    """兼容契约：思考内容带大量空行（mock 调试数据）。"""
+    tid = trace_id
+    fin = {"data": {"data": {"readMessage": COMPAT_READ_MESSAGE}, "type": 0}, "replaceMap": {}}
+    th1 = "thinking:" + "\n" * 10 + " This is a simple factual question about the boiling point of water." + "\n" * 8 + "It does not need tools." + "\n" * 10
+    th2 = "thinking:" + "\n" * 15
+    return [
+        (0.2, "event:message\nid:%s\ndata:progress: 第1步完成\n\n" % tid),
+        (0.6, "event:message\nid:%s\n%s\n" % (tid, sse_data_lines(th1))),
+        (0.4, "event:message\nid:%s\n%s\n" % (tid, sse_data_lines(th2))),
+        (0.6, "event:message\nid:%s\ndata:您好,我是国泰海通证券的智能服务机器人\"灵犀\"...\ndata:\ndata:如果您想了解**期货品种行情...\n\n" % tid),
+        (0.6, "event:message\nid:%s\ndata:finish: %s\n\n" % (tid, j(fin))),
+        (0.2, "event:execution_terminal\nid:%s\ndata:%s\n\n" % (tid, j({"traceId": tid, "outcome": "SUCCEEDED", "reasonCode": "COMPLETED"}))),
+    ]
+
+
 COMPAT_READ_MESSAGE = ("您好,我是国泰海通证券的智能服务机器人\"灵犀\"，很高兴为您服务。"
                        "水在标准大气压（101.325 kPa）下的沸点是100℃。")
 COMPAT_REFUSAL = ("您好,我是国泰海通证券的智能服务机器人\"灵犀\"。"
@@ -133,8 +220,13 @@ COMPAT_REFUSAL = ("您好,我是国泰海通证券的智能服务机器人\"灵�
                   "如果您想了解**期货品种行情**、个股或基金分析，欢迎随时向我提问。")
 
 
-def compat_frames(trace_id, guard):
+def compat_frames(trace_id, guard, debug=""):
     tid = trace_id
+    if debug in ("compatblanks", "thinkblanks") and not guard:
+        loaded = load_sse_frames("compat_think_blanks.sse.json", trace_id)
+        if loaded:
+            return loaded
+        return compat_blank_frames(trace_id)
     read_msg = COMPAT_REFUSAL if guard else COMPAT_READ_MESSAGE
     # 文档信封：{"data":{"data":{"readMessage":"您好,我是..."},"type":0},"replaceMap":{}}
     finish_env = {"data": {"data": {"readMessage": read_msg}, "type": 0}, "replaceMap": {}}
@@ -220,6 +312,7 @@ def chat_trace_body(trace_id, rec):
     if sc == "keyed":
         tools = {(t.get("tool_use_id") or t.get("tool_user_id") or ("item%d" % i)): {k: v for k, v in t.items() if k not in ("tool_use_id", "tool_user_id")}
                  for i, t in enumerate(tools)}
+    tool_list = list(tools.values()) if isinstance(tools, dict) else list(tools)
     return {
         "traceId": trace_id,
         "session_id": session,
@@ -228,18 +321,57 @@ def chat_trace_body(trace_id, rec):
         "query": query,
         "reply": reply,
         "end_reason": end_reason,
-        "steps": 2 if tools else 1,
-        "tool_call_count": len(tools),
+        "steps": 2 if tool_list else 1,
+        "tool_call_count": len(tool_list),
         "prompt_tokens": 1234,
         "completion_tokens": 56,
         "duration_ms": 4800,
-        "state": {},
-        "messages_json": [],
-        "modelCalls": [
-            {"trace_id": trace_id, "turn": 1, "model": "step1d-prod", "start_time": "...", "end_time": "..."}
-        ],
+        # mock 补全：以前这里是空对象 / 空数组。内容为 mock 模拟，不是真实库里的数据。
+        "state": {
+            "mcp.loaded": ["lingxi-refer-*"],
+            "mock.note": "mock 补全：对话轮次轨迹的 state，模拟内容，不是真实库数据",
+            "mock.contract": rec["contract"],
+            "mock.end_reason": end_reason,
+        },
+        "messages_json": mock_messages(query, reply, tool_list, agent),
+        "modelCalls": mock_model_calls(trace_id, 2 if tool_list else 1),
         "toolCalls": tools,
     }
+
+
+def mock_messages(query, reply, tools, agent):
+    """mock 补全的可重放消息链（模拟内容，不是真实库数据）。工具消息只引用 toolCalls 里已有的工具名与 id。"""
+    msgs = [{"role": "system", "content": "【mock 补全】你是灵犀（agent_code=%s）的系统提示词，模拟内容。" % (agent or "")},
+            {"role": "user", "content": query if query is not None else ""}]
+    for t in tools:
+        if not isinstance(t, dict):
+            continue
+        detail = t.get("detail") if isinstance(t.get("detail"), dict) else {}
+        cid = t.get("tool_use_id") or t.get("tool_user_id") or detail.get("tool_use_id") or detail.get("tool_user_id")
+        call = {"name": t.get("tool")}
+        if cid:
+            call["id"] = cid
+        msgs.append({"role": "assistant", "content": "【mock 补全】调用工具 %s" % t.get("tool"), "tool_calls": [call]})
+        tm = {"role": "tool", "content": "【mock 补全】工具 %s 的模拟返回" % t.get("tool")}
+        if cid:
+            tm["tool_call_id"] = cid
+        res = t.get("mock_result")
+        if res is not None:
+            tm["mock_result"] = res
+        msgs.append(tm)
+    msgs.append({"role": "assistant", "content": reply if reply is not None else "【mock 补全】本轮没有最终回答（%s）" % "已取消或出错"})
+    return msgs
+
+
+def mock_model_calls(trace_id, n):
+    base = datetime(2026, 12, 9, 7, 28, 1, tzinfo=timezone.utc)
+    out = []
+    for i in range(n):
+        st = base.timestamp() + i * 3
+        out.append({"trace_id": trace_id, "turn": i + 1, "model": "step1d-prod",
+                    "start_time": datetime.fromtimestamp(st, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000+00:00"),
+                    "end_time": datetime.fromtimestamp(st + 2.3, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.300+00:00")})
+    return out
 
 
 TRACE_OK = {
@@ -264,6 +396,20 @@ TRACE_OK = {
         {"trace_id": "...", "turn": 1, "tool": "lingxi-refer-knowledge_search", "success": True}
     ],
 }
+
+def trace_ok_filled():
+    data = load_mock_file("trace_doc_200_filled.json")
+    if isinstance(data, dict):
+        return data
+    return TRACE_OK
+
+
+def trace_ok_doc():
+    data = load_mock_file("trace_doc_200.json")
+    if isinstance(data, dict):
+        return data
+    return TRACE_OK
+
 
 PREVIEW_SYSTEM_FIRST = ("你是灵犀。\n\n【思考效率】内部思考控制在300字左右(约6个要点),想清结构即开始作答。\n\n"
                         "<available_skills>\n...技能目录...\n</available_skills>\n\n"
@@ -419,6 +565,15 @@ class Handler(BaseHTTPRequestHandler):
         qs = parse_qs(u.query)
         if path.startswith("/api/agent/trace/"):
             tid = unquote(path[len("/api/agent/trace/"):])
+            dbg = picked_scenario(None, qs)
+            if dbg == "doc200":
+                return self._send(200, trace_ok_doc())
+            if dbg == "doc200filled":
+                return self._send(200, trace_ok_filled())
+            if dbg == "404":
+                return self._send(404, spring_404(path))
+            if dbg == "503":
+                return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
             if tid == TRACE_OK_ID:
                 return self._send(200, TRACE_OK)
             if qs.get("mockTrace503", ["0"])[0] == "1":
@@ -436,12 +591,15 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write("[mock] trace %s -> 200 (lookup %d)\n" % (tid, lookups))
             return self._send(200, tbody)
         if path == "/internal/prompt/preview":
-            if qs.get("mockDisabled", ["0"])[0] == "1":
+            dbg = picked_scenario(None, qs)
+            if qs.get("mockDisabled", ["0"])[0] == "1" or dbg == "disabled":
                 return self._send(404, spring_404(path))
             agent = (qs.get("agentCode") or [""])[0]
             if not agent:
                 return self._send(400, {"message": "agentCode 必填（mock）"})
             mode = (qs.get("mode") or ["base"])[0] or "base"
+            if dbg in ("firstturn", "base"):
+                mode = "firstTurn" if dbg == "firstturn" else "base"
             query = (qs.get("query") or [""])[0]
             return self._send(200, preview_body(agent, mode, query))
         if path == "/internal/react-metrics":
@@ -460,24 +618,42 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
             if not str(body.get("query") or "").strip():
                 return self._send(400, {"message": "query 必填（mock）"})
-            guard = body.get("agentCode") == "lingxi-guard"
+            dbg = picked_scenario(body, qs)
+            guard = body.get("agentCode") == "lingxi-guard" or dbg == "guard"
+            err = bool(body.get("mockError")) or dbg == "error"
             trace_id = new_trace_id()
-            scenario = mock_scenario(body)
-            remember_chat_trace(trace_id, "official", body, guard, bool(body.get("mockError")), scenario)
+            if dbg in MOCK_SCENARIOS:
+                scenario = dbg
+            elif dbg:
+                scenario = ""
+            else:
+                scenario = mock_scenario(body)
+            remember_chat_trace(trace_id, "official", body, guard, err, scenario)
             sys.stderr.write("[mock] chat %s\n" % json.dumps(body, ensure_ascii=False))
-            return self._stream(official_frames(trace_id, guard, bool(body.get("mockError")), scenario),
+            return self._stream(official_frames(trace_id, guard, err, scenario, dbg),
                                 trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/compat":
             body = self._json_body()
             if body is None:
                 return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
-            guard = body.get("agentId") == "lingxi-guard"
+            dbg = picked_scenario(body, qs)
+            guard = (body.get("agentId") == "lingxi-guard" or dbg in ("guard", "compatguard")) and dbg not in ("compat", "compatblanks", "thinkblanks", "tools")
             trace_id = new_trace_id()
-            remember_chat_trace(trace_id, "compat", body, guard, scenario=mock_scenario(body))
+            if dbg in MOCK_SCENARIOS:
+                scenario = dbg
+            elif dbg:
+                scenario = ""
+            else:
+                scenario = mock_scenario(body)
+            remember_chat_trace(trace_id, "compat", body, guard, scenario=scenario)
             sys.stderr.write("[mock] compat %s\n" % json.dumps(body, ensure_ascii=False))
-            return self._stream(compat_frames(trace_id, guard), trace_id, slow=bool(body.get("mockSlow")))
+            return self._stream(compat_frames(trace_id, guard, dbg), trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/cancel":
             body = self._json_body() or {}
+            dbg = picked_scenario(body, qs)
+            if dbg in ("204", "400", "404"):
+                # 仅 mock：强制返回指定状态码，无响应体；204 不会中止任何进行中的流
+                return self._send(int(dbg))
             tid = str(body.get("traceId") or "").strip()
             if not tid:
                 return self._send(400)
@@ -489,7 +665,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(204)
         if path.startswith("/mcp/"):
             group = path[len("/mcp/"):]
-            if qs.get("mockGateway", ["0"])[0] == "1":
+            if qs.get("mockGateway", ["0"])[0] == "1" or picked_scenario(None, qs) == "gateway":
                 return self._send(403, {"error": "mcp endpoint is loopback-only"})
             if group not in GROUPS:
                 return self._send(404, spring_404(path))

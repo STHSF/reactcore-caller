@@ -1,0 +1,42 @@
+{
+  "traceId": "01M9CV8JBY78330VX0NY1W4V7M",
+  "session_id": "resp-demo",
+  "user_id": "ops",
+  "agent_code": "lingxi",
+  "query": "请详细分析贵州茅台2025年的财务状况...",
+  "reply": "完整终答文本",
+  "end_reason": "FINISHED",
+  "steps": 3,
+  "tool_call_count": 2,
+  "prompt_tokens": 12345,
+  "completion_tokens": 2345,
+  "duration_ms": 8765,
+  "state": {
+    "mcp.loaded": [
+      "lingxi-refer-*"
+    ]
+  },
+  "messages_json": [
+    {
+      "role": "system",
+      "content": "..."
+    }
+  ],
+  "modelCalls": [
+    {
+      "trace_id": "...",
+      "turn": 1,
+      "model": "step1d-prod",
+      "start_time": "...",
+      "end_time": "..."
+    }
+  ],
+  "toolCalls": [
+    {
+      "trace_id": "...",
+      "turn": 1,
+      "tool": "lingxi-refer-knowledge_search",
+      "success": true
+    }
+  ]
+}

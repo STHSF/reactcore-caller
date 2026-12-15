@@ -1,0 +1,13 @@
+{
+  "_响应头": "Mcp-Session-Id: mcp-session-xxx",
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "protocolVersion": "2025-03-26",
+    "capabilities": {},
+    "serverInfo": {
+      "name": "lingxi-refer",
+      "version": "1.0.0"
+    }
+  }
+}

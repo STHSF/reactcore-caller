@@ -1,0 +1,37 @@
+{
+  "agentCode": "lingxi",
+  "mode": "firstTurn",
+  "system": "你是灵犀。\n\n【思考效率】内部思考控制在300字左右(约6个要点),想清结构即开始作答。\n\n<available_skills>\n...技能目录...\n</available_skills>\n\n<available_mcp_tools>\n...工具目录...\n</available_mcp_tools>",
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是灵犀。\n\n【思考效率】...\n\n<available_skills>...\n\n<available_mcp_tools>..."
+    },
+    {
+      "role": "user",
+      "content": "水沸腾多少度"
+    }
+  ],
+  "fragments": [
+    {
+      "tag": "agent_system_prompt",
+      "order": 110,
+      "chars": 12
+    },
+    {
+      "tag": "thinking_hints",
+      "order": 205,
+      "chars": 44
+    }
+  ],
+  "reminders": {
+    "available_skills": "...技能目录...",
+    "available_mcp_tools": "...工具目录..."
+  },
+  "notes": [
+    "只跑 PromptAssemblyHook 标记的 Hook；MethodPreload/McpDisclosure/Preflight/审核/落库/观测类不参与",
+    "不含会话历史与 ContextManager 折叠产物",
+    "beforeModel 目录提醒取自当前缓存快照，实际首轮可能因工具解锁而变化",
+    "不调 LLM、不注册工具 schema"
+  ]
+}

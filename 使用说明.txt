@@ -103,6 +103,7 @@ ReactCore 可视化调用页面 —— 使用说明
   server.py        本机页面服务 + 转发代理（仅 127.0.0.1）
   mock_server.py   本地 mock（仅 127.0.0.1）
   使用说明.txt     本文件
+  mock-data/       本地 mock 调试数据样例文件（见第十三节）
 
 九、对话 / Chatbot 界面
   页面顶部有两个标签：「接口调试」（原来的 7 个接口调试页）和「对话 / Chatbot」。
@@ -268,3 +269,84 @@ ReactCore 可视化调用页面 —— 使用说明
       结果 JSON 220px → 180px；调试视图帧时间线 640px → 420px，原始报文 / JSON 块 360～380px → 260px，
       调试视图思考 / 回答流 260px → 200px，等效 curl 260px → 200px。
   - 最终答案不做高度限制，完整显示。接口调用、轨迹查询和按 tool use id 的对应规则均未改变。
+
+十三、本地 mock 调试数据与场景选择（本次新增）
+  说明：本机连不上内网测试环境，下面的调试数据都是按《ReactCore接口文档》的样例报文和之前对接口返回的说明整理的 mock 数据，
+  不是从真实后端取回的报文。
+
+  1) 在哪里选
+     - 先在顶部「环境」选「本地 mock」。只有本地 mock 下才会出现场景选择；切回测试环境 / 本机 dev 时不显示，请求也不带场景参数。
+     - 「对话 / Chatbot」：左侧「对话设置」→「本地 mock 演示选项」里的「调试场景」下拉框。下拉框下方显示所选场景的说明。
+     - 「接口调试」：每个接口表单最上方的「本地 mock 调试场景」下拉框（指标接口只有一行说明）。
+       选「文档 200 成功结构」等轨迹场景时会把 traceId 填为 01M9CV8JBY78330VX0NY1W4V7M；选预览 firstTurn / base 时会同步 mode。
+       「等效 curl」会显示带上的 mockScenario。
+     - 场景通过 mock 专用参数传递：对话请求体 "mockScenario"；轨迹 / 预览 / MCP / 取消用查询参数 ?mockScenario=。
+       这些参数只有本地 mock 识别。选「默认」时不带该参数，请求与以前完全一致。
+     - 旧标记继续有效：消息或请求体里写 [mock:twice]、[mock:two] 等仍然可用；也可以写 [mock:scenario=thinkblanks] 这样的标记。
+       下拉框选了场景时，下拉框优先于消息里的 [mock:xxx] 标记。
+     - 原有的勾选项（慢速回放、error、轨迹 404 / 延迟 / 503、预览开关未开、MCP 网关 403）保持不变。
+
+  2) 对话设置里的「调试场景」（对话 / Chatbot）
+     默认                                   与以前相同：正式契约 lingxi 回放文档样例流并调用一次 skill_load。
+     正式契约：文档样例流                   accepted / progress / thinking / tool_start / tool_end / content / done。
+     正式契约：lingxi-guard 拒答            done 帧 answer 为文档拒答样例；即使 agentCode 选 lingxi 也拒答。
+     正式契约：error 终帧                   最后一帧为 error 而不是 done，页面显示错误。
+     思考过程带大量空行（正式 / 兼容）      thinking 分片前后带 6～20 个空行，中间夹一个只有空行的分片、一个只有空格加空行的分片。
+                                            用于复查思考框空白：展示时应去掉首尾空行、连续空行最多留一行，思考框不会被空白撑高。
+                                            原始 SSE 仍保留空行原文。兼容契约下自动改用兼容契约的空行样例（空行按 SSE 规则写成空的 data: 行）。
+     工具：同一工具调用两次                 skill_load 两次（step 1、2）；轨迹 toolCalls 顺序倒过来，用来验证按 toolUseId 对应。
+     工具：两个不同工具                     skill_load 与 lingxi-refer-knowledge_search。
+     工具：轨迹多一条无对应卡片的记录       多一条 lingxi-data-quote_query（success: false），显示为「仅轨迹」卡片。
+     工具：兼容契约轨迹带 toolCalls         兼容契约没有工具帧，轨迹里给 2 条 toolCalls，显示为「仅轨迹」卡片。
+     工具：轨迹 id 拼写为 tool_user_id      轨迹 toolCalls 的 id 字段名写作 tool_user_id。
+     工具：toolCalls 以 toolUseId 为键的对象
+     工具：轨迹多一条 id 对不上的记录       工具名相同但 id 为 call_unknown_id，不应挂到流式工具卡片下。
+     工具：id 与结果在嵌套字段里            id 在 detail.tool_use_id，结果在 JSON 字符串 payload_json。
+     兼容契约：文档样例流                   progress / thinking / 多行答案分片 / finish / execution_terminal。
+     兼容契约：拒答                         finish 的 readMessage 为拒答内容。
+     轨迹：本轮轨迹查询返回 404             流正常；本轮结束后的轨迹查询返回 404（重试 3 次后提示未命中）。
+     轨迹：本轮轨迹查询返回 503             流正常；本轮结束后的轨迹查询返回 503（未配置数据源）。
+     在兼容契约下选了只适用于正式契约的场景（如 doc、twice）时，兼容契约流本身不变。
+
+  3) 接口调试页的「本地 mock 调试场景」
+     正式契约：默认 / 文档样例流 / lingxi-guard 拒答 / error 终帧 / 思考带大量空行 / 各工具场景。
+     兼容契约：默认（表单默认 agentId 为 lingxi-guard，所以默认回放拒答，与以前相同）/ 文档样例流 / 拒答 /
+               思考带大量空行 / 轨迹带 toolCalls。选「文档样例流」或「思考带大量空行」时即使 agentId 是 lingxi-guard 也返回正常答案。
+     取消：默认（按 traceId 判断）/ 强制 204 / 强制 400 / 强制 404。三种都无响应体。
+            强制 204 只返回状态码，不会中止任何进行中的流。
+     完整轨迹：默认（按 traceId 判断）/ 文档 200 成功结构（原文，含 "..."）/ 文档 200 成功结构 + mock 补全 /
+               404（Spring 默认错误体）/ 503 {"message": "执行轨迹查询未启用：未配置数据源"}。
+     预览：默认（按 mode）/ firstTurn / base / 开关未开（404）。
+     指标：返回 {"reactcore.trace.written": 11}。
+     MCP：默认（initialize 返回 Mcp-Session-Id 响应头；tools/list 返回 mock 占位）/ 模拟经网关对外访问（403）。
+
+  4) 文档原文与 mock 补全
+     文档原文：
+       - 正式契约 accepted、progress「准备完成，开始处理」、thinking 第一片 "The"、tool_start / tool_end（skill_load，
+         toolUseId call_62fcdf2862c64305b56f05f6）、done answer「**100℃**(标准大气压101.325 kPa下,水在100摄氏度沸腾)。」、拒答 done 的 answer。
+       - 兼容契约 progress「第1步完成」、thinking、多行答案分片、finish 信封结构、execution_terminal（SUCCEEDED / COMPLETED）。
+       - 轨迹 200 成功结构（trace_doc_200.json，保留 "..."）、404、503；预览 firstTurn / base；指标；MCP initialize；MCP 403。
+     mock 补全 / mock 编写：
+       - 正式契约其余 thinking、content 分片及帧序；error 帧的 message 文本（文档只给了 {"message":"..."} 结构）。
+       - 兼容契约 finish 的 readMessage 全文（文档以「您好,我是...」省略）；兼容契约拒答内容。
+       - 思考带大量空行的分片。
+       - 轨迹「文档 200 成功结构 + mock 补全」：query 去掉省略号；reply、messages_json 的 content、modelCalls 的 trace_id 与时间
+         补成可读的模拟内容；按 tool_call_count=2 补了第二条 toolCall（lingxi-data-quote_query）。响应里带 _mock说明 字段标明是 mock 补全。
+       - 对话轮次轨迹：以前 state 为 {}、messages_json 为 []、modelCalls 时间为 "..."；现在补成 mock 模拟内容：
+           state 带 "mock.note": "mock 补全：…不是真实库数据"；
+           messages_json 为 system / user / 每次工具调用的 assistant+tool / 最终 assistant，模拟文字以「【mock 补全】」开头，
+           工具消息里的 id 就是该轮 tool_end 的 toolUseId；modelCalls 的时间为模拟时间。
+       - 对话轮次轨迹 toolCalls 里的 tool_use_id（或 tool_user_id）和 mock_result：沿用之前的做法。用户说明轨迹能拿到当前轮工具调用结果，
+         并用 tool use id（用户写作 tool_user_id）对应流式 toolUseId；文档样例 toolCalls 只有 trace_id、turn、tool、success，
+         没有给出结果字段名，所以 mock_result 只是 mock 自己用的名字，页面显示为「mock_result（mock 模拟字段）」。
+       - MCP tools/list：文档没有响应样例，仍返回占位工具 lingxi-<域>-mock_tool，description 写明「mock 占位」。
+     文档样例 traceId 01M9CV8JBY78330VX0NY1W4V7M 的行为没有改：直接查询仍返回文档成功结构原文（含 "..."）。
+     mock 补全版只在选择「文档 200 成功结构 + mock 补全」（?mockScenario=doc200filled）时返回。
+     对话轮次轨迹的变化：state / messages_json 由空改为 mock 补全内容，modelCalls 时间由 "..." 改为模拟时间；toolCalls 及其按 id 对应的逻辑不变。
+
+  5) mock-data/ 目录
+     上面各场景回放的样例文件，mock_server.py 会从这里读取；文件缺失时使用内置的同样内容。每个文件的来源见 mock-data/README.txt。
+     SSE 文件里的 {{TRACE_ID}} 在回放时替换为本轮 traceId。
+
+  6) 未改变的部分
+     接口调用方式、代理转发、按 tool use id 把轨迹结果挂到对应工具下的匹配规则、思考过程去空白的展示处理、紧凑展示均未改变。
