@@ -173,6 +173,8 @@ table.grid th{color:var(--muted);font-weight:600;background:#fafbfd;white-space:
 .mc-reason details.mc-fold[open] > summary .lbl-closed{display:none}
 .mc-reason details.mc-fold .mc-full{margin:4px 0 0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
 .mc-reason:has(details.mc-fold[open]) .mc-prev{display:none}
+/* 完整轨迹为 grid 布局：modelCalls 列多时让表格容器可收缩，横向滚动，避免右侧列被 details 的 overflow:hidden 裁掉 */
+.trace-full .tf-bd > div{min-width:0}
 table.grid td.mono,table.grid td .mono{font-family:var(--mono);font-size:12px}
 .ok-t{color:var(--ok);font-weight:600}.bad-t{color:var(--err);font-weight:600}.wait-t{color:var(--warn);font-weight:600}
 
@@ -1493,7 +1495,7 @@ function objTable(arr){
 }
 
 
-/* ---------------- modelCalls reasoning_content 折叠展示 ---------------- */
+/* ---------------- modelCalls 过长字段（reasoning_content、output 等）折叠展示 ---------------- */
 // 返回 null 表示不长，按原样展示；否则视为过长，默认折叠。
 function mcReasonLong(text){
   const lines = text.split('\n');
@@ -1507,6 +1509,10 @@ function mcReasoningHtml(v, foldKey, open){
   const text = typeof v === 'string' ? v : (typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
   const info = mcReasonLong(text);
   if (!info) return '<span class="mc-rs">' + esc(text) + '</span>';
+  return mcFoldHtml(text, foldKey, open);
+}
+// 过长字段的折叠展示：默认约 5 行预览 + 「展开全文（N 字）」，展开后在最高 180px 的区域内滚动。
+function mcFoldHtml(text, foldKey, open){
   const n = text.length;
   return '<div class="mc-reason"><div class="mc-prev">' + esc(text) + '</div>' +
     '<details class="mc-fold"' + (foldKey ? ' data-fold="' + esc(foldKey) + '"' : '') + (open ? ' open' : '') + '>' +
@@ -1520,11 +1526,18 @@ function modelCallsTable(arr, turn){
   if (!cols.length) return `<div class="block">${esc(JSON.stringify(arr, null, 2))}</div>`;
   const td = (o, c, i) => {
     if (!o || typeof o !== 'object' || !(c in o)) return '<span class="muted">—</span>';
-    if (c === 'reasoning_content'){
-      const key = 'mcreason:' + i;
-      return mcReasoningHtml(o[c], turn ? key : '', !!(turn && chatFoldOpen(turn, key, false)));
+    const v = o[c];
+    if (c !== 'reasoning_content'){
+      // null / undefined 与原来一致显示为 —
+      if (v === null || v === undefined) return cell(v);
+      // 长度按当前实际显示的文本判断：对象 / 数组为紧凑 JSON
+      const shown = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      if (!mcReasonLong(shown)) return cell(v);
+      // 过长：对象 / 数组改为格式化 JSON 便于阅读，默认折叠
+      return mcFoldHtml(typeof v === 'object' ? JSON.stringify(v, null, 2) : shown, '', false);
     }
-    return cell(o[c]);
+    const key = 'mcreason:' + i;
+    return mcReasoningHtml(v, turn ? key : '', !!(turn && chatFoldOpen(turn, key, false)));
   };
   return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
     arr.map((o, i) => `<tr>${cols.map(c => `<td>${td(o, c, i)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
@@ -1644,7 +1657,7 @@ function renderTrace(r){
     inner += `<div style="margin-top:10px"><div class="muted small">query</div><div class="block">${esc(j.query ?? '')}</div></div>`;
     inner += `<div style="margin-top:10px"><div class="muted small">reply（完整终答）</div><div class="block">${miniMd(j.reply ?? '')}</div></div>`;
     out += section('轨迹概览', inner);
-    out += section('模型调用 modelCalls', modelCallsTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content；过长的 reasoning_content 默认折叠，可展开');
+    out += section('模型调用 modelCalls', modelCallsTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content；过长的字段（如 reasoning_content、output）默认折叠，可展开');
     out += section('工具调用 toolCalls', objTable(j.toolCalls), '', '来自 lingxi_tool_record');
     if (j.messages !== undefined) out += section('消息链 messages', renderMessagesChain(j.messages), '', 'OpenAI Chat Completions 风格；assistant.tool_calls / tool.tool_call_id / reasoning_content');
     if (j.messages_json !== undefined) out += fold('消息链 messages_json（旧字段）', Array.isArray(j.messages_json) ? objTable(j.messages_json) : '<div class="block">' + esc(pretty(j.messages_json)) + '</div>');
@@ -2673,11 +2686,17 @@ function chatModelCallsHtml(mc, turn){
   return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
     mc.map((m, i) => `<tr>${cols.map(c => {
       if (!(m && typeof m === 'object' && c in m)) return '<td><span class="muted">—</span></td>';
+      const key = 'mcreason:' + i + ':' + c;
+      const open = !!(turn && chatFoldOpen(turn, key, false));
       if (c === 'reasoning_content'){
-        const key = 'mcreason:' + i;
-        return `<td>${mcReasoningHtml(m[c], key, !!(turn && chatFoldOpen(turn, key, false)))}</td>`;
+        return `<td>${mcReasoningHtml(m[c], key, open)}</td>`;
       }
-      return `<td>${typeof m[c] === 'object' && m[c] !== null ? `<pre style="margin:0">${esc(JSON.stringify(m[c], null, 2))}</pre>` : esc(String(m[c]))}</td>`;
+      const v = m[c];
+      const isObj = typeof v === 'object' && v !== null;
+      // 长度按当前实际显示的文本判断：对象 / 数组为格式化 JSON
+      const shown = isObj ? JSON.stringify(v, null, 2) : String(v);
+      if (mcReasonLong(shown)) return `<td>${mcFoldHtml(shown, key, open)}</td>`;
+      return `<td>${isObj ? `<pre style="margin:0">${esc(shown)}</pre>` : esc(shown)}</td>`;
     }).join('')}</tr>`).join('') +
     `</tbody></table></div>`;
 }
