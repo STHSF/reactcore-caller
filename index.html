@@ -206,18 +206,25 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .view-tabs button:hover{color:var(--text)}
 .view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
 body[data-view="debug"] .chat-layout,
-body[data-view="debug"] .samples-layout{display:none}
+body[data-view="debug"] .samples-layout,
+body[data-view="debug"] .cases-layout{display:none}
 body[data-view="chat"] .layout,
-body[data-view="chat"] .samples-layout{display:none}
+body[data-view="chat"] .samples-layout,
+body[data-view="chat"] .cases-layout{display:none}
 body[data-view="samples"] .layout,
-body[data-view="samples"] .chat-layout{display:none}
+body[data-view="samples"] .chat-layout,
+body[data-view="samples"] .cases-layout{display:none}
+body[data-view="cases"] .layout,
+body[data-view="cases"] .chat-layout,
+body[data-view="cases"] .samples-layout{display:none}
 
 /* ======================= Chatbot ======================= */
 .chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
 body[data-view="chat"]{height:100vh;overflow:hidden}
 body[data-view="samples"]{height:100vh;overflow:hidden}
+body[data-view="cases"]{height:100vh;overflow:hidden}
 @media (max-width:900px){
-  body[data-view="chat"],body[data-view="samples"]{height:auto;overflow:auto}
+  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"]{height:auto;overflow:auto}
 }
 @media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
 @media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
@@ -533,6 +540,59 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .samp-toast{position:fixed;right:18px;bottom:18px;background:#1d2433;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 .samp-toast.show{opacity:1;transform:none}
 
+
+/* ======================= Case 池 ======================= */
+.cases-layout{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
+@media (max-width:900px){.cases-layout{grid-template-columns:1fr}}
+.cases-list-col,.cases-detail-col{display:flex;flex-direction:column;min-height:0;overflow:hidden;max-height:calc(100vh - 88px)}
+.case-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.case-stat{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
+.case-stat .n{font-size:18px;font-weight:700;line-height:1.2}
+.case-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
+.case-stat.warn .n{color:var(--warn)}
+.case-stat.ok .n{color:var(--ok)}
+.case-filters{padding:10px 14px;border-bottom:1px solid var(--line2);display:grid;gap:8px}
+.case-filters .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.case-filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.case-filters input,.case-filters select,.case-detail select,.case-detail textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
+.case-detail textarea{font-family:inherit;min-height:64px;resize:vertical}
+.case-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line2);align-items:center}
+.case-actions .sp{flex:1}
+.case-actions .hint{font-size:12px;color:var(--muted)}
+.case-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1;min-height:0}
+.case-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
+.case-list li:hover{border-color:#cfd9ff;background:#f8faff}
+.case-list li.active{border-color:var(--brand);background:var(--brand-bg)}
+.case-list .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.case-list .q{font-weight:600;font-size:13.5px;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.case-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px;font-family:var(--mono);word-break:break-all}
+.case-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
+.case-badge.pending{background:var(--warn-bg);color:var(--warn)}
+.case-badge.attributed{background:var(--ok-bg);color:var(--ok)}
+.case-badge.ignored{background:#eef1f5;color:#64748b}
+.case-badge.sample{background:var(--brand-bg);color:var(--brand)}
+.case-badge.feedback{background:var(--tool-bg);color:var(--tool)}
+.case-badge.cat{background:#f3efff;color:var(--think)}
+.case-detail{padding:14px 16px;overflow:auto;flex:1;min-height:0}
+.case-detail .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.case-detail .hd h3{margin:0;font-size:15px;font-weight:650}
+.case-detail .sec{margin-top:14px}
+.case-detail .sec > .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}
+.case-detail .block{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:13px}
+.case-detail .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:13px}
+.case-detail .kv .k{color:var(--muted);font-family:var(--mono);font-size:12px}
+.case-form{display:grid;gap:10px;margin-top:8px}
+.case-form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fb-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2)}
+.fb-bar .fb-label{font-size:12px;color:var(--muted);margin-right:4px}
+.fb-bar button.fb{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;font-weight:600}
+.fb-bar button.fb:hover{background:#f5f7fb}
+.fb-bar button.fb.on-yes{background:var(--ok-bg);border-color:#86efac;color:var(--ok)}
+.fb-bar button.fb.on-no{background:var(--err-bg);border-color:#f1b4b4;color:var(--err)}
+.fb-bar button.fb.case{border-color:#cfd9ff;color:var(--brand)}
+.fb-note{width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px}
+.fb-done{font-size:12px;color:var(--muted)}
+
 </style>
 </head>
 <body data-view="debug">
@@ -545,6 +605,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <button type="button" data-view="debug" class="active">接口调试</button>
     <button type="button" data-view="chat">对话 / Chatbot</button>
     <button type="button" data-view="samples">样本沉淀</button>
+    <button type="button" data-view="cases">Case 池</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -705,6 +766,58 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   </section>
 </main>
 <div class="samp-toast" id="sampToast"></div>
+
+
+<main class="cases-layout" id="casesView">
+  <section class="card cases-list-col">
+    <h2>Case 池 <span id="caseCountLabel" style="font-weight:500"></span></h2>
+    <div class="case-stats" id="caseStats"></div>
+    <div class="case-filters">
+      <div class="row">
+        <div><label for="caseFilterCategory">分类</label>
+          <select id="caseFilterCategory">
+            <option value="">全部</option>
+            <option value="uncategorized">未分类</option>
+            <option value="intent">意图识别</option>
+            <option value="tool_failure">Skill/Tool 调用失败</option>
+            <option value="context">上下文管理异常</option>
+            <option value="harness">其他 Harness 异常</option>
+          </select>
+        </div>
+        <div><label for="caseFilterStatus">状态</label>
+          <select id="caseFilterStatus">
+            <option value="">全部</option>
+            <option value="pending">待归因</option>
+            <option value="attributed">已归因</option>
+            <option value="ignored">已忽略</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label for="caseFilterSource">来源</label>
+          <select id="caseFilterSource">
+            <option value="">全部</option>
+            <option value="sample">样本</option>
+            <option value="feedback">反馈</option>
+          </select>
+        </div>
+        <div><label for="caseFilterKeyword">关键词</label><input id="caseFilterKeyword" type="text" spellcheck="false" placeholder="问题 / 原因 / traceId"></div>
+      </div>
+    </div>
+    <div class="case-actions">
+      <button type="button" class="btn small" id="caseRefresh">刷新</button>
+      <span class="sp"></span>
+      <span class="hint" id="caseListHint">来自样本加入或 Chatbot 反馈</span>
+    </div>
+    <ul class="case-list" id="caseList"></ul>
+  </section>
+  <section class="card cases-detail-col">
+    <h2>Case 详情 / 人工归因</h2>
+    <div class="case-detail" id="caseDetail">
+      <div class="samp-empty">在左侧选择一条 Case 进行归因，或从「样本沉淀」/ Chatbot 反馈加入。</div>
+    </div>
+  </section>
+</main>
 
 
 <script>
@@ -1893,23 +2006,25 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  if (v !== 'chat' && v !== 'samples') v = 'debug';
+  if (v !== 'chat' && v !== 'samples' && v !== 'cases') v = 'debug';
   document.body.dataset.view = v;
   $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
   if (v === 'samples'){ samplesLoad(); }
+  if (v === 'cases'){ casesLoad(); }
 }
 function initViewTabs(){
   $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples') switchView(location.hash.slice(1));
+    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases') switchView(location.hash.slice(1));
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
   if (location.hash === '#chat') v = 'chat';
   if (location.hash === '#debug') v = 'debug';
   if (location.hash === '#samples') v = 'samples';
+  if (location.hash === '#cases') v = 'cases';
   switchView(v);
 }
 
@@ -2560,6 +2675,7 @@ function chatAssistantHtml(turn){
       (turn.traceId ? `<span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span> <button type="button" data-copy="${esc(turn.traceId)}">复制</button></span>` : '<span>traceId —</span>') +
       (turn.raw ? `<details class="raw-mini" data-fold="raw" ${chatFoldOpen(turn, 'raw', false) ? 'open' : ''} style="margin:0"><summary>原始 SSE</summary><pre>${esc(turn.raw)}</pre></details>` : '') +
       `</div>`;
+    inner += casesFeedbackHtml(turn);
   } else if (turn.traceId){
     inner += `<div class="a-foot"><span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span></span></div>`;
   }
@@ -2607,6 +2723,18 @@ function chatRenderMsgs(){
     if (m) chatFetchTrace(m.turn, true);
   });
   $$('.chip', box).forEach(b => b.onclick = () => { $('#chatInput').value = b.dataset.q; chatAutoSize(); $('#chatInput').focus(); });
+  $$('[data-fb]', box).forEach(b => b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    casesHandleFeedback(b.getAttribute('data-turn'), b.getAttribute('data-fb'));
+  });
+  $$('[data-fb-note]', box).forEach(inp => {
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        casesSubmitFeedbackNote(inp.getAttribute('data-fb-note'), inp.value.trim());
+      }
+    };
+  });
   // 思考框内部滚动到底
   $$('.think[open] .tb', box).forEach(tb => { tb.scrollTop = tb.scrollHeight; });
   if (stick) box.scrollTop = box.scrollHeight;
@@ -3373,6 +3501,7 @@ function samplesRenderList(){
       '<span class="meta">' + esc(s.savedAt || '') + '</span>' +
       '<span class="meta">' + esc(s.contract === 'compat' ? '兼容' : '正式') + '</span>' +
       (s.elapsedMs != null ? ('<span class="meta">' + esc(String(s.elapsedMs)) + ' ms</span>') : '') +
+      '<button type="button" class="btn small" data-add-case="' + esc(s.id) + '" title="加入 Case 池">+ Case</button>' +
       '</div><div class="q">' + (q || '<span class="muted">（无问题）</span>') + '</div>' +
       '<div class="meta">' + esc(s.agentCode || '') + ' · ' + esc(s.sessionId || '') +
       (s.traceId ? (' · ' + esc(s.traceId)) : '') + '</div></li>';
@@ -3435,6 +3564,7 @@ function samplesRenderDetail(){
   box.innerHTML =
     '<div class="hd"><h3>' + esc((s.query || '').slice(0, 80) || '（无问题）') + '</h3>' +
     '<span class="samp-badge ' + esc(s.status || '') + '">' + esc(samplesStatusLabel(s.status)) + '</span>' +
+    '<button type="button" class="btn small" id="sampAddCaseBtn">加入 Case 池</button>' +
     '<button type="button" class="btn small danger" id="sampDeleteBtn">删除</button></div>' +
     '<div class="kv">' +
     '<div class="k">savedAt</div><div class="v">' + esc(s.savedAt || '') + '</div>' +
@@ -3464,6 +3594,16 @@ function samplesRenderDetail(){
       : '');
   const del = $('#sampDeleteBtn');
   if (del) del.onclick = () => samplesDelete(s.id);
+  const addCase = $('#sampAddCaseBtn');
+  if (addCase) addCase.onclick = async () => {
+    try {
+      const c = await casesAddFromSample(s);
+      if (c && c.id && confirm('已加入 Case 池。是否打开 Case 池查看？')) {
+        casesState.selectedId = c.id;
+        switchView('cases');
+      }
+    } catch (e) { samplesToast('加入失败：' + e.message); }
+  };
 }
 
 async function samplesLoad(keepSelection){
@@ -3532,6 +3672,20 @@ function initSamples(){
   if ($('#sampRefresh')) $('#sampRefresh').onclick = () => samplesLoad();
   if ($('#sampExport')) $('#sampExport').onclick = () => samplesExport();
   if ($('#sampList')) $('#sampList').addEventListener('click', (e) => {
+    const addBtn = e.target.closest('[data-add-case]');
+    if (addBtn) {
+      e.preventDefault(); e.stopPropagation();
+      const sid = addBtn.getAttribute('data-add-case');
+      const sample = samplesState.items.find(x => x.id === sid);
+      if (!sample) return;
+      casesAddFromSample(sample).then(c => {
+        if (c && c.id && confirm('已加入 Case 池。是否打开 Case 池查看？')) {
+          casesState.selectedId = c.id;
+          switchView('cases');
+        }
+      }).catch(err => samplesToast('加入失败：' + err.message));
+      return;
+    }
     const li = e.target.closest('li[data-sid]');
     if (!li) return;
     samplesState.selectedId = li.getAttribute('data-sid');
@@ -3541,10 +3695,482 @@ function initSamples(){
 }
 
 
+
+/* =====================================================================
+ * Case 池：本机 /__api__/cases → data/cases.json
+ * ===================================================================== */
+const CASE_CAT_LABELS = {
+  '': '未分类',
+  intent: '意图识别',
+  tool_failure: 'Skill/Tool 调用失败',
+  context: '上下文管理异常',
+  harness: '其他 Harness 异常',
+};
+const CASE_STATUS_LABELS = { pending: '待归因', attributed: '已归因', ignored: '已忽略' };
+const casesState = {
+  items: [],
+  stats: null,
+  selectedId: null,
+  loading: false,
+  filterTimer: null,
+};
+
+function casesToast(msg){ samplesToast(msg); }
+
+function casesSnapshotFromSample(s){
+  if (!s) return {};
+  return {
+    query: s.query || '',
+    answer: s.answer || '',
+    traceId: s.traceId || '',
+    sessionId: s.sessionId || '',
+    userId: s.userId || '',
+    agentCode: s.agentCode || '',
+    contract: s.contract || '',
+    env: s.env || '',
+    base: s.base || '',
+    sampleStatus: s.status || '',
+    tools: Array.isArray(s.tools) ? s.tools : [],
+    thinking: s.thinking || '',
+    elapsedMs: s.elapsedMs != null ? s.elapsedMs : null,
+  };
+}
+
+function casesSnapshotFromTurn(turn){
+  const c = chat.cfg;
+  const answer = turn.finalAnswer !== null && turn.finalAnswer !== undefined
+    ? String(turn.finalAnswer)
+    : (turn.errorMsg ? String(turn.errorMsg) : '');
+  const tools = (typeof samplesToolsFromTurn === 'function') ? samplesToolsFromTurn(turn) : [];
+  const thinking = (typeof samplesThinkingText === 'function') ? samplesThinkingText(turn) : '';
+  const status = (typeof samplesStatusFromPhase === 'function') ? samplesStatusFromPhase(turn.phase) : turn.phase;
+  return {
+    query: turn.query || '',
+    answer,
+    traceId: turn.traceId || '',
+    sessionId: c.sessionId || '',
+    userId: c.userId || '',
+    agentCode: turn.contract === 'compat'
+      ? ((turn.reqBody && turn.reqBody.agentId) || c.agentCode || '')
+      : ((turn.reqBody && turn.reqBody.agentCode) || c.agentCode || ''),
+    contract: turn.contract === 'compat' ? 'compat' : 'official',
+    env: state.env || '',
+    base: turn.base || (typeof baseClean === 'function' ? baseClean() : ''),
+    sampleStatus: status,
+    tools,
+    thinking,
+    elapsedMs: Math.round(turn.elapsed || 0),
+  };
+}
+
+async function casesEnsureSampleForTurn(turn){
+  if (turn.sampleId) return turn.sampleId;
+  if (typeof samplesSaveFromTurn === 'function') {
+    await samplesSaveFromTurn(turn);
+  }
+  return turn.sampleId || '';
+}
+
+async function casesCreate(payload){
+  const resp = await fetch('/__api__/cases', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  });
+  const js = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+  return js;
+}
+
+async function casesAddFromSample(sample, opts){
+  opts = opts || {};
+  if (!sample || !sample.id) throw new Error('样本无效');
+  const payload = {
+    source: 'sample',
+    sampleId: sample.id,
+    turnId: sample.turnId || '',
+    category: '',
+    status: 'pending',
+    reason: '',
+    note: opts.note || '',
+    feedback: opts.feedback || null,
+    snapshot: casesSnapshotFromSample(sample),
+  };
+  const js = await casesCreate(payload);
+  const c = js && js.case;
+  casesToast(js && js.deduped ? '该样本已在 Case 池' : '已加入 Case 池');
+  if (document.body.dataset.view === 'cases') casesLoad(true);
+  return c;
+}
+
+async function casesAddFromTurn(turn, opts){
+  opts = opts || {};
+  const sampleId = await casesEnsureSampleForTurn(turn);
+  const payload = {
+    source: opts.source || 'feedback',
+    sampleId: sampleId || '',
+    turnId: turn.id,
+    category: '',
+    status: 'pending',
+    reason: '',
+    note: opts.note || '',
+    feedback: opts.feedback || null,
+    snapshot: casesSnapshotFromTurn(turn),
+  };
+  // 若明确从样本入口且无反馈，用 sample 来源
+  if (opts.source === 'sample') payload.source = 'sample';
+  const js = await casesCreate(payload);
+  const c = js && js.case;
+  if (c && c.id) {
+    turn.caseId = c.id;
+    if (opts.feedback) turn.feedback = Object.assign({}, opts.feedback, {caseId: c.id});
+  }
+  return {js, case: c};
+}
+
+function casesFeedbackHtml(turn){
+  if (turn.phase === 'connecting' || turn.phase === 'streaming') return '';
+  const fb = turn.feedback || {};
+  const has = fb.helpful === true || fb.helpful === false;
+  const caseId = turn.caseId || (fb && fb.caseId) || '';
+  let html = '<div class="fb-bar" data-fb-turn="' + esc(turn.id) + '">';
+  html += '<span class="fb-label">反馈</span>';
+  html += '<button type="button" class="fb' + (fb.helpful === true ? ' on-yes' : '') + '" data-fb="yes" data-turn="' + esc(turn.id) + '">有帮助</button>';
+  html += '<button type="button" class="fb' + (fb.helpful === false ? ' on-no' : '') + '" data-fb="no" data-turn="' + esc(turn.id) + '">没帮助</button>';
+  // 失败 / 停止：额外提供快速加入
+  if (turn.phase === 'error' || turn.phase === 'stopped') {
+    html += '<button type="button" class="fb case" data-fb="case" data-turn="' + esc(turn.id) + '">' + (caseId ? '已入 Case 池' : '加入 Case 池') + '</button>';
+  } else {
+    html += '<button type="button" class="fb case" data-fb="case" data-turn="' + esc(turn.id) + '">' + (caseId ? '查看/更新 Case' : '加入 Case 池') + '</button>';
+  }
+  if (has) {
+    html += '<span class="fb-done">' + (fb.helpful ? '已标记有帮助' : '已标记没帮助') + (caseId ? ' · Case 已生成' : '') + '</span>';
+  } else if (caseId) {
+    html += '<span class="fb-done">已在 Case 池</span>';
+  }
+  if (fb.helpful === false && fb.editing) {
+    html += '<input class="fb-note" data-fb-note="' + esc(turn.id) + '" placeholder="可选：简述问题（回车提交）" value="' + esc(fb.text || '') + '">';
+  } else if (fb.text) {
+    html += '<div class="fb-done">反馈：' + esc(fb.text) + '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+async function casesHandleFeedback(turnId, kind){
+  const msg = (chat.msgs || []).find(m => m.role === 'assistant' && m.turn && m.turn.id === turnId);
+  if (!msg) return;
+  const turn = msg.turn;
+  try {
+    if (kind === 'yes') {
+      turn.feedback = Object.assign({}, turn.feedback || {}, {helpful: true, editing: false});
+      const {case: c} = await casesAddFromTurn(turn, {
+        source: 'feedback',
+        feedback: {helpful: true, text: (turn.feedback && turn.feedback.text) || ''},
+        note: '用户反馈：有帮助',
+      });
+      if (c) turn.caseId = c.id;
+      casesToast('已记录「有帮助」并生成 Case');
+      chatScheduleRender();
+      return;
+    }
+    if (kind === 'no') {
+      turn.feedback = Object.assign({}, turn.feedback || {}, {helpful: false, editing: true});
+      chatScheduleRender();
+      // 先创建 Case，备注可稍后补
+      const {case: c} = await casesAddFromTurn(turn, {
+        source: 'feedback',
+        feedback: {helpful: false, text: (turn.feedback && turn.feedback.text) || ''},
+        note: '用户反馈：没帮助',
+      });
+      if (c) turn.caseId = c.id;
+      casesToast('已记录「没帮助」并加入 Case 池');
+      chatScheduleRender();
+      return;
+    }
+    if (kind === 'case') {
+      if (turn.caseId) {
+        casesToast('本轮已在 Case 池');
+        if (confirm('是否打开 Case 池查看？')) { casesState.selectedId = turn.caseId; switchView('cases'); }
+        return;
+      }
+      const {case: c, js} = await casesAddFromTurn(turn, {
+        source: (turn.phase === 'error' || turn.phase === 'stopped' || (turn.feedback && turn.feedback.helpful === false)) ? 'feedback' : 'sample',
+        feedback: turn.feedback ? {helpful: turn.feedback.helpful, text: turn.feedback.text || ''} : null,
+        note: turn.phase === 'error' ? '失败轮次加入' : (turn.phase === 'stopped' ? '停止轮次加入' : ''),
+      });
+      // 若按 sample 去重逻辑：feedback source with turnId is better for chat
+      // Force feedback source for chat-originated add
+      if (c) turn.caseId = c.id;
+      casesToast(js && js.deduped ? '已关联已有 Case' : '已加入 Case 池');
+      chatScheduleRender();
+      if (c && c.id) {
+        // 可选：跳到 Case 池
+      }
+      return;
+    }
+  } catch (e) {
+    casesToast('操作失败：' + e.message);
+  }
+}
+
+async function casesSubmitFeedbackNote(turnId, text){
+  const msg = (chat.msgs || []).find(m => m.role === 'assistant' && m.turn && m.turn.id === turnId);
+  if (!msg) return;
+  const turn = msg.turn;
+  turn.feedback = Object.assign({}, turn.feedback || {}, {helpful: false, text: text, editing: false});
+  try {
+    const {case: c} = await casesAddFromTurn(turn, {
+      source: 'feedback',
+      feedback: {helpful: false, text: text},
+      note: text ? ('用户反馈：' + text) : '用户反馈：没帮助',
+    });
+    if (c && c.id) {
+      turn.caseId = c.id;
+      // 若已有 case，补写 note/feedback
+      await fetch('/__api__/cases/' + encodeURIComponent(c.id), {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({feedback: {helpful: false, text: text}, note: text || c.note || ''}),
+        cache: 'no-store',
+      });
+    }
+    casesToast('反馈已保存');
+    chatScheduleRender();
+  } catch (e) {
+    casesToast('保存反馈失败：' + e.message);
+  }
+}
+
+function casesFilterQuery(){
+  const p = new URLSearchParams();
+  const cat = ($('#caseFilterCategory') && $('#caseFilterCategory').value || '').trim();
+  const st = ($('#caseFilterStatus') && $('#caseFilterStatus').value || '').trim();
+  const src = ($('#caseFilterSource') && $('#caseFilterSource').value || '').trim();
+  const kw = ($('#caseFilterKeyword') && $('#caseFilterKeyword').value || '').trim();
+  if (cat) p.set('category', cat);
+  if (st) p.set('status', st);
+  if (src) p.set('source', src);
+  if (kw) p.set('keyword', kw);
+  const s = p.toString();
+  return s ? ('?' + s) : '';
+}
+
+function casesRenderStats(stats){
+  const el = $('#caseStats');
+  if (!el) return;
+  const s = stats || {};
+  const bc = s.byCategory || {};
+  el.innerHTML =
+    '<div class="case-stat"><div class="n">' + (s.caseCount ?? 0) + '</div><div class="l">Case 数</div></div>' +
+    '<div class="case-stat warn"><div class="n">' + (s.pendingCount ?? 0) + '</div><div class="l">待归因</div></div>' +
+    '<div class="case-stat ok"><div class="n">' + (s.attributedCount ?? 0) + '</div><div class="l">已归因</div></div>' +
+    '<div class="case-stat"><div class="n">' + (bc.intent ?? 0) + '</div><div class="l">意图识别</div></div>' +
+    '<div class="case-stat"><div class="n">' + (bc.tool_failure ?? 0) + '</div><div class="l">Skill/Tool 失败</div></div>' +
+    '<div class="case-stat"><div class="n">' + (bc.context ?? 0) + '</div><div class="l">上下文异常</div></div>' +
+    '<div class="case-stat" style="grid-column:span 1"><div class="n">' + (bc.harness ?? 0) + '</div><div class="l">其他 Harness</div></div>' +
+    '<div class="case-stat"><div class="n">' + (bc.uncategorized ?? 0) + '</div><div class="l">未分类</div></div>' +
+    '<div class="case-stat"><div class="n">' + ((s.bySource && s.bySource.feedback) || 0) + '</div><div class="l">来自反馈</div></div>';
+}
+
+function casesRenderList(){
+  const ul = $('#caseList');
+  const label = $('#caseCountLabel');
+  if (label) label.textContent = casesState.items.length ? ('（' + casesState.items.length + '）') : '';
+  if (!ul) return;
+  if (!casesState.items.length){
+    ul.innerHTML = '<li class="samp-empty" style="border:none;cursor:default;background:transparent">暂无 Case。可从「样本沉淀」加入，或在 Chatbot 提交反馈。</li>';
+    return;
+  }
+  ul.innerHTML = casesState.items.map(c => {
+    const active = c.id === casesState.selectedId ? ' active' : '';
+    const snap = c.snapshot || {};
+    const q = esc((snap.query || '').slice(0, 120));
+    const cat = c.category || '';
+    return '<li class="' + active + '" data-cid="' + esc(c.id) + '">' +
+      '<div class="top">' +
+      '<span class="case-badge ' + esc(c.status || 'pending') + '">' + esc(CASE_STATUS_LABELS[c.status] || c.status || '') + '</span>' +
+      '<span class="case-badge ' + esc(c.source || '') + '">' + esc(c.source === 'feedback' ? '反馈' : '样本') + '</span>' +
+      '<span class="case-badge cat">' + esc(CASE_CAT_LABELS[cat] || '未分类') + '</span>' +
+      '<span class="meta">' + esc(c.updatedAt || c.createdAt || '') + '</span>' +
+      '</div><div class="q">' + (q || '<span class="muted">（无问题）</span>') + '</div>' +
+      '<div class="meta">' + esc(snap.sampleStatus || '') +
+      (snap.traceId ? (' · ' + esc(snap.traceId)) : '') +
+      (snap.sessionId ? (' · ' + esc(snap.sessionId)) : '') +
+      '</div></li>';
+  }).join('');
+}
+
+function casesToolsHtml(tools){
+  if (!Array.isArray(tools) || !tools.length) return '<div class="muted small">无工具调用</div>';
+  return '<div class="samp-tools">' + tools.map((t, i) => {
+    let st = '<span class="samp-badge">—</span>';
+    if (t.success === true) st = '<span class="samp-badge success">成功</span>';
+    else if (t.success === false) st = '<span class="samp-badge failure">失败</span>';
+    return '<div class="t"><span class="meta">#' + (i+1) + '</span><span class="nm">' + esc(t.tool || '') + '</span>' +
+      (t.toolUseId ? ('<span class="meta">' + esc(t.toolUseId) + '</span>') : '') + st +
+      (t.durationMs != null ? ('<span class="meta">' + esc(String(t.durationMs)) + ' ms</span>') : '') +
+      '</div>';
+  }).join('') + '</div>';
+}
+
+function casesRenderDetail(){
+  const box = $('#caseDetail');
+  if (!box) return;
+  const c = casesState.items.find(x => x.id === casesState.selectedId);
+  if (!c){
+    box.innerHTML = '<div class="samp-empty">在左侧选择一条 Case 进行归因，或从「样本沉淀」/ Chatbot 反馈加入。</div>';
+    return;
+  }
+  const snap = c.snapshot || {};
+  const fb = c.feedback || null;
+  box.innerHTML =
+    '<div class="hd"><h3>' + esc((snap.query || '').slice(0, 80) || '（无问题）') + '</h3>' +
+    '<span class="case-badge ' + esc(c.status || '') + '">' + esc(CASE_STATUS_LABELS[c.status] || '') + '</span>' +
+    '<span class="case-badge ' + esc(c.source || '') + '">' + esc(c.source === 'feedback' ? '反馈' : '样本') + '</span>' +
+    '<button type="button" class="btn small danger" id="caseDeleteBtn">删除</button></div>' +
+    '<div class="kv">' +
+    '<div class="k">id</div><div class="v mono">' + esc(c.id || '') + '</div>' +
+    '<div class="k">createdAt</div><div class="v">' + esc(c.createdAt || '') + '</div>' +
+    '<div class="k">updatedAt</div><div class="v">' + esc(c.updatedAt || '') + '</div>' +
+    '<div class="k">sampleId</div><div class="v mono">' + esc(c.sampleId || '—') + '</div>' +
+    '<div class="k">turnId</div><div class="v mono">' + esc(c.turnId || '—') + '</div>' +
+    '</div>' +
+    '<div class="sec"><div class="lbl">人工归因</div><div class="case-form">' +
+    '<div class="row"><div><label>分类</label><select id="caseEditCategory">' +
+    Object.keys(CASE_CAT_LABELS).map(k => '<option value="' + esc(k) + '"' + ((c.category || '') === k ? ' selected' : '') + '>' + esc(CASE_CAT_LABELS[k]) + '</option>').join('') +
+    '</select></div><div><label>状态</label><select id="caseEditStatus">' +
+    Object.keys(CASE_STATUS_LABELS).map(k => '<option value="' + esc(k) + '"' + ((c.status || '') === k ? ' selected' : '') + '>' + esc(CASE_STATUS_LABELS[k]) + '</option>').join('') +
+    '</select></div></div>' +
+    '<div><label>原因</label><textarea id="caseEditReason" placeholder="归因原因">' + esc(c.reason || '') + '</textarea></div>' +
+    '<div><label>备注</label><textarea id="caseEditNote" placeholder="备注">' + esc(c.note || '') + '</textarea></div>' +
+    '<div><button type="button" class="btn primary" id="caseSaveBtn">保存归因</button></div>' +
+    '</div></div>' +
+    (fb ? ('<div class="sec"><div class="lbl">反馈内容</div><div class="block">' +
+      esc((fb.helpful === true ? '有帮助' : fb.helpful === false ? '没帮助' : '（未标记）') + (fb.text ? ('\n' + fb.text) : '')) +
+      '</div></div>') : '') +
+    '<div class="sec"><div class="lbl">来源样本快照</div>' +
+    '<div class="kv">' +
+    '<div class="k">sessionId</div><div class="v">' + esc(snap.sessionId || '') + '</div>' +
+    '<div class="k">traceId</div><div class="v mono">' + esc(snap.traceId || '—') + '</div>' +
+    '<div class="k">样本状态</div><div class="v">' + esc(snap.sampleStatus || '') + '</div>' +
+    '<div class="k">agentCode</div><div class="v">' + esc(snap.agentCode || '') + '</div>' +
+    '<div class="k">耗时</div><div class="v">' + (snap.elapsedMs != null ? esc(String(snap.elapsedMs)) + ' ms' : '—') + '</div>' +
+    '</div>' +
+    '<details open style="margin-top:8px"><summary>用户问题 / 最终回答</summary>' +
+    '<div class="block" style="margin-top:6px">' + esc(snap.query || '') + '</div>' +
+    '<div class="block" style="margin-top:6px">' + esc(snap.answer || '') + '</div></details>' +
+    '<details style="margin-top:8px"><summary>工具调用</summary><div style="margin-top:6px">' + casesToolsHtml(snap.tools) + '</div></details>' +
+    (snap.thinking ? ('<details style="margin-top:8px"><summary>思考过程</summary><div class="block" style="margin-top:6px">' + esc(snap.thinking) + '</div></details>') : '') +
+    (c.sampleId ? ('<div style="margin-top:10px"><button type="button" class="btn small" id="caseGotoSample">在样本沉淀中查看</button></div>') : '') +
+    '</div>';
+
+  const save = $('#caseSaveBtn');
+  if (save) save.onclick = () => casesSaveAttribution(c.id);
+  const del = $('#caseDeleteBtn');
+  if (del) del.onclick = () => casesDelete(c.id);
+  const go = $('#caseGotoSample');
+  if (go) go.onclick = () => {
+    samplesState.selectedId = c.sampleId;
+    switchView('samples');
+    samplesLoad(true);
+  };
+}
+
+async function casesSaveAttribution(id){
+  const body = {
+    category: ($('#caseEditCategory') && $('#caseEditCategory').value) || '',
+    status: ($('#caseEditStatus') && $('#caseEditStatus').value) || 'pending',
+    reason: ($('#caseEditReason') && $('#caseEditReason').value) || '',
+    note: ($('#caseEditNote') && $('#caseEditNote').value) || '',
+  };
+  try {
+    const resp = await fetch('/__api__/cases/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
+    const js = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    casesToast('归因已保存');
+    await casesLoad(true);
+  } catch (e) {
+    casesToast('保存失败：' + e.message);
+  }
+}
+
+async function casesDelete(id){
+  if (!id) return;
+  if (!confirm('确认删除这条 Case？')) return;
+  try {
+    const resp = await fetch('/__api__/cases/' + encodeURIComponent(id), {method: 'DELETE', cache: 'no-store'});
+    const js = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    if (casesState.selectedId === id) casesState.selectedId = null;
+    casesToast('已删除 Case');
+    await casesLoad();
+  } catch (e) {
+    casesToast('删除失败：' + e.message);
+  }
+}
+
+async function casesLoad(keepSelection){
+  if (casesState.loading) return;
+  casesState.loading = true;
+  const hint = $('#caseListHint');
+  if (hint) hint.textContent = '加载中…';
+  try {
+    const resp = await fetch('/__api__/cases' + casesFilterQuery(), {cache: 'no-store'});
+    const js = await resp.json();
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    casesState.items = Array.isArray(js.cases) ? js.cases : [];
+    casesState.stats = js.stats || null;
+    if (!keepSelection || !casesState.items.some(x => x.id === casesState.selectedId)){
+      casesState.selectedId = casesState.items[0] ? casesState.items[0].id : null;
+    }
+    casesRenderStats(casesState.stats);
+    casesRenderList();
+    casesRenderDetail();
+    if (hint) hint.textContent = '数据文件：data/cases.json';
+  } catch (e) {
+    if (hint) hint.textContent = '加载失败：' + e.message;
+    casesToast('加载 Case 失败：' + e.message);
+  } finally {
+    casesState.loading = false;
+  }
+}
+
+function initCases(){
+  const bindFilter = (el) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      clearTimeout(casesState.filterTimer);
+      casesState.filterTimer = setTimeout(() => casesLoad(), 250);
+    });
+    el.addEventListener('change', () => casesLoad());
+  };
+  bindFilter($('#caseFilterCategory'));
+  bindFilter($('#caseFilterStatus'));
+  bindFilter($('#caseFilterSource'));
+  bindFilter($('#caseFilterKeyword'));
+  if ($('#caseRefresh')) $('#caseRefresh').onclick = () => casesLoad();
+  if ($('#caseList')) $('#caseList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-cid]');
+    if (!li) return;
+    casesState.selectedId = li.getAttribute('data-cid');
+    casesRenderList();
+    casesRenderDetail();
+  });
+}
+
+
 initTop();
 renderAll();
 initChat();
 initSamples();
+initCases();
 initViewTabs();
 </script>
 </body>

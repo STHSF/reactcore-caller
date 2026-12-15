@@ -11,6 +11,7 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
   - GET  /                返回 index.html 等静态文件
   - *    /__proxy__/<路径> 转发到请求头 X-Upstream-Base 指定的 BASE + <路径>
   - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
+  - *    /__api__/cases…   本机 Case 池读写（落盘到 data/cases.json）
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
   SSE 响应逐块透传、不缓冲；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
@@ -31,8 +32,19 @@ from urllib.parse import parse_qs, urlsplit, unquote
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
 SAMPLES_PATH = os.path.join(DATA_DIR, "samples.json")
+CASES_PATH = os.path.join(DATA_DIR, "cases.json")
 PROXY_PREFIX = "/__proxy__"
 SAMPLES_API = "/__api__/samples"
+CASES_API = "/__api__/cases"
+CASE_CATEGORIES = {
+    "": "未分类",
+    "intent": "意图识别",
+    "tool_failure": "Skill/Tool 调用失败",
+    "context": "上下文管理异常",
+    "harness": "其他 Harness 异常",
+}
+CASE_STATUSES = ("pending", "attributed", "ignored")
+CASE_SOURCES = ("sample", "feedback")
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -46,6 +58,7 @@ HOP_BY_HOP = {
 DROP_REQ = HOP_BY_HOP | {"accept-encoding", "x-upstream-base", "origin", "referer"}
 
 _samples_lock = threading.Lock()
+_cases_lock = threading.Lock()
 
 
 def _ensure_data_dir():
@@ -85,6 +98,172 @@ def _save_samples_unlocked(store):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, SAMPLES_PATH)
+
+
+
+def _empty_cases_store():
+    return {"version": 1, "cases": []}
+
+
+def _load_cases_unlocked():
+    _ensure_data_dir()
+    if not os.path.exists(CASES_PATH):
+        return _empty_cases_store()
+    try:
+        with open(CASES_PATH, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return _empty_cases_store()
+        obj = json.loads(raw)
+        if not isinstance(obj, dict):
+            return _empty_cases_store()
+        cases = obj.get("cases")
+        if not isinstance(cases, list):
+            cases = []
+        return {"version": int(obj.get("version") or 1), "cases": cases}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return _empty_cases_store()
+
+
+def _save_cases_unlocked(store):
+    _ensure_data_dir()
+    tmp = CASES_PATH + ".tmp"
+    data = json.dumps(store, ensure_ascii=False, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, CASES_PATH)
+
+
+def _secret_walk(obj):
+    def walk(v):
+        if isinstance(v, dict):
+            for k, vv in v.items():
+                lk = str(k).lower().replace("-", "_")
+                if any(x in lk for x in ("password", "passwd", "db_pass", "dbpass")):
+                    raise ValueError("不允许包含密码相关字段：%s" % k)
+                if isinstance(vv, str) and ("Root@" in vv and "123456" in vv):
+                    raise ValueError("不允许包含数据库密码明文")
+                walk(vv)
+        elif isinstance(v, list):
+            for vv in v:
+                walk(vv)
+    walk(obj)
+
+
+def _sanitize_case(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("Case 必须是 JSON 对象")
+    _secret_walk(obj)
+    allow = {
+        "id", "createdAt", "updatedAt", "source", "sampleId", "turnId",
+        "category", "status", "reason", "note", "feedback", "snapshot",
+    }
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        if out.get("source") not in CASE_SOURCES:
+            raise ValueError("source 必须是 sample / feedback")
+        st = out.get("status") or "pending"
+        if st not in CASE_STATUSES:
+            raise ValueError("status 必须是 pending / attributed / ignored")
+        out["status"] = st
+        cat = out.get("category")
+        if cat is None:
+            cat = ""
+        if cat not in CASE_CATEGORIES:
+            raise ValueError("category 不合法")
+        out["category"] = cat
+        if "snapshot" in out and out["snapshot"] is not None and not isinstance(out["snapshot"], dict):
+            raise ValueError("snapshot 必须是对象")
+        if "feedback" in out and out["feedback"] is not None and not isinstance(out["feedback"], dict):
+            raise ValueError("feedback 必须是对象或 null")
+    else:
+        if "status" in out and out["status"] not in CASE_STATUSES:
+            raise ValueError("status 必须是 pending / attributed / ignored")
+        if "category" in out:
+            cat = out["category"]
+            if cat is None:
+                cat = ""
+            if cat not in CASE_CATEGORIES:
+                raise ValueError("category 不合法")
+            out["category"] = cat
+        if "source" in out and out["source"] not in CASE_SOURCES:
+            raise ValueError("source 必须是 sample / feedback")
+        if "snapshot" in out and out["snapshot"] is not None and not isinstance(out["snapshot"], dict):
+            raise ValueError("snapshot 必须是对象")
+        if "feedback" in out and out["feedback"] is not None and not isinstance(out["feedback"], dict):
+            raise ValueError("feedback 必须是对象或 null")
+    return out
+
+
+def _match_case(c, q):
+    if q.get("category"):
+        want = q["category"][0]
+        got = c.get("category") or ""
+        if want == "uncategorized":
+            if got:
+                return False
+        elif got != want:
+            return False
+    if q.get("status"):
+        if str(c.get("status") or "") != q["status"][0]:
+            return False
+    if q.get("source"):
+        if str(c.get("source") or "") != q["source"][0]:
+            return False
+    if q.get("keyword"):
+        kw = q["keyword"][0].strip().lower()
+        if kw:
+            snap = c.get("snapshot") if isinstance(c.get("snapshot"), dict) else {}
+            fb = c.get("feedback") if isinstance(c.get("feedback"), dict) else {}
+            blob = " ".join([
+                str(c.get("id") or ""),
+                str(c.get("sampleId") or ""),
+                str(c.get("turnId") or ""),
+                str(c.get("reason") or ""),
+                str(c.get("note") or ""),
+                str(snap.get("query") or ""),
+                str(snap.get("answer") or ""),
+                str(snap.get("traceId") or ""),
+                str(snap.get("sessionId") or ""),
+                str(fb.get("text") or ""),
+            ]).lower()
+            if kw not in blob:
+                return False
+    return True
+
+
+def _case_stats(cases):
+    by_cat = {k: 0 for k in CASE_CATEGORIES}
+    by_status = {k: 0 for k in CASE_STATUSES}
+    by_source = {k: 0 for k in CASE_SOURCES}
+    for c in cases:
+        cat = c.get("category") or ""
+        if cat not in by_cat:
+            by_cat[cat] = 0
+        by_cat[cat] = by_cat.get(cat, 0) + 1
+        st = c.get("status") or "pending"
+        if st in by_status:
+            by_status[st] += 1
+        src = c.get("source") or ""
+        if src in by_source:
+            by_source[src] += 1
+    return {
+        "caseCount": len(cases),
+        "pendingCount": by_status.get("pending", 0),
+        "attributedCount": by_status.get("attributed", 0),
+        "ignoredCount": by_status.get("ignored", 0),
+        "byCategory": {
+            "uncategorized": by_cat.get("", 0),
+            "intent": by_cat.get("intent", 0),
+            "tool_failure": by_cat.get("tool_failure", 0),
+            "context": by_cat.get("context", 0),
+            "harness": by_cat.get("harness", 0),
+        },
+        "bySource": by_source,
+        "categoryLabels": {("uncategorized" if k == "" else k): v for k, v in CASE_CATEGORIES.items()},
+    }
 
 
 def _now_iso():
@@ -390,6 +569,139 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._json(405, {"error": "method not allowed"})
 
+
+    # ------------------------------------------------------------ cases API
+    def _cases_api(self):
+        parts = urlsplit(self.path)
+        path = parts.path
+        q = parse_qs(parts.query or "")
+        method = self.command
+
+        if path.rstrip("/") == CASES_API:
+            if method in ("GET", "HEAD"):
+                with _cases_lock:
+                    store = _load_cases_unlocked()
+                    items = [c for c in store["cases"] if _match_case(c, q)]
+                    items = sorted(items, key=lambda c: c.get("updatedAt") or c.get("createdAt") or "", reverse=True)
+                    stats = _case_stats(items)
+                return self._json(200, {"cases": items, "stats": stats, "total": len(items)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    case = _sanitize_case(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _cases_lock:
+                    store = _load_cases_unlocked()
+                    # 去重：同 sampleId+source=sample，或同 turnId+source=feedback
+                    existing = None
+                    for c in store["cases"]:
+                        if case.get("id") and c.get("id") == case.get("id"):
+                            existing = c
+                            break
+                        if case.get("source") == "sample" and case.get("sampleId") and c.get("source") == "sample" and c.get("sampleId") == case.get("sampleId"):
+                            existing = c
+                            break
+                        if case.get("source") == "feedback" and case.get("turnId") and c.get("source") == "feedback" and c.get("turnId") == case.get("turnId"):
+                            existing = c
+                            break
+                    if existing is not None:
+                        # 合并更新快照 / 反馈，保留归因
+                        merged = dict(existing)
+                        for k in ("snapshot", "feedback", "sampleId", "turnId"):
+                            if case.get(k) is not None:
+                                merged[k] = case[k]
+                        if case.get("note") and not merged.get("note"):
+                            merged["note"] = case["note"]
+                        merged["updatedAt"] = _now_iso()
+                        store["cases"] = [merged if x.get("id") == existing.get("id") else x for x in store["cases"]]
+                        _save_cases_unlocked(store)
+                        return self._json(200, {"ok": True, "case": merged, "deduped": True})
+                    if not case.get("id"):
+                        case["id"] = "c-" + uuid.uuid4().hex[:16]
+                    if not case.get("createdAt"):
+                        case["createdAt"] = _now_iso()
+                    case["updatedAt"] = case.get("updatedAt") or case["createdAt"]
+                    if "reason" not in case:
+                        case["reason"] = ""
+                    if "note" not in case:
+                        case["note"] = ""
+                    if "feedback" not in case:
+                        case["feedback"] = None
+                    if "snapshot" not in case:
+                        case["snapshot"] = {}
+                    store["cases"].append(case)
+                    _save_cases_unlocked(store)
+                return self._json(201, {"ok": True, "case": case})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.rstrip("/") == CASES_API + "/stats":
+            if method not in ("GET", "HEAD"):
+                return self._json(405, {"error": "method not allowed"})
+            with _cases_lock:
+                store = _load_cases_unlocked()
+                items = [c for c in store["cases"] if _match_case(c, q)]
+                stats = _case_stats(items)
+            return self._json(200, stats)
+
+        prefix = CASES_API + "/"
+        if not path.startswith(prefix):
+            return self._json(404, {"error": "not found"})
+        cid = unquote(path[len(prefix):]).strip("/")
+        if not cid or "/" in cid or cid == "stats":
+            return self._json(404, {"error": "not found"})
+
+        if method in ("GET", "HEAD"):
+            with _cases_lock:
+                store = _load_cases_unlocked()
+                for c in store["cases"]:
+                    if c.get("id") == cid:
+                        return self._json(200, c)
+            return self._json(404, {"error": "Case 不存在"})
+
+        if method == "PATCH":
+            try:
+                body = json.loads(self._read_body().decode("utf-8") or "{}")
+            except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+            try:
+                patch = _sanitize_case(body, partial=True)
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            # 归因字段
+            allowed = {"category", "status", "reason", "note", "feedback", "snapshot"}
+            patch = {k: patch[k] for k in allowed if k in patch}
+            with _cases_lock:
+                store = _load_cases_unlocked()
+                found = None
+                for i, c in enumerate(store["cases"]):
+                    if c.get("id") == cid:
+                        c = dict(c)
+                        c.update(patch)
+                        c["updatedAt"] = _now_iso()
+                        store["cases"][i] = c
+                        found = c
+                        break
+                if found is None:
+                    return self._json(404, {"error": "Case 不存在"})
+                _save_cases_unlocked(store)
+            return self._json(200, {"ok": True, "case": found})
+
+        if method == "DELETE":
+            with _cases_lock:
+                store = _load_cases_unlocked()
+                before = len(store["cases"])
+                store["cases"] = [c for c in store["cases"] if c.get("id") != cid]
+                if len(store["cases"]) == before:
+                    return self._json(404, {"error": "Case 不存在"})
+                _save_cases_unlocked(store)
+            return self._json(200, {"ok": True, "id": cid})
+
+        return self._json(405, {"error": "method not allowed"})
+
     # ------------------------------------------------------------ proxy
     def _proxy(self):
         base = (self.headers.get("X-Upstream-Base") or "").strip()
@@ -473,6 +785,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._proxy()
         if path.startswith(SAMPLES_API):
             return self._samples_api()
+        if path.startswith(CASES_API):
+            return self._cases_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})
@@ -508,11 +822,15 @@ def main():
     if not os.path.exists(SAMPLES_PATH):
         with _samples_lock:
             _save_samples_unlocked(_empty_store())
+    if not os.path.exists(CASES_PATH):
+        with _cases_lock:
+            _save_cases_unlocked(_empty_cases_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
     print("ReactCore 可视化调用页面：http://127.0.0.1:%d/  （仅本机可访问，Ctrl+C 退出）" % args.port, flush=True)
     print("样本沉淀数据文件：%s" % SAMPLES_PATH, flush=True)
+    print("Case 池数据文件：%s" % CASES_PATH, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
