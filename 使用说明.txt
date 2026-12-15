@@ -2,7 +2,7 @@ ReactCore 可视化调用页面 —— 使用说明
 ======================================================================
 
 一、这是什么
-  一个用来「调用」ReactCore（znkf-agent-template）7 个接口的网页，并带一个 Chatbot 对话界面：
+  一个用来「调用」ReactCore（znkf-agent-template）8 个接口的网页，并带一个 Chatbot 对话界面：
   左侧选接口 → 中间填参数（已预填接口文档里的样例值）→ 点「调用」→ 右侧实时展示响应。
   页面由本目录下的 server.py 提供，server.py 同时充当本机转发代理。
 
@@ -40,14 +40,15 @@ ReactCore 可视化调用页面 —— 使用说明
   避免本机代理导致内网请求 502。
 
 五、页面功能（「接口调试」标签；「对话 / Chatbot」标签见第九节）
-  左侧「接口一览」共 7 个接口：
+  左侧「接口一览」共 8 个接口：
     1. POST /api/agent/chat          正式契约（SSE）
     2. POST /api/agent/chat/compat   兼容契约（SSE）
     3. POST /api/agent/chat/cancel   取消活跃请求
     4. GET  /api/agent/trace/{traceId}  完整轨迹
     5. GET  /internal/prompt/preview 提示词组装预览（默认关，当前测试环境未开启，404 属预期）
     6. GET  /internal/react-metrics  运行时指标快照
-    7. POST /mcp/{group}             MCP 自环端点（refer/data/aux/methods）
+    7. GET  /internal/sessions       会话目录（需数据源，否则 503）
+    8. POST /mcp/{group}             MCP 自环端点（refer/data/aux/methods）
 
   正式契约（SSE）右侧展示：
     - 状态行：HTTP 状态码、流式接收中 / 已结束 / 已停止 / 错误、traceId、耗时、帧数
@@ -70,10 +71,12 @@ ReactCore 可视化调用页面 —— 使用说明
   取消：只看状态码，并对照含义表（204 已接受 / 400 traceId 缺失 / 404 未命中活跃请求）。
         traceId 会自动填入最近一次正式契约 accepted 帧的 traceId。
 
-  轨迹 / 预览 / 指标：格式化 JSON + 关键字段的结构化展示
-        （轨迹：query、reply、steps、tokens、duration、modelCalls、toolCalls；
+  轨迹 / 预览 / 指标 / 会话目录：格式化 JSON + 关键字段的结构化展示
+        （轨迹：query、reply、steps、tokens、duration、modelCalls、toolCalls、messages（OpenAI 风格）；
+          轨迹可带 extras=keep|drop；drop 时 messages 不含 name/is_error/image_count；
           预览：system 即最终完整系统提示词，reminders 只是来源清单，不要再拼一次；
-          指标：指标名 / 值）。
+          指标：指标名 / 值；
+          会话目录：total、sessions 表、notes；503 表示未配置数据源）。
 
   中间下方「等效 curl」：当前请求对应的 curl（带 --noproxy '*'，直连 BASE），可一键复制。
 
@@ -91,7 +94,8 @@ ReactCore 可视化调用页面 —— 使用说明
       agentCode=lingxi-guard 时回放文档的「拒答样例」
     - 兼容契约：progress / thinking / 答案分片（多条 data 行）/ finish / execution_terminal
     - 取消：204（命中进行中的流）/ 400（traceId 为空）/ 404（未命中）
-    - 轨迹：默认 404（Spring 默认错误体）；traceId=01M9CV8JBY78330VX0NY1W4V7M 返回 200 成功结构
+    - 轨迹：默认 404（Spring 默认错误体）；traceId=01M9CV8JBY78330VX0NY1W4V7M 返回 200 成功结构（字段 messages）
+    - 会话目录：默认返回文档样例 + 一条 mock 会话；?mockScenario=empty / 503；支持 userId、limit
     - 预览：文档中的样例 JSON
     - 指标：{"reactcore.trace.written": 11}
     - MCP：initialize 返回 Mcp-Session-Id 响应头
@@ -350,3 +354,13 @@ ReactCore 可视化调用页面 —— 使用说明
 
   6) 未改变的部分
      接口调用方式、代理转发、按 tool use id 把轨迹结果挂到对应工具下的匹配规则、思考过程去空白的展示处理、紧凑展示均未改变。
+
+十四、接口文档更新（messages / extras / 会话目录）
+  1) 完整轨迹响应字段 messages_json 已更名为 messages，结构为 OpenAI Chat Completions 风格：
+     assistant.tool_calls 为 {id, type:"function", function:{name, arguments}}（arguments 为 JSON 字符串）；
+     tool 消息用 tool_call_id；思考字段为 reasoning_content（响应中不再出现 thinking）。
+     modelCalls 增加 reasoning_content。查询参数 extras：默认 keep 保留 name/is_error/image_count；drop 只输出标准字段。
+  2) 新增 GET /internal/sessions 会话目录（接口 7）；MCP 顺延为接口 8。
+  3) Chatbot：除按 toolCalls 的 tool use id 挂结果外，还会按 messages 中 role=tool 的 tool_call_id
+     对应到流式工具卡片的 toolUseId。若 toolCalls 条目已有结果字段，优先用 toolCalls，不重复展示。
+  4) 本地 mock 已按新报文回放；调试页轨迹表单有 extras 选择；会话目录有文档样例 / 空数据 / 503 场景。

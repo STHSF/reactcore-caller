@@ -403,6 +403,19 @@ details.tool-card.trace-only{margin:4px 0;border-style:dashed}
 details.tool-card.trace-only .kv2{color:var(--muted);font-size:11.5px}
 details.tool-card.trace-only .st.na{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;background:#eef1f5;color:#475569;margin-left:auto}
 details.tool-card.trace-only .tool-trace{padding-left:26px}
+  .msg-chain{display:grid;gap:8px}
+  .msg-item{border:1px solid var(--line2);border-radius:8px;background:#fff;padding:8px 10px}
+  .msg-item .msg-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+  .msg-item .msg-role{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;background:#eef2ff;color:#3730a3}
+  .msg-item .msg-role.user{background:#ecfdf5;color:#047857}
+  .msg-item .msg-role.assistant{background:#eff6ff;color:#1d4ed8}
+  .msg-item .msg-role.tool{background:#fff7ed;color:#c2410c}
+  .msg-item .msg-role.system{background:#f1f5f9;color:#475569}
+  .msg-item .msg-k{color:var(--muted);font-size:11.5px;margin:6px 0 2px}
+  .msg-item .msg-meta{font-family:var(--mono);font-size:11.5px;color:#64748b}
+  .msg-item pre{margin:0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
+  .sessions-notes{margin-top:8px}
+
 .trace-compact{margin:8px 0 2px;font-size:12px}
 .trace-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted)}
 .trace-bar .tt{font-weight:700;color:#475569}
@@ -597,7 +610,8 @@ const ENDPOINTS = [
   {id:'trace',    n:4, method:'GET',  path:'/api/agent/trace/{traceId}',title:'完整轨迹（只读）', desc:'一轮 run 的会话快照、消息链、模型调用与工具调用明细。需数据源，否则 503。'},
   {id:'preview',  n:5, method:'GET',  path:'/internal/prompt/preview',  title:'提示词组装预览',   desc:'干跑：不读历史、不调 LLM。需开关 reactcore.prompt-preview.enabled=true（默认关），当前测试环境未开启。'},
   {id:'metrics',  n:6, method:'GET',  path:'/internal/react-metrics',   title:'运行时指标快照',   desc:'键为指标名、值为计数。开关 reactcore.metrics.endpoint.enabled=true（dev 已开）。'},
-  {id:'mcp',      n:7, method:'POST', path:'/mcp/{group}',              title:'MCP 自环端点',     desc:'四域 refer/data/aux/methods。仅本机（127.0.0.1）可达；经网关对外调用返回 403 是安全设计，不是故障。'},
+  {id:'sessions', n:7, method:'GET',  path:'/internal/sessions',        title:'会话目录',         desc:'服务端会话目录（debug-ui 会话列表）。需数据源，否则 503。只读、零鉴权（网关限源）。'},
+  {id:'mcp',      n:8, method:'POST', path:'/mcp/{group}',              title:'MCP 自环端点',     desc:'四域 refer/data/aux/methods。仅本机（127.0.0.1）可达；经网关对外调用返回 403 是安全设计，不是故障。'},
 ];
 
 const SAMPLE = {
@@ -610,9 +624,10 @@ const forms = {
   official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', mockSlow:false, mockError:false, mockScenario:''},
   compat:   {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}', mockSlow:false, mockScenario:''},
   cancel:   {traceId: SAMPLE.officialTrace, mockScenario:''},
-  trace:    {traceId: SAMPLE.officialTrace, mockScenario:''},
+  trace:    {traceId: SAMPLE.officialTrace, extras: '', mockScenario:''},
   preview:  {agentCode: 'lingxi', query: '水沸腾多少度', system: '', skills: '', mode: 'base', mockDisabled:false, mockScenario:''},
   metrics:  {mockScenario:''},
+  sessions: {userId: '', limit: '30', mockScenario:''},
   mcp:      {group: 'refer', sessionId: '', mockGateway:false, mockScenario:'',
              initBody: JSON.stringify({jsonrpc:'2.0', id:1, method:'initialize', params:{protocolVersion:'2025-03-26', capabilities:{}, clientInfo:{name:'ops', version:'1'}}}, null, 2),
              listBody: JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/list', params:{}}, null, 2)},
@@ -794,8 +809,24 @@ function renderForm(){
   }
   else if (state.ep === 'trace'){
     html += field('traceId（路径参数）', 'traceId', {extraBtn: latestTraceBtn('trace'), hint:'只读、不调 LLM、不阻塞主链。'});
-    html += `<div class="note warn">文档实测：测试环境用该端点查 traceId 返回 404（trace 未落到查询所用库或端点未接入数据面），但指标 <code>reactcore.trace.written</code> 有计数。本地 mock 中 <code>01M9CV8JBY78330VX0NY1W4V7M</code> 返回 200 成功结构，其余返回 404。</div>`;
-    actions = `<button class="btn primary" data-act="call">调用</button>`;
+    {
+      const v = f.extras || '';
+      html += '<div class="field" data-field="extras"><label><span class="k">extras</span><span class="opt">可选</span></label>'
+        + '<select data-k="extras">'
+        + '<option value=""' + (v===''?' selected':'') + '>默认（不带参数，服务端按 keep）</option>'
+        + '<option value="keep"' + (v==='keep'?' selected':'') + '>keep（保留 name / is_error / image_count）</option>'
+        + '<option value="drop"' + (v==='drop'?' selected':'') + '>drop（只输出 OpenAI 标准字段）</option>'
+        + '</select>'
+        + '<div class="hint">查询参数。默认 keep 保留内部扩展；drop 丢弃 name / is_error / image_count。</div></div>';
+    }
+    html += '<div class="note warn">文档实测：测试环境用该端点查 traceId 返回 404（trace 未落到查询所用库或端点未接入数据面），但指标 <code>reactcore.trace.written</code> 有计数。本地 mock 中 <code>01M9CV8JBY78330VX0NY1W4V7M</code> 返回 200 成功结构（字段名为 <code>messages</code>），其余返回 404。</div>';
+    actions = '<button class="btn primary" data-act="call">调用</button>';
+  }
+  else if (state.ep === 'sessions'){
+    html += field('userId', 'userId', {optional:true, hint:'用户 ID；为空则不过滤。'});
+    html += field('limit', 'limit', {optional:true, hint:'返回上限，默认 30，钳制到 1～200。total 为本次返回条数（非全库总数）。'});
+    html += '<div class="note info">只读会话目录，不调 LLM、不写库。未配置数据源时返回 503 <code>{"message":"会话目录查询未启用：未配置数据源"}</code>。空数据时 total=0、sessions=[]、notes 含说明。</div>';
+    actions = '<button class="btn primary" data-act="call">调用</button>';
   }
   else if (state.ep === 'preview'){
     html += field('agentCode', 'agentCode', {required:true});
@@ -918,8 +949,17 @@ function buildRequest(ep, step){
       return {method:'POST', path:'/api/agent/chat/cancel' + (cq.toString() ? '?' + cq.toString() : ''), body: JSON.stringify({traceId: f.traceId.trim()}), headers:{'Content-Type':'application/json'}};
     }
     if (ep === 'trace'){
-      const tq = new URLSearchParams(); mockScnQuery('trace', tq);
+      const tq = new URLSearchParams();
+      if (f.extras === 'keep' || f.extras === 'drop') tq.set('extras', f.extras);
+      mockScnQuery('trace', tq);
       return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()) + (tq.toString() ? '?' + tq.toString() : ''), headers:{}};
+    }
+    if (ep === 'sessions'){
+      const sq = new URLSearchParams();
+      if (f.userId.trim()) sq.set('userId', f.userId.trim());
+      if (String(f.limit || '').trim()) sq.set('limit', String(f.limit).trim());
+      mockScnQuery('sessions', sq);
+      return {method:'GET', path:'/internal/sessions' + (sq.toString() ? '?' + sq.toString() : ''), headers:{}};
     }
     if (ep === 'preview'){
       if (!f.agentCode.trim()){ markInvalid('agentCode'); throw new Error('agentCode 必填'); }
@@ -1248,6 +1288,7 @@ function renderResp(){
   else if (ep === 'trace') out += renderTrace(r);
   else if (ep === 'preview') out += renderPreview(r);
   else if (ep === 'metrics') out += renderMetrics(r);
+  else if (ep === 'sessions') out += renderSessions(r);
   else if (ep === 'mcp') out += renderMcp(r);
 
   body.innerHTML = out;
@@ -1435,8 +1476,99 @@ function objTable(arr){
     arr.map(o => `<tr>${cols.map(c => `<td>${cell(o ? o[c] : undefined)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
 }
 
+/* ---------------- 消息链（OpenAI 风格） ---------------- */
+function renderMessagesChain(messages){
+  if (!Array.isArray(messages)) return '<div class="block">' + esc(pretty(messages)) + '</div>';
+  if (!messages.length) return emptyHint('（messages 为空数组）');
+  return '<div class="msg-chain">' + messages.map((m, i) => {
+    if (!m || typeof m !== 'object') return '<div class="msg-item"><div class="muted">#' + (i+1) + ' （非对象）</div><pre>' + esc(JSON.stringify(m, null, 2)) + '</pre></div>';
+    const role = String(m.role || '');
+    let body = '<div class="msg-hd"><span class="msg-role ' + esc(role) + '">' + esc(role || '（无 role）') + '</span><span class="msg-meta">#' + (i+1) + '</span>';
+    if (m.tool_call_id) body += '<span class="msg-meta">tool_call_id ' + esc(String(m.tool_call_id)) + '</span>';
+    if (m.name !== undefined) body += '<span class="msg-meta">name ' + esc(String(m.name)) + '</span>';
+    if (m.is_error !== undefined) body += '<span class="msg-meta">is_error ' + esc(String(m.is_error)) + '</span>';
+    if (m.image_count !== undefined) body += '<span class="msg-meta">image_count ' + esc(String(m.image_count)) + '</span>';
+    body += '</div>';
+    if (m.reasoning_content !== undefined && m.reasoning_content !== null && m.reasoning_content !== '')
+      body += '<div class="msg-k">reasoning_content</div><pre>' + esc(String(m.reasoning_content)) + '</pre>';
+    if (m.content !== undefined && m.content !== null && m.content !== '')
+      body += '<div class="msg-k">content</div><pre>' + esc(typeof m.content === 'string' ? m.content : JSON.stringify(m.content, null, 2)) + '</pre>';
+    else if (m.content === '')
+      body += '<div class="msg-k">content</div><div class="muted small">（空字符串）</div>';
+    if (Array.isArray(m.tool_calls) && m.tool_calls.length){
+      body += '<div class="msg-k">tool_calls</div>';
+      body += m.tool_calls.map((tc, j) => {
+        if (!tc || typeof tc !== 'object') return '<pre>' + esc(JSON.stringify(tc, null, 2)) + '</pre>';
+        const fn = tc.function && typeof tc.function === 'object' ? tc.function : null;
+        let t = '<div class="msg-meta">[' + j + '] id=' + esc(String(tc.id ?? '')) + ' type=' + esc(String(tc.type ?? '')) + '</div>';
+        if (fn){
+          const args = typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments);
+          t += '<pre>' + esc('name: ' + (fn.name ?? '') + '\narguments: ' + args) + '</pre>';
+        } else t += '<pre>' + esc(JSON.stringify(tc, null, 2)) + '</pre>';
+        return t;
+      }).join('');
+    }
+    const known = ['role','content','reasoning_content','tool_calls','tool_call_id','name','is_error','image_count'];
+    const extra = Object.keys(m).filter(k => !known.includes(k));
+    if (extra.length) body += '<div class="msg-k">其他字段</div><pre>' + esc(JSON.stringify(Object.fromEntries(extra.map(k => [k, m[k]])), null, 2)) + '</pre>';
+    return '<div class="msg-item">' + body + '</div>';
+  }).join('') + '</div>';
+}
+
+/* ---------------- 会话目录 ---------------- */
+function renderSessions(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  if (r.phase === 'error'){
+    const ex = springErrorExplain(r);
+    let note = '';
+    if (r.httpStatus === 503) note = '<div class="note warn"><b>503：会话目录查询未启用</b> —— 未配置数据源（reactcore.db.*）。响应体通常为 <code>{"message":"会话目录查询未启用：未配置数据源"}</code>。</div>';
+    out += section('HTTP ' + r.httpStatus, note + (ex ? '<div class="note warn">' + esc(ex) + '</div>' : '') + jsonBlock(r), 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (j && typeof j === 'object'){
+    const total = j.total;
+    const sessions = Array.isArray(j.sessions) ? j.sessions : null;
+    let inner = '<div class="stats">' +
+      '<div class="stat"><div class="l">total（本次返回条数）</div><div class="v">' + cell(total) + '</div></div>' +
+      '<div class="stat"><div class="l">sessions 条数</div><div class="v">' + (sessions ? sessions.length : '—') + '</div></div></div>';
+    if (sessions){
+      if (!sessions.length) inner += emptyHint('sessions 为空');
+      else {
+        const cols = ['sessionId','userId','turnCount','latestTurnNo','lastSeenAtMs','agentCode','active'];
+        inner += '<div style="overflow:auto;margin-top:10px"><table class="grid"><thead><tr>' + cols.map(c=>'<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
+          sessions.map(s => {
+            const row = (s && typeof s === 'object') ? s : {};
+            return '<tr>' + cols.map(c => {
+              let v = row[c];
+              if (c === 'lastSeenAtMs' && typeof v === 'number') {
+                try { v = v + '（' + new Date(v).toISOString() + '）'; } catch(e) {}
+              }
+              if (c === 'active' && typeof v === 'boolean') return '<td>' + (v ? '<span class="ok-t">true</span>' : '<span class="muted">false</span>') + '</td>';
+              return '<td class="' + (c==='sessionId'||c==='userId'?'mono':'') + '">' + cell(v) + '</td>';
+            }).join('') + '</tr>';
+          }).join('') + '</tbody></table></div>';
+        const extras = [];
+        sessions.forEach(s => { if (s && typeof s === 'object') Object.keys(s).forEach(k => { if (!cols.includes(k) && !extras.includes(k)) extras.push(k); }); });
+        if (extras.length) inner += '<div class="muted small" style="margin-top:6px">另有字段：' + extras.map(esc).join('、') + '</div>';
+      }
+    }
+    if (Array.isArray(j.notes)){
+      inner += '<div class="sessions-notes"><div class="muted small">notes</div>' +
+        (j.notes.length ? '<ul class="progress-list">' + j.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : emptyHint('[]')) + '</div>';
+    }
+    out += section('会话目录', inner);
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r), false);
+  out += headersHtml(r);
+  return out;
+}
+
 /* ---------------- 轨迹 ---------------- */
 function renderTrace(r){
+
   let out = '';
   if (r.proxyError) return out;
   const j = r.json;
@@ -1458,9 +1590,10 @@ function renderTrace(r){
     inner += `<div style="margin-top:10px"><div class="muted small">query</div><div class="block">${esc(j.query ?? '')}</div></div>`;
     inner += `<div style="margin-top:10px"><div class="muted small">reply（完整终答）</div><div class="block">${miniMd(j.reply ?? '')}</div></div>`;
     out += section('轨迹概览', inner);
-    out += section('模型调用 modelCalls', objTable(j.modelCalls), '', '来自 lingxi_model_record');
+    out += section('模型调用 modelCalls', objTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content');
     out += section('工具调用 toolCalls', objTable(j.toolCalls), '', '来自 lingxi_tool_record');
-    if (j.messages_json !== undefined) out += fold('消息链 messages_json', Array.isArray(j.messages_json) ? objTable(j.messages_json) : `<div class="block">${esc(pretty(j.messages_json))}</div>`);
+    if (j.messages !== undefined) out += section('消息链 messages', renderMessagesChain(j.messages), '', 'OpenAI Chat Completions 风格；assistant.tool_calls / tool.tool_call_id / reasoning_content');
+    if (j.messages_json !== undefined) out += fold('消息链 messages_json（旧字段）', Array.isArray(j.messages_json) ? objTable(j.messages_json) : '<div class="block">' + esc(pretty(j.messages_json)) + '</div>');
     if (j.state !== undefined) out += fold('state', `<div class="block">${esc(JSON.stringify(j.state, null, 2))}</div>`);
   }
   out += fold('原始 JSON（格式化）', jsonBlock(r), !(j && typeof j === 'object'));
@@ -1655,11 +1788,17 @@ const MOCK_EP_SCENARIOS = {
     ['404', '强制 404 未命中活跃请求', '无响应体。', {}],
   ],
   trace: [
-    ['', '默认（按 traceId 判断）', '01M9CV8JBY78330VX0NY1W4V7M 返回文档成功结构原文；mock 对话轮次的 traceId 返回该轮轨迹；其余 404。', {}],
-    ['doc200', '文档 200 成功结构（原文，含 "..."）', '与直接查询 01M9CV8JBY78330VX0NY1W4V7M 相同。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
-    ['doc200filled', '文档 200 成功结构 + mock 补全', '把文档里 "..." 省略处补成可读的 mock 调试内容，响应里带 _mock说明。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
+    ['', '默认（按 traceId 判断）', '01M9CV8JBY78330VX0NY1W4V7M 返回文档成功结构原文（messages）；mock 对话轮次的 traceId 返回该轮轨迹；其余 404。extras 由表单控制。', {}],
+    ['doc200', '文档 200 成功结构（原文，含 "..."）', '与直接查询 01M9CV8JBY78330VX0NY1W4V7M 相同；字段名为 messages（OpenAI 风格）。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
+    ['doc200filled', '文档 200 成功结构 + mock 补全', '把文档里 "..." 省略处补成可读的 mock 调试内容；含 reasoning_content 与 extras 扩展字段。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
     ['404', '404 未命中（Spring 默认错误体）', '即使 traceId 是文档样例也返回 404。', {}],
     ['503', '503 未配置数据源', '{"message": "执行轨迹查询未启用：未配置数据源"}', {}],
+  ],
+  sessions: [
+    ['', '默认（文档样例 + 一条 mock 会话）', '返回文档样例会话 dbg-verify，并附带一条标为 mock 的额外会话，便于试 userId / limit。', {}],
+    ['doc', '文档 200 样例原文', '与文档一致：total=2、sessions 仅列 dbg-verify 一条、notes=[]。', {}],
+    ['empty', '空数据', 'total=0、sessions=[]、notes=["无会话数据或数据源不可读"]。', {}],
+    ['503', '503 未配置数据源', '{"message":"会话目录查询未启用：未配置数据源"}', {}],
   ],
   preview: [
     ['', '默认（按 mode 参数）', '按表单里的 mode 返回。', {}],
@@ -2135,7 +2274,7 @@ function chatToolHtml(turn, tool, streaming, match){
   else if (tool.tStart !== null && tool.tEnd !== null) dur = fmtMs(Math.round(tool.tEnd - tool.tStart));
   else if (tool.tStart !== null && !tool.done && streaming) dur = fmtMs(Math.round(performance.now() - tool.tStart));
   const fmt = v => typeof v === 'string' ? (tryJson(v) !== undefined && /^\s*[\[{]/.test(v) ? pretty(v) : v) : pretty(v);
-  const hasTrace = !!(match && match.byTool && match.byTool.has(tool));
+  const hasTrace = !!(match && ((match.byTool && match.byTool.has(tool)) || (match.msgByTool && match.msgByTool.has(tool))));
   let body = `<div class="tb-line"><span class="k">toolUseId</span> <span class="mono">${esc(tool.toolUseId ?? '—')}${tool.step !== undefined ? '　step ' + esc(tool.step) : ''}</span></div>`;
   if (tool.input !== undefined) body += `<div><div class="k">输入</div><pre>${esc(fmt(tool.input))}</pre></div>`;
   if (tool.output !== undefined) body += `<div><div class="k">输出 / 结果</div><pre>${esc(fmt(tool.output))}</pre></div>`;
@@ -2504,8 +2643,10 @@ function chatTraceFullHtml(turn){
   if (j.query !== undefined) inner += `<div><div class="lbl">query</div><div class="block">${esc(j.query ?? 'null')}</div></div>`;
   if (j.reply !== undefined) inner += `<div><div class="lbl">reply（轨迹中的终答）</div><div class="block">${j.reply === null ? 'null' : miniMd(j.reply)}</div></div>`;
   if (j.modelCalls !== undefined) inner += `<div><div class="lbl">模型调用 modelCalls</div>${chatModelCallsHtml(j.modelCalls)}</div>`;
+  if (j.messages !== undefined) inner += '<div><div class="lbl">消息链 messages</div>' + renderMessagesChain(j.messages) + '</div>';
+  if (j.messages_json !== undefined) inner += '<div><div class="lbl">消息链 messages_json（旧字段）</div><pre class="block">' + esc(JSON.stringify(j.messages_json, null, 2)) + '</pre></div>';
   const known = ['traceId', 'session_id', 'user_id', 'agent_code', 'query', 'reply', 'end_reason', 'steps', 'tool_call_count',
-                 'prompt_tokens', 'completion_tokens', 'duration_ms', 'modelCalls', 'toolCalls'];
+                 'prompt_tokens', 'completion_tokens', 'duration_ms', 'modelCalls', 'toolCalls', 'messages', 'messages_json'];
   for (const k of Object.keys(j)){
     if (known.includes(k)) continue;
     inner += `<div><div class="lbl">${esc(k)}</div><pre class="block">${esc(JSON.stringify(j[k], null, 2))}</pre></div>`;
@@ -2515,7 +2656,7 @@ function chatTraceFullHtml(turn){
 }
 
 /* =====================================================================
- * Chatbot：把轨迹 toolCalls 对应到流式工具卡片
+ * Chatbot：把轨迹 toolCalls / messages 对应到流式工具卡片
  * 文档样例中的 toolCalls 条目为 {trace_id, turn, tool, success}；用户确认轨迹接口能返回本轮工具调用的执行结果，
  * 并用 tool use id（如 tool_use_id / tool_user_id）与流式 tool_start / tool_end 的 toolUseId 对应。
  * 规则：
@@ -2525,6 +2666,10 @@ function chatTraceFullHtml(turn){
  *  2) 否则按工具名匹配；条目有 turn 且卡片有 step 时，要求 turn == step。
  *  3) 同一工具出现多次时，在候选卡片中按出现顺序配对。
  *  4) 每条 toolCalls 最多使用一次，每张卡片最多对应一条。
+ * 新文档 messages 中 role=tool 的消息用 tool_call_id 关联，content 为工具结果。
+ *  5) messages 中 role=tool：仅按 tool_call_id == 卡片 toolUseId 匹配；不按名称。
+ *     若该卡片已有带结果字段的 toolCalls 条目，优先 toolCalls，不重复展示 messages 结果。
+ *     否则用 messages[].content 作为执行结果。未匹配的 tool 消息显示为「仅轨迹」。
  * ===================================================================== */
 /* 归一化：对象 / JSON 字符串 */
 function tcAsObject(v){
@@ -2588,36 +2733,57 @@ function tcItemIdInfoWithKey(tc){
   return tcItemIdInfo(tc);
 }
 
+function tcItemHasResult(tc){
+  if (!tc || typeof tc !== 'object' || Array.isArray(tc)) return false;
+  for (const k of Object.keys(tc)) if (tcIsOutputKey(k) && tc[k] !== undefined && tc[k] !== null && tc[k] !== '') return true;
+  const f = tcFindField(tc, tcIsOutputKey);
+  return !!(f && f.parent !== null && f.value !== undefined && f.value !== null && f.value !== '');
+}
+function chatMessagesToolList(data){
+  if (!data || !Array.isArray(data.messages)) return [];
+  return data.messages.map((m, i) => ({m, i})).filter(x => x.m && typeof x.m === 'object' && x.m.role === 'tool');
+}
 function chatMatchTraceTools(turn){
   const tr = turn.trace;
-  const res = {byTool: new Map(), unmatched: [], matchedCount: 0, items: []};
+  const res = {byTool: new Map(), unmatched: [], matchedCount: 0, items: [], msgByTool: new Map(), unmatchedMsgs: [], msgItems: []};
   if (!tr || tr.state !== 'ok' || !tr.data) return res;
   const items = chatToolCallsList(tr.data);
-  if (!items) return res;
-  res.items = items;
   const cards = turn.blocks.filter(b => b.type === 'tool').map(b => b.tool);
   const usedCards = new Set();
-  items.forEach((tc, i) => {
-    if (!tc || typeof tc !== 'object' || Array.isArray(tc)){ res.unmatched.push(i); return; }
-    let found = null;
-    const idf = tcItemIdInfoWithKey(tc);
-    if (idf){
-      // 有 id：只按 id 精确匹配（字符串比较），不退回按名称
-      found = cards.find(c => !usedCards.has(c) && c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === idf.id) || null;
-    } else {
-      // 完全没有 id 时才按工具名 + turn/step、出现顺序兜底
-      const cands = cards.filter(c => !usedCards.has(c) && tc.tool !== undefined && tc.tool !== null && String(c.tool ?? '') === String(tc.tool));
-      found = cands.find(c => {
-        if (tc.turn === undefined || tc.turn === null || c.step === undefined || c.step === null) return true;
-        return String(c.step) === String(tc.turn);
-      }) || null;
+  if (items){
+    res.items = items;
+    items.forEach((tc, i) => {
+      if (!tc || typeof tc !== 'object' || Array.isArray(tc)){ res.unmatched.push(i); return; }
+      let found = null;
+      const idf = tcItemIdInfoWithKey(tc);
+      if (idf){
+        found = cards.find(c => !usedCards.has(c) && c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === idf.id) || null;
+      } else {
+        const cands = cards.filter(c => !usedCards.has(c) && tc.tool !== undefined && tc.tool !== null && String(c.tool ?? '') === String(tc.tool));
+        found = cands.find(c => {
+          if (tc.turn === undefined || tc.turn === null || c.step === undefined || c.step === null) return true;
+          return String(c.step) === String(tc.turn);
+        }) || null;
+      }
+      if (found){ usedCards.add(found); res.byTool.set(found, i); res.matchedCount++; }
+      else res.unmatched.push(i);
+    });
+  }
+  const msgItems = chatMessagesToolList(tr.data);
+  res.msgItems = msgItems;
+  msgItems.forEach(({m, i}) => {
+    const cid = m.tool_call_id;
+    if (cid === undefined || cid === null || cid === ''){ res.unmatchedMsgs.push(i); return; }
+    const card = cards.find(c => c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === String(cid));
+    if (!card){ res.unmatchedMsgs.push(i); return; }
+    if (res.byTool.has(card)){
+      const tc = res.items[res.byTool.get(card)];
+      if (tcItemHasResult(tc)) return;
     }
-    if (found){ usedCards.add(found); res.byTool.set(found, i); res.matchedCount++; }
-    else res.unmatched.push(i);
+    if (!res.msgByTool.has(card)) res.msgByTool.set(card, i);
   });
   return res;
 }
-
 const TC_OUTPUT_NORM = ['output', 'result', 'observation', 'tooloutput', 'toolresult', 'response', 'content',
                         'resultjson', 'outputjson', 'outputtext', 'resulttext'];
 const TC_INPUT_NORM = ['input', 'arguments', 'args', 'params', 'toolinput', 'inputjson'];
@@ -2718,33 +2884,69 @@ function chatToolTraceHtml(turn, tool, match){
   if (tr.state === 'nods') return `<div class="tool-trace warn">轨迹执行结果：轨迹查询不可用（HTTP 503，未配置数据源）</div>`;
   if (tr.state === 'error') return `<div class="tool-trace err">轨迹执行结果：轨迹查询失败${tr.status ? '（HTTP ' + esc(String(tr.status)) + '）' : ''}</div>`;
   if (tr.state !== 'ok') return '';
-  if (!chatToolCallsList(tr.data)) return `<div class="tool-trace none">轨迹执行结果：轨迹响应中没有 toolCalls</div>`;
-  if (!match.byTool.has(tool)) return `<div class="tool-trace none">轨迹执行结果：轨迹中没有对应的 toolCall</div>`;
-  const i = match.byTool.get(tool);
-  const tc = match.items[i];
-  const idf0 = tcItemIdInfoWithKey(tc);
-  const how = idf0 ? '按 ' + idf0.path + ' = ' + idf0.id + ' 匹配'
-    : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
-  return `<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #${i + 1}</span><span class="tr-how">${esc(how)}</span>${tcSuccessBadge(tc)}</div>${chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key))}</div>`;
+  const hasTcList = !!chatToolCallsList(tr.data);
+  const hasMsg = match.msgByTool && match.msgByTool.has(tool);
+  const hasTc = match.byTool && match.byTool.has(tool);
+  if (!hasTcList && !(Array.isArray(tr.data.messages) && tr.data.messages.some(m => m && m.role === 'tool')))
+    return '<div class="tool-trace none">轨迹执行结果：轨迹响应中没有 toolCalls / messages 工具结果</div>';
+  if (!hasTc && !hasMsg) return '<div class="tool-trace none">轨迹执行结果：轨迹中没有对应的 toolCall / messages 工具消息</div>';
+  let html = '';
+  if (hasTc){
+    const i = match.byTool.get(tool);
+    const tc = match.items[i];
+    const idf0 = tcItemIdInfoWithKey(tc);
+    const how = idf0 ? '按 ' + idf0.path + ' = ' + idf0.id + ' 匹配'
+      : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
+    if (tcItemHasResult(tc) || !hasMsg){
+      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span><span class="tr-how">' + esc(how) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key)) + '</div>';
+    } else {
+      const mi = match.msgByTool.get(tool);
+      const msg = tr.data.messages[mi];
+      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '（tool_call_id）</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配；toolCalls #' + (i + 1) + ' 无结果字段</span></div>' +
+        '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div>' +
+        '<details class="tr-rest" data-fold="' + esc('trfields:' + (tool.toolUseId ?? tool.key)) + '" ' + (chatFoldOpen(turn, 'trfields:' + (tool.toolUseId ?? tool.key), false) ? 'open' : '') + '><summary>对应 toolCalls #' + (i + 1) + ' 字段</summary>' + chatTraceResultFieldsHtml(tc, turn, null) + '</details></div>';
+    }
+  } else if (hasMsg){
+    const mi = match.msgByTool.get(tool);
+    const msg = tr.data.messages[mi];
+    html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配</span>' + (msg.is_error === true ? '<span class="st bad">is_error: true</span>' : (msg.is_error === false ? '<span class="st ok">is_error: false</span>' : '')) + '</div>' +
+      '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div></div>';
+  }
+  return html;
 }
-
-/* 没有对应流式工具卡片的 toolCalls：各自成卡，按轨迹顺序 */
 function chatUnmatchedTraceToolsHtml(turn, match){
-  if (!match.unmatched.length) return '';
-  const items = match.items;
-  return `<div class="trace-only-hd">轨迹 toolCalls 中未对应到流式工具调用的记录（${match.unmatched.length} 条，按轨迹顺序）</div>` +
-    match.unmatched.map(i => {
-      const tc = items[i];
-      const key = 'traceonly:' + i;
-      const open = chatFoldOpen(turn, key, true);
-      const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? (tc.__toolCallsKey !== undefined ? tc.__toolCallsKey : '（无 tool 字段）')) : '（非对象）';
-      return `<details class="tool-card trace-only" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(String(name))}</span>` +
-        (tc && typeof tc === 'object' && tc.turn !== undefined ? `<span class="kv2">turn ${esc(String(tc.turn))}</span>` : '') +
-        `<span class="st na">仅轨迹</span></summary>` +
-        `<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #${i + 1}</span>${tcSuccessBadge(tc)}</div>${chatTraceResultFieldsHtml(tc, turn, 'trfields:only:' + i)}</div></details>`;
-    }).join('');
+  let html = '';
+  if (match.unmatched && match.unmatched.length){
+    const items = match.items;
+    html += '<div class="trace-only-hd">轨迹 toolCalls 中未对应到流式工具调用的记录（' + match.unmatched.length + ' 条，按轨迹顺序）</div>' +
+      match.unmatched.map(i => {
+        const tc = items[i];
+        const key = 'traceonly:' + i;
+        const open = chatFoldOpen(turn, key, true);
+        const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? (tc.__toolCallsKey !== undefined ? tc.__toolCallsKey : '（无 tool 字段）')) : '（非对象）';
+        return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
+          (tc && typeof tc === 'object' && tc.turn !== undefined ? '<span class="kv2">turn ' + esc(String(tc.turn)) + '</span>' : '') +
+          '<span class="st na">仅轨迹</span></summary>' +
+          '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:only:' + i) + '</div></details>';
+      }).join('');
+  }
+  if (match.unmatchedMsgs && match.unmatchedMsgs.length){
+    const msgs = (turn.trace && turn.trace.data && turn.trace.data.messages) || [];
+    html += '<div class="trace-only-hd">轨迹 messages 中未对应到流式工具调用的 tool 消息（' + match.unmatchedMsgs.length + ' 条）</div>' +
+      match.unmatchedMsgs.map(i => {
+        const msg = msgs[i];
+        const key = 'traceonly-msg:' + i;
+        const open = chatFoldOpen(turn, key, true);
+        const name = (msg && msg.name) || (msg && msg.tool_call_id) || 'tool';
+        return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
+          (msg && msg.tool_call_id ? '<span class="kv2">tool_call_id ' + esc(String(msg.tool_call_id)) + '</span>' : '') +
+          '<span class="st na">仅轨迹</span></summary>' +
+          '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (i + 1) + '</span></div>' +
+          '<div class="tr-out"><div class="k">执行结果 · content</div>' + tcValueBlock(msg ? msg.content : null) + '</div></div></details>';
+      }).join('');
+  }
+  return html;
 }
-
 function chatTraceHtml(turn){
   const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
   if (streaming) return '';
@@ -2764,10 +2966,13 @@ function chatTraceHtml(turn){
     const m = chatMatchTraceTools(turn);
     const tcl = chatToolCallsList(j);
     const n = tcl ? tcl.length : null;
-    status = `轨迹已获取 · HTTP ${tr.status}` +
-      (n !== null ? ` · toolCalls ${n} 条` + (n ? `（已对应到工具卡片 ${m.matchedCount} 条${m.unmatched.length ? `，未对应 ${m.unmatched.length} 条` : ''}）` : '') : ' · 响应中没有 toolCalls') +
-      (j.tool_call_count !== undefined ? ` · tool_call_count ${esc(String(j.tool_call_count))}` : '') +
-      (tr.tries > 1 ? ` · 第 ${tr.tries} 次查询成功` : '');
+    const nMsg = (m.msgByTool ? m.msgByTool.size : 0);
+    status = '轨迹已获取 · HTTP ' + tr.status +
+      (n !== null ? ' · toolCalls ' + n + ' 条' + (n ? '（已对应到工具卡片 ' + m.matchedCount + ' 条' + (m.unmatched.length ? '，未对应 ' + m.unmatched.length + ' 条' : '') + '）' : '') : (Array.isArray(j.messages) ? '' : ' · 响应中没有 toolCalls')) +
+      (nMsg ? ' · messages 工具结果已挂到卡片 ' + nMsg + ' 条' : '') +
+      ((m.unmatchedMsgs && m.unmatchedMsgs.length) ? ' · messages 未对应 ' + m.unmatchedMsgs.length + ' 条' : '') +
+      (j.tool_call_count !== undefined ? ' · tool_call_count ' + esc(String(j.tool_call_count)) : '') +
+      (tr.tries > 1 ? ' · 第 ' + tr.tries + ' 次查询成功' : '');
     if (j.traceId && tid && String(j.traceId) !== String(tid))
       status += `<div class="trace-mismatch">返回的 traceId（${esc(j.traceId)}）与本轮 traceId 不一致。</div>`;
     if (j.toolCalls !== undefined && j.toolCalls !== null && !tcl)

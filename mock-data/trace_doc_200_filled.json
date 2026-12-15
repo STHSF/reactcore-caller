@@ -1,5 +1,5 @@
 {
-  "_mock说明": "mock 补全：以文档成功结构为骨架，把文档里用 \"...\" 省略的内容补成可读的调试文本；所有补全内容均为 mock 模拟，不是真实库里的数据。",
+  "_mock说明": "mock 补全：以文档成功结构为骨架，把文档里用 \"...\" 省略的内容补成可读的调试文本；messages 为 OpenAI Chat Completions 风格；所有补全内容均为 mock 模拟，不是真实库里的数据。",
   "traceId": "01M9CV8JBY78330VX0NY1W4V7M",
   "session_id": "resp-demo",
   "user_id": "ops",
@@ -18,7 +18,7 @@
     ],
     "mock.note": "mock 补全：state 其余内容为模拟"
   },
-  "messages_json": [
+  "messages": [
     {
       "role": "system",
       "content": "【mock 补全】你是灵犀。（文档样例此处为 \"...\"）"
@@ -30,36 +30,53 @@
     {
       "role": "assistant",
       "content": "【mock 补全】我先检索相关资料。",
+      "reasoning_content": "【mock 补全】思考：先查知识库，再查行情。本段为 mock 模拟的 reasoning_content。",
       "tool_calls": [
         {
           "id": "call_mock_filled_01",
-          "name": "lingxi-refer-knowledge_search"
+          "type": "function",
+          "function": {
+            "name": "lingxi-refer-knowledge_search",
+            "arguments": "{\"q\":\"贵州茅台 2025 财务\"}"
+          }
         }
       ]
     },
     {
       "role": "tool",
       "tool_call_id": "call_mock_filled_01",
-      "content": "【mock 补全】知识检索的模拟返回"
+      "content": "【mock 补全】知识检索的模拟返回",
+      "name": "lingxi-refer-knowledge_search",
+      "is_error": false,
+      "image_count": 0
     },
     {
       "role": "assistant",
       "content": "【mock 补全】再查询行情数据。",
+      "reasoning_content": "【mock 补全】思考：继续查行情。",
       "tool_calls": [
         {
           "id": "call_mock_filled_02",
-          "name": "lingxi-data-quote_query"
+          "type": "function",
+          "function": {
+            "name": "lingxi-data-quote_query",
+            "arguments": "{\"symbol\":\"600519\"}"
+          }
         }
       ]
     },
     {
       "role": "tool",
       "tool_call_id": "call_mock_filled_02",
-      "content": "【mock 补全】行情查询的模拟返回"
+      "content": "【mock 补全】行情查询的模拟返回",
+      "name": "lingxi-data-quote_query",
+      "is_error": false,
+      "image_count": 0
     },
     {
       "role": "assistant",
-      "content": "【mock 补全】贵州茅台2025年财务状况分析（模拟终答）"
+      "content": "【mock 补全】贵州茅台2025年财务状况分析（模拟终答）",
+      "reasoning_content": "【mock 补全】整理终答。"
     }
   ],
   "modelCalls": [
@@ -68,21 +85,24 @@
       "turn": 1,
       "model": "step1d-prod",
       "start_time": "2026-12-09T07:28:01.120+00:00",
-      "end_time": "2026-12-09T07:28:03.480+00:00"
+      "end_time": "2026-12-09T07:28:03.480+00:00",
+      "reasoning_content": "【mock 补全】turn1 思考链：先查知识库。"
     },
     {
       "trace_id": "01M9CV8JBY78330VX0NY1W4V7M",
       "turn": 2,
       "model": "step1d-prod",
       "start_time": "2026-12-09T07:28:04.010+00:00",
-      "end_time": "2026-12-09T07:28:06.350+00:00"
+      "end_time": "2026-12-09T07:28:06.350+00:00",
+      "reasoning_content": "【mock 补全】turn2 思考链：再查行情。"
     },
     {
       "trace_id": "01M9CV8JBY78330VX0NY1W4V7M",
       "turn": 3,
       "model": "step1d-prod",
       "start_time": "2026-12-09T07:28:06.900+00:00",
-      "end_time": "2026-12-09T07:28:09.870+00:00"
+      "end_time": "2026-12-09T07:28:09.870+00:00",
+      "reasoning_content": "【mock 补全】turn3 思考链：汇总终答。"
     }
   ],
   "toolCalls": [

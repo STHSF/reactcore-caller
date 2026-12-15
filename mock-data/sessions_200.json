@@ -1,0 +1,15 @@
+{
+  "total": 2,
+  "sessions": [
+    {
+      "sessionId": "dbg-verify",
+      "userId": "debug",
+      "turnCount": 2,
+      "latestTurnNo": 2,
+      "lastSeenAtMs": 1797212984424,
+      "agentCode": "lingxi",
+      "active": false
+    }
+  ],
+  "notes": []
+}

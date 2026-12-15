@@ -3,7 +3,7 @@
 """
 ReactCore 本地 mock 服务（仅 Python 标准库）。
 
-按《ReactCore接口文档》里的样例报文回放 7 个接口，用于在连不上测试环境时
+按《ReactCore接口文档》里的样例报文回放 8 个接口，用于在连不上测试环境时
 演示 / 验证「ReactCore 可视化调用页面」。只监听 127.0.0.1。
 
 用法：
@@ -16,11 +16,14 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
     带 "mockError": true 时，正式契约最后发 error 帧而不是 done。
   - agentCode / agentId 为 lingxi-guard 时，回放文档里的「拒答样例」。
   - 取消：traceId 为空 -> 400；命中 mock 里仍在进行的流 -> 204；否则 -> 404。
-  - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构）；
-    mock 对话轮次产生的 traceId -> 200（按该轮请求与回放的工具生成，字段与文档成功结构一致，不含 input/output）；
+  - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构，字段名为 messages，OpenAI 风格）；
+    mock 对话轮次产生的 traceId -> 200（按该轮请求与回放的工具生成，字段与文档成功结构一致）；
     其余 -> 404（Spring 默认错误体）。
+    查询参数 extras：默认 keep 保留 messages 内部扩展字段 name/is_error/image_count；extras=drop 只输出 OpenAI 标准字段。
     轨迹查询参数（仅 mock）：?mockTrace404=1 总是 404；?mockTrace503=1 返回 503（未配置数据源）；
     ?mockTraceLate=1 模拟落库延迟：同一 traceId 前 2 次查询返回 404，之后返回 200。
+  - 会话目录 GET /internal/sessions：默认返回文档样例；?mockScenario=empty 空数据；?mockScenario=503 未配置数据源。
+    支持 userId 过滤与 limit 钳制到 1~200。
   - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
   - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
   - 工具场景（仅 mock，用于演示 toolCalls 与工具卡片的对应）：请求体 "mockTools" 或 query 中写 [mock:xxx]：
@@ -31,6 +34,7 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
     对话：doc（文档样例流）/ guard（拒答）/ error（error 终帧）/ thinkblanks（思考分片带大量空行）/
           compat（兼容契约样例）/ compatguard / compatblanks，以及已有的工具场景 twice 等。
     轨迹：doc200（文档成功结构原文，含 "..."）/ doc200filled（mock 补全）/ 404 / 503。
+    会话目录：doc（文档样例）/ empty / 503。
     取消：204 / 400 / 404（强制返回该状态码，无响应体；204 不会中止任何流）。
     预览：firstTurn / base / disabled（404）。MCP：gateway（403）。
     mockScenario 优先于消息里的 [mock:xxx] 标记；不带 mockScenario 时行为与以前一致。
@@ -292,8 +296,12 @@ def chat_trace_body(trace_id, rec):
     if rec["contract"] == "compat":
         # 兼容契约没有工具帧；场景 tools 时轨迹里仍给出 toolCalls（仅文档字段）
         if sc == "tools" and not rec["guard"]:
-            tools = [{"trace_id": trace_id, "turn": 1, "tool": "skill_load", "success": True},
-                     {"trace_id": trace_id, "turn": 2, "tool": "lingxi-refer-knowledge_search", "success": True}]
+            tools = [{"trace_id": trace_id, "turn": 1, "tool": "skill_load", "success": True,
+                      "tool_use_id": "call_compat_tools_1",
+                      "mock_result": mock_tool_result("skill_load", 1, "call_compat_tools_1")},
+                     {"trace_id": trace_id, "turn": 2, "tool": "lingxi-refer-knowledge_search", "success": True,
+                      "tool_use_id": "call_compat_tools_2",
+                      "mock_result": mock_tool_result("lingxi-refer-knowledge_search", 2, "call_compat_tools_2")}]
     elif sc == "extra" and tools:
         tools.append({"trace_id": trace_id, "turn": 2, "tool": "lingxi-data-quote_query", "success": False,
                       "tool_use_id": "call_extra_not_streamed",
@@ -333,14 +341,14 @@ def chat_trace_body(trace_id, rec):
             "mock.contract": rec["contract"],
             "mock.end_reason": end_reason,
         },
-        "messages_json": mock_messages(query, reply, tool_list, agent),
+        "messages": mock_messages(query, reply, tool_list, agent),
         "modelCalls": mock_model_calls(trace_id, 2 if tool_list else 1),
         "toolCalls": tools,
     }
 
 
 def mock_messages(query, reply, tools, agent):
-    """mock 补全的可重放消息链（模拟内容，不是真实库数据）。工具消息只引用 toolCalls 里已有的工具名与 id。"""
+    """mock 补全的可重放消息链（OpenAI Chat Completions 风格；模拟内容，不是真实库数据）。"""
     msgs = [{"role": "system", "content": "【mock 补全】你是灵犀（agent_code=%s）的系统提示词，模拟内容。" % (agent or "")},
             {"role": "user", "content": query if query is not None else ""}]
     for t in tools:
@@ -348,18 +356,36 @@ def mock_messages(query, reply, tools, agent):
             continue
         detail = t.get("detail") if isinstance(t.get("detail"), dict) else {}
         cid = t.get("tool_use_id") or t.get("tool_user_id") or detail.get("tool_use_id") or detail.get("tool_user_id")
-        call = {"name": t.get("tool")}
+        name = t.get("tool") or "unknown_tool"
+        args = json.dumps({"q": "mock", "tool": name}, ensure_ascii=False)
+        call = {"type": "function", "function": {"name": name, "arguments": args}}
         if cid:
             call["id"] = cid
-        msgs.append({"role": "assistant", "content": "【mock 补全】调用工具 %s" % t.get("tool"), "tool_calls": [call]})
-        tm = {"role": "tool", "content": "【mock 补全】工具 %s 的模拟返回" % t.get("tool")}
+        msgs.append({
+            "role": "assistant",
+            "content": "【mock 补全】调用工具 %s" % name,
+            "reasoning_content": "【mock 补全】思考：准备调用 %s。" % name,
+            "tool_calls": [call],
+        })
+        tm = {
+            "role": "tool",
+            "content": "【mock 补全】工具 %s 的模拟返回" % name,
+            "name": name,
+            "is_error": t.get("success") is False,
+            "image_count": 0,
+        }
         if cid:
             tm["tool_call_id"] = cid
+        # 若 toolCalls 条目没有 mock_result，页面可从 messages[].content 取工具结果
         res = t.get("mock_result")
         if res is not None:
-            tm["mock_result"] = res
+            tm["content"] = res if isinstance(res, str) else json.dumps(res, ensure_ascii=False)
         msgs.append(tm)
-    msgs.append({"role": "assistant", "content": reply if reply is not None else "【mock 补全】本轮没有最终回答（%s）" % "已取消或出错"})
+    msgs.append({
+        "role": "assistant",
+        "content": reply if reply is not None else "【mock 补全】本轮没有最终回答（已取消或出错）",
+        "reasoning_content": "【mock 补全】整理最终回答。",
+    })
     return msgs
 
 
@@ -368,10 +394,125 @@ def mock_model_calls(trace_id, n):
     out = []
     for i in range(n):
         st = base.timestamp() + i * 3
-        out.append({"trace_id": trace_id, "turn": i + 1, "model": "step1d-prod",
-                    "start_time": datetime.fromtimestamp(st, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000+00:00"),
-                    "end_time": datetime.fromtimestamp(st + 2.3, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.300+00:00")})
+        out.append({
+            "trace_id": trace_id,
+            "turn": i + 1,
+            "model": "step1d-prod",
+            "start_time": datetime.fromtimestamp(st, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000+00:00"),
+            "end_time": datetime.fromtimestamp(st + 2.3, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.300+00:00"),
+            "reasoning_content": "【mock 补全】turn%d 思考链（模拟内容）。" % (i + 1),
+        })
     return out
+
+
+TRACE_EXTRAS_DROP_KEYS = ("name", "is_error", "image_count")
+
+
+def apply_trace_extras(data, extras):
+    """extras=drop 时从 messages[] 去掉内部扩展字段；keep / 省略则保留。"""
+    if not isinstance(data, dict):
+        return data
+    out = json.loads(json.dumps(data))  # deep copy via JSON
+    mode = (extras or "keep").strip().lower() or "keep"
+    if mode == "drop" and isinstance(out.get("messages"), list):
+        cleaned = []
+        for m in out["messages"]:
+            if isinstance(m, dict):
+                cleaned.append({k: v for k, v in m.items() if k not in TRACE_EXTRAS_DROP_KEYS})
+            else:
+                cleaned.append(m)
+        out["messages"] = cleaned
+    return out
+
+
+def sessions_catalog():
+    """默认目录：文档样例会话 + 一条明确标为 mock 的额外会话（使 total 与条数一致）。"""
+    data = load_mock_file("sessions_200.json")
+    doc_sessions = []
+    if isinstance(data, dict) and isinstance(data.get("sessions"), list) and data["sessions"]:
+        doc_sessions = list(data["sessions"])
+    else:
+        doc_sessions = [{
+            "sessionId": "dbg-verify",
+            "userId": "debug",
+            "turnCount": 2,
+            "latestTurnNo": 2,
+            "lastSeenAtMs": 1797212984424,
+            "agentCode": "lingxi",
+            "active": False,
+        }]
+    extra = {
+        "sessionId": "mock-session-demo",
+        "userId": "ops",
+        "turnCount": 1,
+        "latestTurnNo": 1,
+        "lastSeenAtMs": 1797212900000,
+        "agentCode": "lingxi",
+        "active": True,
+        "_mock说明": "mock 补全：额外会话，仅用于演示 userId/limit 过滤，不是真实库数据",
+    }
+    # 文档样例 total=2 但只列了 1 条；默认回放补一条 mock 会话，使 total==len(sessions)
+    return doc_sessions + [extra]
+
+
+def sessions_body(user_id=None, limit=30, scenario=""):
+    sc = (scenario or "").strip().lower()
+    if sc == "503":
+        data = load_mock_file("sessions_503.json")
+        return 503, (data if isinstance(data, dict) else {"message": "会话目录查询未启用：未配置数据源"})
+    if sc == "empty":
+        data = load_mock_file("sessions_empty.json")
+        return 200, (data if isinstance(data, dict) else {
+            "total": 0, "sessions": [], "notes": ["无会话数据或数据源不可读"]
+        })
+    if sc == "doc":
+        data = load_mock_file("sessions_200.json")
+        if not isinstance(data, dict):
+            data = {
+                "total": 2,
+                "sessions": [{
+                    "sessionId": "dbg-verify", "userId": "debug", "turnCount": 2,
+                    "latestTurnNo": 2, "lastSeenAtMs": 1797212984424,
+                    "agentCode": "lingxi", "active": False,
+                }],
+                "notes": [],
+            }
+        items = list(data.get("sessions") or [])
+        uid = (user_id or "").strip()
+        try:
+            lim = int(limit) if limit is not None and str(limit).strip() != "" else 30
+        except Exception:
+            lim = 30
+        if lim < 1: lim = 1
+        if lim > 200: lim = 200
+        # 无过滤且 limit 足够大：原样返回文档样例（含 total=2 / 仅 1 条 sessions）
+        if not uid and lim >= len(items):
+            return 200, data
+        if uid:
+            items = [s for s in items if str(s.get("userId") or "") == uid]
+        items = items[:lim]
+        notes = [] if items else ["无会话数据或数据源不可读"]
+        return 200, {"total": len(items), "sessions": items, "notes": notes}
+
+    items = sessions_catalog()
+    uid = (user_id or "").strip()
+    if uid:
+        items = [s for s in items if str(s.get("userId") or "") == uid]
+    try:
+        lim = int(limit) if limit is not None and str(limit).strip() != "" else 30
+    except Exception:
+        lim = 30
+    if lim < 1:
+        lim = 1
+    if lim > 200:
+        lim = 200
+    items = items[:lim]
+    # 按 lastSeenAtMs 倒序（文档：后端已按此倒序）
+    items = sorted(items, key=lambda s: int(s.get("lastSeenAtMs") or 0), reverse=True)
+    notes = []
+    if not items:
+        notes = ["无会话数据或数据源不可读"]
+    return 200, {"total": len(items), "sessions": items, "notes": notes}
 
 
 TRACE_OK = {
@@ -388,9 +529,18 @@ TRACE_OK = {
     "completion_tokens": 2345,
     "duration_ms": 8765,
     "state": {"mcp.loaded": ["lingxi-refer-*"]},
-    "messages_json": [{"role": "system", "content": "..."}],
+    "messages": [
+        {"role": "system", "content": "..."},
+        {"role": "user", "content": "用户问题"},
+        {"role": "assistant", "content": "", "reasoning_content": "模型思考链全文（见下方说明）",
+         "tool_calls": [{"id": "call_xxx", "type": "function",
+                         "function": {"name": "foo", "arguments": "{\"q\":\"x\"}"}}]},
+        {"role": "tool", "tool_call_id": "call_xxx", "content": "工具结果",
+         "name": "foo", "is_error": False},
+    ],
     "modelCalls": [
-        {"trace_id": "...", "turn": 1, "model": "step1d-prod", "start_time": "...", "end_time": "..."}
+        {"trace_id": "...", "turn": 1, "model": "step1d-prod", "start_time": "...", "end_time": "...",
+         "reasoning_content": "模型思考链全文"}
     ],
     "toolCalls": [
         {"trace_id": "...", "turn": 1, "tool": "lingxi-refer-knowledge_search", "success": True}
@@ -566,16 +716,19 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/agent/trace/"):
             tid = unquote(path[len("/api/agent/trace/"):])
             dbg = picked_scenario(None, qs)
+            extras = (qs.get("extras") or ["keep"])[0]
+            def send_trace(body):
+                return self._send(200, apply_trace_extras(body, extras))
             if dbg == "doc200":
-                return self._send(200, trace_ok_doc())
+                return send_trace(trace_ok_doc())
             if dbg == "doc200filled":
-                return self._send(200, trace_ok_filled())
+                return send_trace(trace_ok_filled())
             if dbg == "404":
                 return self._send(404, spring_404(path))
             if dbg == "503":
                 return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
             if tid == TRACE_OK_ID:
-                return self._send(200, TRACE_OK)
+                return send_trace(trace_ok_doc())
             if qs.get("mockTrace503", ["0"])[0] == "1":
                 return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
             with CHAT_TRACES_LOCK:
@@ -589,7 +742,13 @@ class Handler(BaseHTTPRequestHandler):
             if qs.get("mockTraceLate", ["0"])[0] == "1" and lookups <= 2:
                 return self._send(404, spring_404(path))
             sys.stderr.write("[mock] trace %s -> 200 (lookup %d)\n" % (tid, lookups))
-            return self._send(200, tbody)
+            return send_trace(tbody)
+        if path == "/internal/sessions":
+            dbg = picked_scenario(None, qs)
+            user_id = (qs.get("userId") or [""])[0]
+            limit = (qs.get("limit") or ["30"])[0]
+            status, body = sessions_body(user_id, limit, dbg)
+            return self._send(status, body)
         if path == "/internal/prompt/preview":
             dbg = picked_scenario(None, qs)
             if qs.get("mockDisabled", ["0"])[0] == "1" or dbg == "disabled":

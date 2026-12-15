@@ -21,8 +21,8 @@ mock_server.py 启动和每次请求时从本目录读取；文件缺失或损�
                                   finish 的 readMessage 全文是 mock 补的（文档以 "您好,我是..." 省略）。场景 compat。
   compat_guard.sse.json           兼容契约拒答，readMessage 为 mock 编写。场景 compatguard。
   compat_think_blanks.sse.json    兼容契约思考带大量空行（mock 调试数据）；空行按 SSE 规则写成空的 data: 行。场景 thinkblanks / compatblanks。
-  trace_doc_200.json              完整轨迹 200 成功结构，文档原文（保留 "..."）。场景 doc200；直接查 01M9CV8JBY78330VX0NY1W4V7M 也返回它。
-  trace_doc_200_filled.json       在文档成功结构骨架上，把 "..." 省略处补成可读的 mock 调试内容，并按 tool_call_count=2 补了第二条 toolCall。
+  trace_doc_200.json              完整轨迹 200 成功结构，文档原文（保留 "..."）；字段名为 messages（OpenAI 风格，含 reasoning_content / tool_call_id）。场景 doc200；直接查 01M9CV8JBY78330VX0NY1W4V7M 也返回它。
+  trace_doc_200_filled.json       在文档成功结构骨架上，把 "..." 省略处补成可读的 mock 调试内容；messages 为 OpenAI 风格，含 reasoning_content 与 extras 扩展字段。
                                   带 _mock说明 字段。场景 doc200filled。
   trace_404.json                  轨迹 404，Spring Boot 默认错误体（文档原文，timestamp 为响应时的当前时间）。
   trace_503.json                  轨迹 503 {"message": "执行轨迹查询未启用：未配置数据源"}（文档原文）。
@@ -38,3 +38,11 @@ mock_server.py 启动和每次请求时从本目录读取；文件缺失或损�
 对话轮次的轨迹（mock 对话产生的 traceId）由 mock_server.py 按该轮请求和实际发出的 tool_end 动态生成，
 其中 toolCalls 带 tool_use_id（或 tool_user_id）和 mock_result（mock 模拟的执行结果，文档未给出结果字段名），
 state / messages_json / modelCalls 的时间为 mock 补全的模拟内容。
+  sessions_200.json              会话目录文档样例（total=2，sessions 仅列 dbg-verify 一条）。场景 doc。
+  sessions_empty.json            空数据：total=0、sessions=[]、notes=["无会话数据或数据源不可读"]。场景 empty。
+  sessions_503.json              503 {"message": "会话目录查询未启用：未配置数据源"}。场景 503。
+
+轨迹 extras=drop：mock 会从 messages[] 去掉 name / is_error / image_count；extras=keep 或省略则保留。
+对话轮次轨迹字段名为 messages（不再使用 messages_json）；assistant.tool_calls 为 OpenAI 风格；
+tool 消息用 tool_call_id；modelCalls / assistant 消息含 reasoning_content（mock 补全）。
+toolCalls 仍可带 tool_use_id（或 tool_user_id）和 mock_result，便于与流式 toolUseId 对应。
