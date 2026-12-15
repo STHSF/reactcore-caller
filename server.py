@@ -10,6 +10,7 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
 工作方式：
   - GET  /                返回 index.html 等静态文件
   - *    /__proxy__/<路径> 转发到请求头 X-Upstream-Base 指定的 BASE + <路径>
+  - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
   SSE 响应逐块透传、不缓冲；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
@@ -22,11 +23,16 @@ import socket
 import ssl
 import sys
 import threading
+import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit, unquote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(ROOT, "data")
+SAMPLES_PATH = os.path.join(DATA_DIR, "samples.json")
 PROXY_PREFIX = "/__proxy__"
+SAMPLES_API = "/__api__/samples"
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -39,13 +45,202 @@ HOP_BY_HOP = {
 # 请求方向额外去掉：让上游返回未压缩内容，便于逐块透传
 DROP_REQ = HOP_BY_HOP | {"accept-encoding", "x-upstream-base", "origin", "referer"}
 
+_samples_lock = threading.Lock()
+
+
+def _ensure_data_dir():
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+
+def _empty_store():
+    return {"version": 1, "samples": []}
+
+
+def _load_samples_unlocked():
+    _ensure_data_dir()
+    if not os.path.exists(SAMPLES_PATH):
+        return _empty_store()
+    try:
+        with open(SAMPLES_PATH, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return _empty_store()
+        obj = json.loads(raw)
+        if not isinstance(obj, dict):
+            return _empty_store()
+        samples = obj.get("samples")
+        if not isinstance(samples, list):
+            samples = []
+        return {"version": int(obj.get("version") or 1), "samples": samples}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return _empty_store()
+
+
+def _save_samples_unlocked(store):
+    _ensure_data_dir()
+    tmp = SAMPLES_PATH + ".tmp"
+    data = json.dumps(store, ensure_ascii=False, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, SAMPLES_PATH)
+
+
+def _now_iso():
+    # 本地时区偏移
+    t = time.time()
+    lt = time.localtime(t)
+    off = -time.timezone if (lt.tm_isdst == 0 or time.altzone is None) else -time.altzone
+    if hasattr(time, "localtime"):
+        # Python 3: 用 strftime 带偏移更稳
+        pass
+    sign = "+" if off >= 0 else "-"
+    oh, om = divmod(abs(off) // 60, 60)
+    return time.strftime("%Y-%m-%dT%H:%M:%S", lt) + ("%s%02d:%02d" % (sign, oh, om))
+
+
+def _sanitize_sample(obj):
+    """只保留已知字段，去掉可能误带的敏感信息。"""
+    if not isinstance(obj, dict):
+        raise ValueError("样本必须是 JSON 对象")
+    # 拒绝明显的密码字段
+    def walk(v, path=""):
+        if isinstance(v, dict):
+            for k, vv in v.items():
+                lk = str(k).lower().replace("-", "_")
+                if any(x in lk for x in ("password", "passwd", "db_pass", "dbpass")):
+                    raise ValueError("样本中不允许包含密码相关字段：%s" % k)
+                if isinstance(vv, str) and ("Root@" in vv and "123456" in vv):
+                    raise ValueError("样本中不允许包含数据库密码明文")
+                walk(vv, path + "." + str(k))
+        elif isinstance(v, list):
+            for i, vv in enumerate(v):
+                walk(vv, "%s[%d]" % (path, i))
+    walk(obj)
+
+    out = {}
+    # 允许的顶层字段
+    allow = {
+        "id", "savedAt", "updatedAt", "turnId",
+        "sessionId", "userId", "agentCode", "contract", "env", "base",
+        "query", "answer", "traceId", "status", "elapsedMs",
+        "tools", "thinking", "traceSummary", "notes", "httpStatus",
+    }
+    for k in allow:
+        if k in obj:
+            out[k] = obj[k]
+    if "status" in out and out["status"] not in ("success", "failure", "stopped"):
+        raise ValueError("status 必须是 success / failure / stopped")
+    if "tools" in out and out["tools"] is not None and not isinstance(out["tools"], list):
+        raise ValueError("tools 必须是数组")
+    if "traceSummary" in out and out["traceSummary"] is not None and not isinstance(out["traceSummary"], dict):
+        raise ValueError("traceSummary 必须是对象或 null")
+    return out
+
+
+def _match_sample(s, q):
+    if q.get("sessionId"):
+        if str(s.get("sessionId") or "") != q["sessionId"][0]:
+            return False
+    if q.get("agentCode"):
+        if str(s.get("agentCode") or "") != q["agentCode"][0]:
+            return False
+    if q.get("status"):
+        if str(s.get("status") or "") != q["status"][0]:
+            return False
+    if q.get("keyword"):
+        kw = q["keyword"][0].strip().lower()
+        if kw:
+            blob = " ".join([
+                str(s.get("query") or ""),
+                str(s.get("answer") or ""),
+                str(s.get("thinking") or ""),
+                str(s.get("traceId") or ""),
+                str(s.get("sessionId") or ""),
+                str(s.get("agentCode") or ""),
+            ]).lower()
+            if kw not in blob:
+                return False
+    return True
+
+
+def _stats(samples):
+    n = len(samples)
+    by_status = {"success": 0, "failure": 0, "stopped": 0}
+    tool_ok = 0
+    tool_fail = 0
+    prompt_tokens = 0
+    completion_tokens = 0
+    token_samples = 0
+    for s in samples:
+        st = s.get("status")
+        if st in by_status:
+            by_status[st] += 1
+        for t in (s.get("tools") or []):
+            if not isinstance(t, dict):
+                continue
+            if t.get("success") is True:
+                tool_ok += 1
+            elif t.get("success") is False:
+                tool_fail += 1
+        ts = s.get("traceSummary")
+        if isinstance(ts, dict) and (
+            ts.get("prompt_tokens") is not None or ts.get("completion_tokens") is not None
+        ):
+            token_samples += 1
+            try:
+                prompt_tokens += int(ts.get("prompt_tokens") or 0)
+            except (TypeError, ValueError):
+                pass
+            try:
+                completion_tokens += int(ts.get("completion_tokens") or 0)
+            except (TypeError, ValueError):
+                pass
+    return {
+        "sampleCount": n,
+        "successCount": by_status["success"],
+        "failureCount": by_status["failure"],
+        "stoppedCount": by_status["stopped"],
+        "toolSuccessCount": tool_ok,
+        "toolFailureCount": tool_fail,
+        "promptTokensSum": prompt_tokens,
+        "completionTokensSum": completion_tokens,
+        "tokenSampleCount": token_samples,
+    }
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ReactCoreCaller/1.0"
+    server_version = "ReactCoreCaller/1.1"
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[caller] %s %s\n" % (self.address_string(), fmt % args))
+
+    # ------------------------------------------------------------ helpers
+    def _read_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n > 0 else b""
+
+    def _json(self, status, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _text(self, status, text, ctype="text/plain; charset=utf-8"):
+        data = text.encode("utf-8") if isinstance(text, str) else text
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     # ------------------------------------------------------------ static
     def _serve_static(self):
@@ -66,14 +261,134 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _json(self, status, obj):
-        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
+    # ------------------------------------------------------------ samples API
+    def _samples_api(self):
+        parts = urlsplit(self.path)
+        path = parts.path
+        q = parse_qs(parts.query or "")
+        method = self.command
+
+        # /__api__/samples 或 /__api__/samples/
+        if path.rstrip("/") == SAMPLES_API:
+            if method in ("GET", "HEAD"):
+                with _samples_lock:
+                    store = _load_samples_unlocked()
+                    items = [s for s in store["samples"] if _match_sample(s, q)]
+                    # 时间倒序
+                    items = sorted(items, key=lambda s: s.get("savedAt") or "", reverse=True)
+                    stats = _stats(items)
+                return self._json(200, {"samples": items, "stats": stats, "total": len(items)})
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    sample = _sanitize_sample(body)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not sample.get("id"):
+                    sample["id"] = "s-" + uuid.uuid4().hex[:16]
+                if not sample.get("savedAt"):
+                    sample["savedAt"] = _now_iso()
+                sample["updatedAt"] = sample.get("updatedAt") or sample["savedAt"]
+                with _samples_lock:
+                    store = _load_samples_unlocked()
+                    # 同 id 则替换
+                    store["samples"] = [s for s in store["samples"] if s.get("id") != sample["id"]]
+                    store["samples"].append(sample)
+                    _save_samples_unlocked(store)
+                return self._json(201, {"ok": True, "sample": sample})
+            return self._json(405, {"error": "method not allowed"})
+
+        # /__api__/samples/stats
+        if path.rstrip("/") == SAMPLES_API + "/stats":
+            if method not in ("GET", "HEAD"):
+                return self._json(405, {"error": "method not allowed"})
+            with _samples_lock:
+                store = _load_samples_unlocked()
+                items = [s for s in store["samples"] if _match_sample(s, q)]
+                stats = _stats(items)
+            return self._json(200, stats)
+
+        # /__api__/samples/export
+        if path.rstrip("/") == SAMPLES_API + "/export":
+            if method not in ("GET", "HEAD"):
+                return self._json(405, {"error": "method not allowed"})
+            with _samples_lock:
+                store = _load_samples_unlocked()
+                items = [s for s in store["samples"] if _match_sample(s, q)]
+                items = sorted(items, key=lambda s: s.get("savedAt") or "", reverse=True)
+                payload = {"exportedAt": _now_iso(), "count": len(items), "samples": items}
+            data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", 'attachment; filename="reactcore-samples.json"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if method != "HEAD":
+                self.wfile.write(data)
+            return
+
+        # /__api__/samples/{id}
+        prefix = SAMPLES_API + "/"
+        if not path.startswith(prefix):
+            return self._json(404, {"error": "not found"})
+        sid = unquote(path[len(prefix):]).strip("/")
+        if not sid or "/" in sid or sid in ("stats", "export"):
+            return self._json(404, {"error": "not found"})
+
+        if method in ("GET", "HEAD"):
+            with _samples_lock:
+                store = _load_samples_unlocked()
+                for s in store["samples"]:
+                    if s.get("id") == sid:
+                        return self._json(200, s)
+            return self._json(404, {"error": "样本不存在"})
+
+        if method == "PATCH":
+            try:
+                body = json.loads(self._read_body().decode("utf-8") or "{}")
+            except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+            if not isinstance(body, dict):
+                return self._json(400, {"error": "请求体必须是 JSON 对象"})
+            # 补写轨迹摘要时只允许部分字段
+            patch_allow = {"traceSummary", "traceId", "tools", "answer", "thinking", "notes", "status", "elapsedMs"}
+            patch = {k: body[k] for k in patch_allow if k in body}
+            try:
+                # 用临时对象走一遍 sanitize 的敏感检查
+                _sanitize_sample(dict(patch, id=sid, status=patch.get("status", "success")))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            with _samples_lock:
+                store = _load_samples_unlocked()
+                found = None
+                for i, s in enumerate(store["samples"]):
+                    if s.get("id") == sid:
+                        s = dict(s)
+                        s.update(patch)
+                        s["updatedAt"] = _now_iso()
+                        store["samples"][i] = s
+                        found = s
+                        break
+                if found is None:
+                    return self._json(404, {"error": "样本不存在"})
+                _save_samples_unlocked(store)
+            return self._json(200, {"ok": True, "sample": found})
+
+        if method == "DELETE":
+            with _samples_lock:
+                store = _load_samples_unlocked()
+                before = len(store["samples"])
+                store["samples"] = [s for s in store["samples"] if s.get("id") != sid]
+                if len(store["samples"]) == before:
+                    return self._json(404, {"error": "样本不存在"})
+                _save_samples_unlocked(store)
+            return self._json(200, {"ok": True, "id": sid})
+
+        return self._json(405, {"error": "method not allowed"})
 
     # ------------------------------------------------------------ proxy
     def _proxy(self):
@@ -153,8 +468,11 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ dispatch
     def _dispatch(self):
-        if urlsplit(self.path).path.startswith(PROXY_PREFIX + "/") or urlsplit(self.path).path == PROXY_PREFIX:
+        path = urlsplit(self.path).path
+        if path.startswith(PROXY_PREFIX + "/") or path == PROXY_PREFIX:
             return self._proxy()
+        if path.startswith(SAMPLES_API):
+            return self._samples_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})
@@ -164,6 +482,7 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = _dispatch
     do_PUT = _dispatch
     do_DELETE = _dispatch
+    do_PATCH = _dispatch
 
 
 class Server(ThreadingHTTPServer):
@@ -185,10 +504,15 @@ def main():
     ap.add_argument("--mock", action="store_true", help="同时启动本地 mock（127.0.0.1:18080）")
     ap.add_argument("--mock-port", type=int, default=18080)
     args = ap.parse_args()
+    _ensure_data_dir()
+    if not os.path.exists(SAMPLES_PATH):
+        with _samples_lock:
+            _save_samples_unlocked(_empty_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
     print("ReactCore 可视化调用页面：http://127.0.0.1:%d/  （仅本机可访问，Ctrl+C 退出）" % args.port, flush=True)
+    print("样本沉淀数据文件：%s" % SAMPLES_PATH, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

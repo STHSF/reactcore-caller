@@ -393,3 +393,23 @@ ReactCore 可视化调用页面 —— 使用说明
   2) 处理：只含空白（换行、空格、零宽字符等）的答案分片不再渲染，也不再算作「已开始回答」，
      因此执行过程中思考过程保持展开并显示思考文字，下方不再出现空白块。含有文字的答案分片照常显示；
      一旦出现真正的答案文字，思考过程仍按原来的规则自动收起。最终答案（done.answer / finish 信封）与原始 SSE 不受影响。
+
+十八、样本沉淀（观测基建第 1 步）
+  1) 第三个标签「样本沉淀」：把 Chatbot 每一轮对话沉淀成本地样本，供后续 Case 池、离线评测、在线监控使用。
+     本步只做样本落盘、列表筛选、详情查看、汇总数字与导出；不做趋势图、告警、Case 池、评测集。
+  2) 何时保存：对话 / Chatbot 每一轮结束（成功 done、失败 error、停止 stopped）后自动 POST 到本机
+     /__api__/samples，由 server.py 写入项目目录 data/samples.json。刷新页面或重启 server.py 后样本仍在。
+  3) 保存字段：保存时间、sessionId、userId、agentCode、接口契约、环境/BASE、用户问题、最终回答、
+     traceId、状态（成功/失败/停止）、本轮耗时、工具调用列表（工具名、toolUseId、成功与否、耗时）、
+     思考全文、备注；若本轮已取到轨迹，还会写入轨迹摘要（prompt_tokens、completion_tokens、duration_ms、
+     steps、tool_call_count、end_reason，以及轨迹里的 toolCalls）。
+  4) 轨迹补写：轮次结束时若轨迹尚未落库，样本会先保存、traceSummary 为空；之后轨迹查询成功（含 404 重试
+     后成功）会 PATCH 同一条样本，补写轨迹摘要。不会写入或展示接口文档中的数据库密码。
+  5) 如何查看：打开「样本沉淀」标签（或地址栏 #samples）。列表按保存时间倒序；可按 sessionId、agentCode、
+     状态、关键词筛选；点开一条可看问题、回答、工具调用、思考（过长时预览 + 展开全文）、轨迹摘要和 traceId。
+     顶部汇总：样本数、成功/失败/停止数、工具成功/失败数、token 合计（仅计入有轨迹 token 的样本，并标明条数）。
+  6) 导出与删除：「导出 JSON」下载当前筛选结果；「删除」会先确认，再从 data/samples.json 移除该条。
+  7) 数据位置：reactcore-caller/data/samples.json（及同目录 README.txt）。请通过 python3 server.py 打开页面，
+     不要直接双击 index.html（否则无法访问 /__api__/samples）。
+  8) 未改变的部分：接口调试、对话 / Chatbot 原有行为（含思考空白修复、modelCalls 长字段折叠、
+     工具结果按 toolUseId 对应）保持不变。

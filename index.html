@@ -200,18 +200,25 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;align-items:start}
 .small{font-size:12px}
 
-/* ======================= 视图切换（接口调试 / 对话） ======================= */
+/* ======================= 视图切换（接口调试 / 对话 / 样本沉淀） ======================= */
 .view-tabs{display:inline-flex;flex:none;background:#eef1f6;border-radius:9px;padding:3px;gap:2px}
 .view-tabs button{border:none;background:transparent;padding:6px 14px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
 .view-tabs button:hover{color:var(--text)}
 .view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
-body[data-view="debug"] .chat-layout{display:none}
-body[data-view="chat"] .layout{display:none}
+body[data-view="debug"] .chat-layout,
+body[data-view="debug"] .samples-layout{display:none}
+body[data-view="chat"] .layout,
+body[data-view="chat"] .samples-layout{display:none}
+body[data-view="samples"] .layout,
+body[data-view="samples"] .chat-layout{display:none}
 
 /* ======================= Chatbot ======================= */
 .chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
 body[data-view="chat"]{height:100vh;overflow:hidden}
-@media (max-width:900px){body[data-view="chat"]{height:auto;overflow:auto}}
+body[data-view="samples"]{height:100vh;overflow:hidden}
+@media (max-width:900px){
+  body[data-view="chat"],body[data-view="samples"]{height:auto;overflow:auto}
+}
 @media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
 @media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
 .chat-side{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
@@ -477,6 +484,55 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .block{max-height:260px}
 .think-box,.answer-stream{max-height:200px}
 .curl pre{max-height:200px}
+
+/* ======================= 样本沉淀 ======================= */
+.samples-layout{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
+@media (max-width:900px){.samples-layout{grid-template-columns:1fr}}
+.samples-list-col,.samples-detail-col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.samples-list-col{max-height:calc(100vh - 88px)}
+.samples-detail-col{max-height:calc(100vh - 88px)}
+.samp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.samp-stat{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
+.samp-stat .n{font-size:18px;font-weight:700;line-height:1.2}
+.samp-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
+.samp-stat.ok .n{color:var(--ok)}
+.samp-stat.bad .n{color:var(--err)}
+.samp-stat.warn .n{color:var(--warn)}
+.samp-filters{padding:10px 14px;border-bottom:1px solid var(--line2);display:grid;gap:8px}
+.samp-filters .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.samp-filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.samp-filters input,.samp-filters select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
+.samp-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line2);align-items:center}
+.samp-actions .sp{flex:1}
+.samp-actions .hint{font-size:12px;color:var(--muted)}
+.samp-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1;min-height:0}
+.samp-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
+.samp-list li:hover{border-color:#cfd9ff;background:#f8faff}
+.samp-list li.active{border-color:var(--brand);background:var(--brand-bg)}
+.samp-list .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.samp-list .q{font-weight:600;font-size:13.5px;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.samp-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px;font-family:var(--mono);word-break:break-all}
+.samp-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
+.samp-badge.success{background:var(--ok-bg);color:var(--ok)}
+.samp-badge.failure{background:var(--err-bg);color:var(--err)}
+.samp-badge.stopped{background:var(--warn-bg);color:var(--warn)}
+.samp-empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.samp-detail{padding:14px 16px;overflow:auto;flex:1;min-height:0}
+.samp-detail .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.samp-detail .hd h3{margin:0;font-size:15px;font-weight:650}
+.samp-detail .sec{margin-top:14px}
+.samp-detail .sec > .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}
+.samp-detail .block{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:13px}
+.samp-detail .think{background:var(--think-bg);border-color:#ddd0ff;color:#3b0764}
+.samp-detail .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:13px}
+.samp-detail .kv .k{color:var(--muted);font-family:var(--mono);font-size:12px}
+.samp-detail .kv .v{word-break:break-all}
+.samp-tools{display:grid;gap:6px}
+.samp-tools .t{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.samp-tools .nm{font-weight:600;font-family:var(--mono)}
+.samp-toast{position:fixed;right:18px;bottom:18px;background:#1d2433;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+.samp-toast.show{opacity:1;transform:none}
+
 </style>
 </head>
 <body data-view="debug">
@@ -488,6 +544,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   <div class="view-tabs" id="viewTabs" role="tablist">
     <button type="button" data-view="debug" class="active">接口调试</button>
     <button type="button" data-view="chat">对话 / Chatbot</button>
+    <button type="button" data-view="samples">样本沉淀</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -610,6 +667,45 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     </div>
   </section>
 </main>
+
+<main class="samples-layout" id="samplesView">
+  <section class="card samples-list-col">
+    <h2>样本沉淀 <span id="sampCountLabel" style="font-weight:500"></span></h2>
+    <div class="samp-stats" id="sampStats"></div>
+    <div class="samp-filters">
+      <div class="row">
+        <div><label for="sampFilterSession">sessionId</label><input id="sampFilterSession" type="text" spellcheck="false" placeholder="精确匹配"></div>
+        <div><label for="sampFilterAgent">agentCode</label><input id="sampFilterAgent" type="text" spellcheck="false" placeholder="精确匹配"></div>
+      </div>
+      <div class="row">
+        <div><label for="sampFilterStatus">状态</label>
+          <select id="sampFilterStatus">
+            <option value="">全部</option>
+            <option value="success">成功</option>
+            <option value="failure">失败</option>
+            <option value="stopped">停止</option>
+          </select>
+        </div>
+        <div><label for="sampFilterKeyword">关键词</label><input id="sampFilterKeyword" type="text" spellcheck="false" placeholder="问题 / 回答 / 思考 / traceId"></div>
+      </div>
+    </div>
+    <div class="samp-actions">
+      <button type="button" class="btn small" id="sampRefresh">刷新</button>
+      <button type="button" class="btn small" id="sampExport">导出 JSON</button>
+      <span class="sp"></span>
+      <span class="hint" id="sampListHint">Chatbot 每轮结束后自动保存</span>
+    </div>
+    <ul class="samp-list" id="sampList"></ul>
+  </section>
+  <section class="card samples-detail-col">
+    <h2>样本详情</h2>
+    <div class="samp-detail" id="sampDetail">
+      <div class="samp-empty">在左侧选择一条样本查看问题、回答、工具调用、思考与轨迹摘要。</div>
+    </div>
+  </section>
+</main>
+<div class="samp-toast" id="sampToast"></div>
+
 
 <script>
 'use strict';
@@ -1797,21 +1893,23 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  v = v === 'chat' ? 'chat' : 'debug';
+  if (v !== 'chat' && v !== 'samples') v = 'debug';
   document.body.dataset.view = v;
   $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
+  if (v === 'samples'){ samplesLoad(); }
 }
 function initViewTabs(){
   $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug') switchView(location.hash.slice(1));
+    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples') switchView(location.hash.slice(1));
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
   if (location.hash === '#chat') v = 'chat';
   if (location.hash === '#debug') v = 'debug';
+  if (location.hash === '#samples') v = 'samples';
   switchView(v);
 }
 
@@ -2234,7 +2332,8 @@ function chatFinishTurn(turn, phase){
   if (chat.current === turn){ chat.busy = false; chat.current = null; }
   chatRenderAll();
   if (document.body.dataset.view === 'chat') $('#chatInput').focus();
-  chatFetchTrace(turn, false);   // 异步查询轨迹，不阻塞、不替换流式答案
+  // 先落盘拿到 sampleId，再查轨迹，便于轨迹到达后补写摘要
+  Promise.resolve(samplesSaveFromTurn(turn)).finally(() => chatFetchTrace(turn, false));
 }
 
 async function chatStop(){
@@ -2618,7 +2717,7 @@ async function chatFetchTrace(turn, manual){
     tr.status = status; tr.raw = txt; tr.json = js;
     tr.log.push(status);
     if (status >= 200 && status < 300){
-      if (js && typeof js === 'object' && !Array.isArray(js)){ tr.state = 'ok'; tr.data = js; }
+      if (js && typeof js === 'object' && !Array.isArray(js)){ tr.state = 'ok'; tr.data = js; samplesPatchTrace(turn); }
       else { tr.state = 'error'; tr.message = `HTTP ${status}，但响应不是 JSON 对象`; }
       break;
     }
@@ -3075,9 +3174,377 @@ function chatTraceHtml(turn){
   return `<div class="trace-compact">${html}</div>`;
 }
 
+/* =====================================================================
+ * 样本沉淀：本机 /__api__/samples → data/samples.json
+ * ===================================================================== */
+const samplesState = {
+  items: [],
+  stats: null,
+  selectedId: null,
+  loading: false,
+  filterTimer: null,
+};
+
+function samplesToast(msg){
+  const el = $('#sampToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(samplesToast._t);
+  samplesToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function samplesStatusFromPhase(phase){
+  if (phase === 'done') return 'success';
+  if (phase === 'stopped') return 'stopped';
+  return 'failure';
+}
+
+function samplesThinkingText(turn){
+  return (turn.blocks || []).filter(b => b.type === 'thinking').map(b => b.text || '').join('');
+}
+
+function samplesToolsFromTurn(turn){
+  const out = [];
+  for (const b of (turn.blocks || [])){
+    if (b.type !== 'tool' || !b.tool) continue;
+    const t = b.tool;
+    let durationMs = t.durationMs;
+    if (durationMs === undefined && t.tStart != null && t.tEnd != null) durationMs = Math.round(t.tEnd - t.tStart);
+    out.push({
+      tool: t.tool || '',
+      toolUseId: t.toolUseId || '',
+      success: t.success === true ? true : (t.success === false ? false : null),
+      durationMs: durationMs === undefined ? null : durationMs,
+      interrupted: !!t.interrupted,
+    });
+  }
+  return out;
+}
+
+function samplesTraceSummaryFromData(j){
+  if (!j || typeof j !== 'object') return null;
+  const summary = {
+    prompt_tokens: j.prompt_tokens ?? null,
+    completion_tokens: j.completion_tokens ?? null,
+    duration_ms: j.duration_ms ?? null,
+    steps: j.steps ?? null,
+    tool_call_count: j.tool_call_count ?? null,
+    end_reason: j.end_reason ?? null,
+  };
+  if (j.toolCalls !== undefined) summary.toolCalls = j.toolCalls;
+  return summary;
+}
+
+function samplesBuildPayload(turn){
+  const c = chat.cfg;
+  const answer = turn.finalAnswer !== null && turn.finalAnswer !== undefined
+    ? String(turn.finalAnswer)
+    : (turn.errorMsg ? String(turn.errorMsg) : '');
+  return {
+    id: turn.sampleId || undefined,
+    turnId: turn.id,
+    sessionId: c.sessionId || '',
+    userId: c.userId || '',
+    agentCode: turn.contract === 'compat'
+      ? ((turn.reqBody && turn.reqBody.agentId) || c.agentCode || '')
+      : ((turn.reqBody && turn.reqBody.agentCode) || c.agentCode || ''),
+    contract: turn.contract === 'compat' ? 'compat' : 'official',
+    env: state.env || '',
+    base: turn.base || baseClean(),
+    query: turn.query || '',
+    answer,
+    traceId: turn.traceId || '',
+    status: samplesStatusFromPhase(turn.phase),
+    elapsedMs: Math.round(turn.elapsed || 0),
+    tools: samplesToolsFromTurn(turn),
+    thinking: samplesThinkingText(turn),
+    notes: Array.isArray(turn.notes) ? turn.notes.slice() : [],
+    httpStatus: turn.httpStatus,
+    traceSummary: (turn.trace && turn.trace.state === 'ok') ? samplesTraceSummaryFromData(turn.trace.data) : null,
+  };
+}
+
+async function samplesSaveFromTurn(turn){
+  try {
+    const payload = samplesBuildPayload(turn);
+    const resp = await fetch('/__api__/samples', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+    });
+    const js = await resp.json().catch(() => null);
+    if (!resp.ok){
+      console.warn('样本保存失败', resp.status, js);
+      samplesToast('样本保存失败：' + ((js && js.error) || ('HTTP ' + resp.status)));
+      return;
+    }
+    if (js && js.sample && js.sample.id){
+      turn.sampleId = js.sample.id;
+      const st = js.sample.status;
+      samplesToast('已沉淀样本 · ' + (st === 'success' ? '成功' : st === 'stopped' ? '停止' : '失败'));
+      if (document.body.dataset.view === 'samples') samplesLoad(true);
+    }
+  } catch (e) {
+    console.warn('样本保存异常', e);
+    samplesToast('样本保存异常：' + e.message);
+  }
+}
+
+async function samplesPatchTrace(turn){
+  if (!turn || !turn.sampleId) return;
+  if (!turn.trace || turn.trace.state !== 'ok' || !turn.trace.data) return;
+  try {
+    const body = {
+      traceId: turn.traceId || '',
+      traceSummary: samplesTraceSummaryFromData(turn.trace.data),
+    };
+    const resp = await fetch('/__api__/samples/' + encodeURIComponent(turn.sampleId), {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
+    if (!resp.ok){
+      const js = await resp.json().catch(() => null);
+      console.warn('样本轨迹补写失败', resp.status, js);
+      return;
+    }
+    if (document.body.dataset.view === 'samples') samplesLoad(true);
+  } catch (e) {
+    console.warn('样本轨迹补写异常', e);
+  }
+}
+
+function samplesFilterQuery(){
+  const p = new URLSearchParams();
+  const sid = ($('#sampFilterSession') && $('#sampFilterSession').value || '').trim();
+  const agent = ($('#sampFilterAgent') && $('#sampFilterAgent').value || '').trim();
+  const st = ($('#sampFilterStatus') && $('#sampFilterStatus').value || '').trim();
+  const kw = ($('#sampFilterKeyword') && $('#sampFilterKeyword').value || '').trim();
+  if (sid) p.set('sessionId', sid);
+  if (agent) p.set('agentCode', agent);
+  if (st) p.set('status', st);
+  if (kw) p.set('keyword', kw);
+  const s = p.toString();
+  return s ? ('?' + s) : '';
+}
+
+function samplesRenderStats(stats){
+  const el = $('#sampStats');
+  if (!el) return;
+  const s = stats || {};
+  const tokenNote = (s.tokenSampleCount || 0)
+    ? ('（计入 ' + s.tokenSampleCount + ' 条有轨迹的样本）')
+    : '（尚无带轨迹 token 的样本）';
+  el.innerHTML =
+    '<div class="samp-stat"><div class="n">' + (s.sampleCount ?? 0) + '</div><div class="l">样本数</div></div>' +
+    '<div class="samp-stat ok"><div class="n">' + (s.successCount ?? 0) + '</div><div class="l">成功</div></div>' +
+    '<div class="samp-stat bad"><div class="n">' + (s.failureCount ?? 0) + '</div><div class="l">失败</div></div>' +
+    '<div class="samp-stat warn"><div class="n">' + (s.stoppedCount ?? 0) + '</div><div class="l">停止</div></div>' +
+    '<div class="samp-stat ok"><div class="n">' + (s.toolSuccessCount ?? 0) + '</div><div class="l">工具成功</div></div>' +
+    '<div class="samp-stat bad"><div class="n">' + (s.toolFailureCount ?? 0) + '</div><div class="l">工具失败</div></div>' +
+    '<div class="samp-stat" style="grid-column:1/-1"><div class="n">' + ((s.promptTokensSum ?? 0) + (s.completionTokensSum ?? 0)) + '</div>' +
+    '<div class="l">token 合计 · prompt ' + (s.promptTokensSum ?? 0) + ' + completion ' + (s.completionTokensSum ?? 0) + ' ' + tokenNote + '</div></div>';
+}
+
+function samplesStatusLabel(st){
+  if (st === 'success') return '成功';
+  if (st === 'stopped') return '停止';
+  if (st === 'failure') return '失败';
+  return st || '未知';
+}
+
+function samplesRenderList(){
+  const ul = $('#sampList');
+  const label = $('#sampCountLabel');
+  if (label) label.textContent = samplesState.items.length ? ('（' + samplesState.items.length + '）') : '';
+  if (!ul) return;
+  if (!samplesState.items.length){
+    ul.innerHTML = '<li class="samp-empty" style="border:none;cursor:default;background:transparent">暂无样本。去「对话 / Chatbot」发几轮后回到这里查看。</li>';
+    return;
+  }
+  ul.innerHTML = samplesState.items.map(s => {
+    const active = s.id === samplesState.selectedId ? ' active' : '';
+    const q = esc((s.query || '').slice(0, 120));
+    return '<li class="' + active + '" data-sid="' + esc(s.id) + '">' +
+      '<div class="top"><span class="samp-badge ' + esc(s.status || '') + '">' + esc(samplesStatusLabel(s.status)) + '</span>' +
+      '<span class="meta">' + esc(s.savedAt || '') + '</span>' +
+      '<span class="meta">' + esc(s.contract === 'compat' ? '兼容' : '正式') + '</span>' +
+      (s.elapsedMs != null ? ('<span class="meta">' + esc(String(s.elapsedMs)) + ' ms</span>') : '') +
+      '</div><div class="q">' + (q || '<span class="muted">（无问题）</span>') + '</div>' +
+      '<div class="meta">' + esc(s.agentCode || '') + ' · ' + esc(s.sessionId || '') +
+      (s.traceId ? (' · ' + esc(s.traceId)) : '') + '</div></li>';
+  }).join('');
+}
+
+function samplesTruncate(text, n){
+  const t = String(text ?? '');
+  if (t.length <= n) return t;
+  return t.slice(0, n) + '…（共 ' + t.length + ' 字，已保留全文）';
+}
+
+function samplesRenderDetail(){
+  const box = $('#sampDetail');
+  if (!box) return;
+  const s = samplesState.items.find(x => x.id === samplesState.selectedId);
+  if (!s){
+    box.innerHTML = '<div class="samp-empty">在左侧选择一条样本查看问题、回答、工具调用、思考与轨迹摘要。</div>';
+    return;
+  }
+  const tools = Array.isArray(s.tools) ? s.tools : [];
+  const toolsHtml = tools.length
+    ? ('<div class="samp-tools">' + tools.map((t, i) => {
+        let st = '<span class="samp-badge">—</span>';
+        if (t.success === true) st = '<span class="samp-badge success">成功</span>';
+        else if (t.success === false) st = '<span class="samp-badge failure">失败</span>';
+        return '<div class="t"><span class="meta">#' + (i+1) + '</span><span class="nm">' + esc(t.tool || '') + '</span>' +
+          (t.toolUseId ? ('<span class="meta">' + esc(t.toolUseId) + '</span>') : '') + st +
+          (t.durationMs != null ? ('<span class="meta">' + esc(String(t.durationMs)) + ' ms</span>') : '') +
+          (t.interrupted ? '<span class="samp-badge stopped">中断</span>' : '') +
+          '</div>';
+      }).join('') + '</div>')
+    : '<div class="muted small">本轮无工具调用</div>';
+
+  const ts = s.traceSummary;
+  let traceHtml = '<div class="muted small">尚未写入轨迹摘要（可稍后由轨迹查询补写）</div>';
+  if (ts && typeof ts === 'object'){
+    const rows = [
+      ['prompt_tokens', ts.prompt_tokens],
+      ['completion_tokens', ts.completion_tokens],
+      ['duration_ms', ts.duration_ms],
+      ['steps', ts.steps],
+      ['tool_call_count', ts.tool_call_count],
+      ['end_reason', ts.end_reason],
+    ];
+    traceHtml = '<div class="kv">' + rows.map(([k,v]) =>
+      '<div class="k">' + esc(k) + '</div><div class="v">' +
+      (v === null || v === undefined ? '<span class="muted">null</span>' : esc(String(v))) +
+      '</div>'
+    ).join('') + '</div>';
+    if (ts.toolCalls !== undefined){
+      traceHtml += '<details style="margin-top:8px"><summary>轨迹 toolCalls</summary><pre class="block">' +
+        esc(JSON.stringify(ts.toolCalls, null, 2)) + '</pre></details>';
+    }
+  }
+
+  const thinkFull = s.thinking || '';
+  const thinkShow = samplesTruncate(thinkFull, 800);
+
+  box.innerHTML =
+    '<div class="hd"><h3>' + esc((s.query || '').slice(0, 80) || '（无问题）') + '</h3>' +
+    '<span class="samp-badge ' + esc(s.status || '') + '">' + esc(samplesStatusLabel(s.status)) + '</span>' +
+    '<button type="button" class="btn small danger" id="sampDeleteBtn">删除</button></div>' +
+    '<div class="kv">' +
+    '<div class="k">savedAt</div><div class="v">' + esc(s.savedAt || '') + '</div>' +
+    '<div class="k">sessionId</div><div class="v">' + esc(s.sessionId || '') + '</div>' +
+    '<div class="k">userId</div><div class="v">' + esc(s.userId || '') + '</div>' +
+    '<div class="k">agentCode</div><div class="v">' + esc(s.agentCode || '') + '</div>' +
+    '<div class="k">契约</div><div class="v">' + esc(s.contract === 'compat' ? '兼容契约' : '正式契约') + '</div>' +
+    '<div class="k">环境 / BASE</div><div class="v">' + esc(s.env || '') + ' · ' + esc(s.base || '') + '</div>' +
+    '<div class="k">traceId</div><div class="v mono">' + esc(s.traceId || '—') + '</div>' +
+    '<div class="k">本轮耗时</div><div class="v">' + (s.elapsedMs != null ? esc(String(s.elapsedMs)) + ' ms' : '—') + '</div>' +
+    '<div class="k">id</div><div class="v mono">' + esc(s.id || '') + '</div>' +
+    '</div>' +
+    '<div class="sec"><div class="lbl">用户问题</div><div class="block">' + esc(s.query || '') + '</div></div>' +
+    '<div class="sec"><div class="lbl">最终回答</div><div class="block">' + esc(s.answer || '') + '</div></div>' +
+    '<div class="sec"><div class="lbl">思考过程' + (thinkFull.length > 800 ? '（预览）' : '') + '</div>' +
+    (thinkFull
+      ? ('<div class="block think">' + esc(thinkShow) + '</div>' +
+        (thinkFull.length > 800
+          ? ('<details style="margin-top:6px"><summary>展开全文（' + thinkFull.length + ' 字）</summary><div class="block think">' + esc(thinkFull) + '</div></details>')
+          : ''))
+      : '<div class="muted small">无思考文本</div>') +
+    '</div>' +
+    '<div class="sec"><div class="lbl">工具调用</div>' + toolsHtml + '</div>' +
+    '<div class="sec"><div class="lbl">轨迹摘要</div>' + traceHtml + '</div>' +
+    (s.notes && s.notes.length
+      ? ('<div class="sec"><div class="lbl">备注</div><div class="block">' + esc(s.notes.join('\n')) + '</div></div>')
+      : '');
+  const del = $('#sampDeleteBtn');
+  if (del) del.onclick = () => samplesDelete(s.id);
+}
+
+async function samplesLoad(keepSelection){
+  if (samplesState.loading) return;
+  samplesState.loading = true;
+  const hint = $('#sampListHint');
+  if (hint) hint.textContent = '加载中…';
+  try {
+    const resp = await fetch('/__api__/samples' + samplesFilterQuery(), {cache: 'no-store'});
+    const js = await resp.json();
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    samplesState.items = Array.isArray(js.samples) ? js.samples : [];
+    samplesState.stats = js.stats || null;
+    if (!keepSelection || !samplesState.items.some(x => x.id === samplesState.selectedId)){
+      samplesState.selectedId = samplesState.items[0] ? samplesState.items[0].id : null;
+    }
+    samplesRenderStats(samplesState.stats);
+    samplesRenderList();
+    samplesRenderDetail();
+    if (hint) hint.textContent = '数据文件：data/samples.json';
+  } catch (e) {
+    if (hint) hint.textContent = '加载失败：' + e.message;
+    samplesToast('加载样本失败：' + e.message);
+  } finally {
+    samplesState.loading = false;
+  }
+}
+
+async function samplesDelete(id){
+  if (!id) return;
+  if (!confirm('确认删除这条样本？删除后无法从页面恢复（已写入 data/samples.json 的记录会被移除）。')) return;
+  try {
+    const resp = await fetch('/__api__/samples/' + encodeURIComponent(id), {method: 'DELETE', cache: 'no-store'});
+    const js = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    if (samplesState.selectedId === id) samplesState.selectedId = null;
+    samplesToast('已删除样本');
+    await samplesLoad();
+  } catch (e) {
+    samplesToast('删除失败：' + e.message);
+  }
+}
+
+function samplesExport(){
+  const a = document.createElement('a');
+  a.href = '/__api__/samples/export' + samplesFilterQuery();
+  a.download = 'reactcore-samples.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function initSamples(){
+  const bindFilter = (el) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      clearTimeout(samplesState.filterTimer);
+      samplesState.filterTimer = setTimeout(() => samplesLoad(), 250);
+    });
+    el.addEventListener('change', () => samplesLoad());
+  };
+  bindFilter($('#sampFilterSession'));
+  bindFilter($('#sampFilterAgent'));
+  bindFilter($('#sampFilterStatus'));
+  bindFilter($('#sampFilterKeyword'));
+  if ($('#sampRefresh')) $('#sampRefresh').onclick = () => samplesLoad();
+  if ($('#sampExport')) $('#sampExport').onclick = () => samplesExport();
+  if ($('#sampList')) $('#sampList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-sid]');
+    if (!li) return;
+    samplesState.selectedId = li.getAttribute('data-sid');
+    samplesRenderList();
+    samplesRenderDetail();
+  });
+}
+
+
 initTop();
 renderAll();
 initChat();
+initSamples();
 initViewTabs();
 </script>
 </body>
