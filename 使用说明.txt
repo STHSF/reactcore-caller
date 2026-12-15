@@ -198,16 +198,28 @@ ReactCore 可视化调用页面 —— 使用说明
   每轮结束后查到的轨迹 toolCalls，不再单独列在回复底部，而是放到对应的工具调用卡片下面
   （同一张卡片内、卡片详情下方，卡片收起时也能看到），标注「轨迹执行结果 · 来自轨迹 toolCalls #n」。
 
-  1) 怎么对应（文档中的 toolCalls 条目是 {trace_id, turn, tool, success}，没有 toolUseId）
-     - 条目带 toolUseId / tool_use_id / callId / call_id / toolCallId / tool_call_id 时，只按该 id 与流式卡片的
-       toolUseId 匹配；找不到对应卡片就不匹配，不会再按工具名去挂，避免挂错工具。
-     - 否则按工具名匹配；条目有 turn、卡片有 step 时，还要求 turn 与 step 相同。
-     - 同一工具出现多次时，在候选卡片中按出现顺序依次配对。
+  1) 怎么对应：以 tool use id 为准
+     流式 tool_start / tool_end 帧里的 toolUseId 就是本轮工具调用的标识；轨迹 toolCalls 条目里对应的 id
+     用来把执行结果挂到对应的工具调用下面。
+     - 识别的 id 字段名（比较时忽略大小写、下划线、连字符，所以 ToolUseId、tooluseid、TOOL_USE_ID、
+       tool_user_id、toolUserId、ToolUserId 等拼写都能识别）：
+         优先：toolUseId / tool_use_id / tool_user_id / toolUserId
+         其次：callId / call_id、toolCallId / tool_call_id
+       id 按字符串精确比较（前后不加空格、不忽略大小写），与卡片的 toolUseId 完全相同才算匹配。
+     - 条目带 id 时，只用 id 匹配；找不到 id 相同的卡片就不匹配，也不会再按工具名去挂，避免挂错工具。
+       只有完全没有 id 的条目，才退回按工具名匹配（条目有 turn、卡片有 step 时还要求 turn 与 step 相同，
+       同一工具多次出现时按出现顺序依次配对）。
+     - 嵌套：id 或结果不在条目顶层时，会再向下找一层（子对象、子数组，或内容为 JSON 的字符串），
+       显示时会注明字段路径，例如「按 detail.tool_use_id = ... 匹配」。不会编造数据。
+     - toolCalls 本身若是以 tool use id 为键的对象（不是数组），每个键值对当作一条，键就是该条的 id。
      - 每条 toolCalls 最多用一次，每张卡片最多对应一条。
 
   2) 每个工具下面显示什么
      - 匹配到：标题「轨迹执行结果」、来自第几条、匹配方式、success 标记；下面列出该条的全部字段。
-       若有 output / result / observation 等输出字段，会放在最上面突出显示；若有 input / arguments 等输入字段，随后显示；
+       若有输出 / 结果字段（output、result、observation、tool_output、tool_result / toolResult、response、content、
+       result_json、output_json、outputText、resultText，以及 mock 的 mock_result 等），会在最上面用「执行结果 · 字段名」
+       突出显示，并标明字段路径；结果若是 JSON 字符串会格式化后再显示。若有 input / arguments 等输入字段，随后显示；
+       已经突出显示的结果 / 输入字段不会在下面重复列出。
        其余字段（tool、turn、success、trace_id 及额外字段）依次列出。
        条目只有文档字段时，显示「该条 toolCall 只有以上字段，没有输出内容字段。」，不会编造输出内容。
      - 没有匹配到：按查询状态显示
@@ -231,5 +243,13 @@ ReactCore 可视化调用页面 —— 使用说明
          [mock:two]    正式契约：两个不同工具（skill_load、lingxi-refer-knowledge_search）
          [mock:extra]  正式契约：轨迹 toolCalls 多一条 lingxi-data-quote_query（success: false），没有对应的流式工具卡片
          [mock:tools]  兼容契约：轨迹带 2 条 toolCalls（兼容契约本身没有工具帧）
+         [mock:userid] 轨迹 toolCalls 的 id 字段拼写为 tool_user_id
+         [mock:keyed]  轨迹 toolCalls 是以 tool use id 为键的对象
+         [mock:badid]  轨迹多一条工具名相同、但 id（call_unknown_id）对不上任何流式工具的记录
+         [mock:nested] id 放在子对象 detail.tool_use_id 里，结果放在 JSON 字符串 payload_json 里
      - 不加标记时与以前相同：正式契约 lingxi 调用一次 skill_load；兼容契约轨迹 toolCalls 为空。
-     - mock 的 toolCalls 只含文档字段（trace_id、turn、tool、success）。
+     - mock 的每条 toolCalls 在文档字段（trace_id、turn、tool、success）之外，还带：
+         tool_use_id：等于该轮 tool_start / tool_end 帧里的 toolUseId（[mock:userid] 时字段名拼作 tool_user_id）；
+         mock_result：mock 模拟的工具执行结果。接口文档的 toolCalls 样例没有给出结果字段名，
+                      所以 mock_result 这个名字只是 mock 自己用的，不代表真实后端的字段名。
+     - [mock:twice] 时 mock 把轨迹 toolCalls 的顺序倒过来，用来验证是按 id 而不是按顺序 / 工具名对应。

@@ -392,6 +392,8 @@ details.trace-full[open] > summary::before{content:"▾ "}
 .tc-fields.flat{border-top:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px}
 .tc-fields.flat .tc-row{grid-template-columns:auto minmax(0,1fr);gap:6px}
 .tc-fields.flat .tc-row .v{font-family:var(--mono);font-size:11.5px}
+.tc-fields.flat .tc-row:has(pre),.tc-fields.flat .tc-row.wide{grid-column:1/-1}
+.tc-fields.flat .tc-row .v{overflow-wrap:anywhere}
 .tool-trace .tr-note{color:#94a3b8;font-size:11px;margin-top:3px}
 .trace-only-hd{font-size:12px;color:var(--muted);margin:8px 0 2px}
 details.tool-card.trace-only{margin:4px 0;border-style:dashed}
@@ -408,6 +410,10 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .trace-bar button:disabled{opacity:.5;cursor:default}
 .trace-bar .trace-status{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .trace-compact details.trace-full{margin-top:5px}
+
+
+.tc-row.is-id .v{color:#0c4a5e;font-weight:700}
+.tool-trace .tr-out .tr-text{white-space:pre-wrap;word-break:break-word}
 
 </style>
 </head>
@@ -2127,7 +2133,7 @@ function chatRenderMsgs(){
       if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
       if (key.startsWith('traceonly:')) dflt = true;
       if (key.startsWith('tc:')){
-        const tcs = turn.trace && turn.trace.data && Array.isArray(turn.trace.data.toolCalls) ? turn.trace.data.toolCalls : [];
+        const tcs = turn.trace && turn.trace.data ? (chatToolCallsList(turn.trace.data) || []) : [];
         const tc = tcs[+key.slice(3)];
         dflt = !!(tc && typeof tc === 'object' && !Array.isArray(tc) && Object.keys(tc).some(k => !TC_KNOWN.includes(k)));
       }
@@ -2354,34 +2360,96 @@ function chatTraceFullHtml(turn){
 
 /* =====================================================================
  * Chatbot：把轨迹 toolCalls 对应到流式工具卡片
- * 文档中的 toolCalls 条目为 {trace_id, turn, tool, success}，没有 toolUseId。
+ * 文档样例中的 toolCalls 条目为 {trace_id, turn, tool, success}；用户确认轨迹接口能返回本轮工具调用的执行结果，
+ * 并用 tool use id（如 tool_use_id / tool_user_id）与流式 tool_start / tool_end 的 toolUseId 对应。
  * 规则：
- *  1) 条目带 toolUseId / callId 等 id 字段时，只按 id 匹配流式卡片的 toolUseId；找不到就不匹配（不退回按名称，避免挂错）。
+ *  1) 条目带 tool use id（toolUseId / tool_use_id / tool_user_id / toolUserId，忽略大小写和下划线）或 callId / toolCallId 等 id 字段时，
+ *     只按 id 字符串精确匹配流式卡片的 toolUseId；找不到就不匹配（不退回按名称，避免挂错）。
+ *     id 可在条目下一层的子对象 / JSON 字符串里；toolCalls 为以 id 为键的对象时，键即 id。
  *  2) 否则按工具名匹配；条目有 turn 且卡片有 step 时，要求 turn == step。
  *  3) 同一工具出现多次时，在候选卡片中按出现顺序配对。
  *  4) 每条 toolCalls 最多使用一次，每张卡片最多对应一条。
  * ===================================================================== */
-const TC_ID_KEYS = ['toolUseId', 'tool_use_id', 'callId', 'call_id', 'toolCallId', 'tool_call_id'];
-function tcItemId(tc){
-  if (!tc || typeof tc !== 'object') return undefined;
-  for (const k of TC_ID_KEYS) if (tc[k] !== undefined && tc[k] !== null && tc[k] !== '') return String(tc[k]);
-  return undefined;
+/* 归一化：对象 / JSON 字符串 */
+function tcAsObject(v){
+  if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  if (typeof v === 'string' && /^\s*\{/.test(v)){ const p = tryJson(v); if (p && typeof p === 'object' && !Array.isArray(p)) return p; }
+  return null;
 }
+/* 在对象本身、再在下一层（子对象或 JSON 字符串）里按 key 判断函数查找 */
+function tcFindField(obj, pred){
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  for (const k of Object.keys(obj)){
+    const v = obj[k];
+    if (pred(k) && v !== undefined && v !== null && v !== '') return {key: k, value: v, path: k, parent: null};
+  }
+  for (const k of Object.keys(obj)){
+    const sub = tcAsObject(obj[k]);
+    if (!sub) continue;
+    for (const k2 of Object.keys(sub)){
+      const v = sub[k2];
+      if (pred(k2) && v !== undefined && v !== null && v !== '') return {key: k2, value: v, path: k + '.' + k2, parent: k};
+    }
+  }
+  return null;
+}
+const TC_ID_NORM = ['tooluseid', 'tooluserid'];
+const TC_ID_NORM_OTHER = ['callid', 'toolcallid'];
+function tcNormKey(k){ return String(k).replace(/[^a-z0-9]/gi, '').toLowerCase(); }
+function tcIsIdKey(k){ const n = tcNormKey(k); return TC_ID_NORM.includes(n) || TC_ID_NORM_OTHER.includes(n); }
+/* 返回 {id, path, key} 或 null。优先 tool use id 类字段，其次 call id 类字段。 */
+function tcItemIdInfo(tc){
+  if (!tc || typeof tc !== 'object' || Array.isArray(tc)) return null;
+  let f = tcFindField(tc, k => TC_ID_NORM.includes(tcNormKey(k)));
+  if (!f) f = tcFindField(tc, k => TC_ID_NORM_OTHER.includes(tcNormKey(k)));
+  if (!f) return null;
+  if (typeof f.value === 'object') return null;
+  return {id: String(f.value), path: f.path, key: f.key};
+}
+function tcItemId(tc){ const f = tcItemIdInfo(tc); return f ? f.id : undefined; }
+
+/* toolCalls 归一化为数组：数组原样；JSON 字符串先解析；以 tool use id 为键的对象 -> 每项带 __toolCallsKey */
+function chatToolCallsList(data){
+  if (!data || data.toolCalls === undefined || data.toolCalls === null) return null;
+  let tc = data.toolCalls;
+  if (typeof tc === 'string'){ const p = tryJson(tc); if (p !== undefined) tc = p; }
+  if (Array.isArray(tc)) return tc.map(x => { if (typeof x === 'string'){ const p = tryJson(x); if (p && typeof p === 'object' && !Array.isArray(p)) return p; } return x; });
+  if (typeof tc === 'object'){
+    return Object.keys(tc).map(k => {
+      let v = tc[k];
+      if (typeof v === 'string'){ const p = tryJson(v); v = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {result: v}; }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) v = {result: v};
+      const item = Object.assign({}, v);
+      Object.defineProperty(item, '__toolCallsKey', {value: k, enumerable: false});
+      return item;
+    });
+  }
+  return null;
+}
+function tcItemIdInfoWithKey(tc){
+  // toolCalls 为以 id 为键的对象时，键就是该条的 tool use id，优先于条目内部（可能在结果里）的 id
+  if (tc && typeof tc === 'object' && tc.__toolCallsKey !== undefined) return {id: String(tc.__toolCallsKey), path: 'toolCalls 的键', key: '__toolCallsKey'};
+  return tcItemIdInfo(tc);
+}
+
 function chatMatchTraceTools(turn){
   const tr = turn.trace;
   const res = {byTool: new Map(), unmatched: [], matchedCount: 0, items: []};
-  if (!tr || tr.state !== 'ok' || !tr.data || !Array.isArray(tr.data.toolCalls)) return res;
-  const items = tr.data.toolCalls;
+  if (!tr || tr.state !== 'ok' || !tr.data) return res;
+  const items = chatToolCallsList(tr.data);
+  if (!items) return res;
   res.items = items;
   const cards = turn.blocks.filter(b => b.type === 'tool').map(b => b.tool);
   const usedCards = new Set();
   items.forEach((tc, i) => {
     if (!tc || typeof tc !== 'object' || Array.isArray(tc)){ res.unmatched.push(i); return; }
     let found = null;
-    const id = tcItemId(tc);
-    if (id !== undefined){
-      found = cards.find(c => !usedCards.has(c) && c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === id) || null;
+    const idf = tcItemIdInfoWithKey(tc);
+    if (idf){
+      // 有 id：只按 id 精确匹配（字符串比较），不退回按名称
+      found = cards.find(c => !usedCards.has(c) && c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === idf.id) || null;
     } else {
+      // 完全没有 id 时才按工具名 + turn/step、出现顺序兜底
       const cands = cards.filter(c => !usedCards.has(c) && tc.tool !== undefined && tc.tool !== null && String(c.tool ?? '') === String(tc.tool));
       found = cands.find(c => {
         if (tc.turn === undefined || tc.turn === null || c.step === undefined || c.step === null) return true;
@@ -2394,20 +2462,73 @@ function chatMatchTraceTools(turn){
   return res;
 }
 
-const TC_OUTPUT_KEYS = ['output', 'result', 'observation', 'toolOutput', 'tool_output', 'response', 'content'];
-const TC_INPUT_KEYS = ['input', 'arguments', 'args', 'params', 'toolInput', 'tool_input'];
+const TC_OUTPUT_NORM = ['output', 'result', 'observation', 'tooloutput', 'toolresult', 'response', 'content',
+                        'resultjson', 'outputjson', 'outputtext', 'resulttext'];
+const TC_INPUT_NORM = ['input', 'arguments', 'args', 'params', 'toolinput', 'inputjson'];
+function tcIsOutputKey(k){ const n = tcNormKey(k); return TC_OUTPUT_NORM.includes(n) || /^mock.*result$/.test(n) || /^mock.*output$/.test(n); }
+function tcIsInputKey(k){ return TC_INPUT_NORM.includes(tcNormKey(k)); }
+function tcPretty(v){
+  if (typeof v === 'string'){
+    const t = v.trim();
+    if (/^[\[{"]/.test(t)){ const p = tryJson(t); if (p !== undefined) return typeof p === 'string' ? p : JSON.stringify(p, null, 2); }
+    return v;
+  }
+  return JSON.stringify(v, null, 2);
+}
+function tcValueBlock(v){
+  if (v === null || v === undefined) return '<span class="muted">null</span>';
+  if (typeof v === 'boolean') return v ? '<span class="ok-t">true</span>' : '<span class="bad-t">false</span>';
+  if (typeof v === 'object' || (typeof v === 'string' && (/^\s*[\[{]/.test(v) && tryJson(v) !== undefined || /\n/.test(v)))) return `<pre>${esc(tcPretty(v))}</pre>`;
+  return `<div class="tr-text">${esc(String(v))}</div>`;
+}
 function chatTraceResultFieldsHtml(tc){
-  if (!tc || typeof tc !== 'object' || Array.isArray(tc)) return `<pre>${esc(JSON.stringify(tc, null, 2))}</pre>`;
+  if (!tc || typeof tc !== 'object' || Array.isArray(tc)){
+    if (typeof tc === 'string') return tcValueBlock(tc);
+    return `<pre>${esc(JSON.stringify(tc, null, 2))}</pre>`;
+  }
   const keys = Object.keys(tc);
-  const outKey = TC_OUTPUT_KEYS.find(k => keys.includes(k));
-  const inKey = TC_INPUT_KEYS.find(k => keys.includes(k));
   let html = '';
-  if (outKey) html += `<div class="tr-out"><div class="k">输出 · ${esc(outKey)}</div>${traceValHtml(tc[outKey])}</div>`;
-  if (inKey) html += `<div class="tr-in"><div class="k">输入 · ${esc(inKey)}</div>${traceValHtml(tc[inKey])}</div>`;
-  const rest = keys.filter(k => k !== outKey && k !== inKey);
+  const shown = new Set();   // 顶层 key；嵌套时记录 "parent"
+  const nestedShown = {};    // parent -> Set(child keys)
+  // 输出 / 结果
+  let out = null;
+  for (const k of keys) if (tcIsOutputKey(k) && tc[k] !== undefined){ out = {key: k, value: tc[k], path: k, parent: null}; break; }
+  if (!out){
+    out = tcFindField(tc, tcIsOutputKey);
+    if (out && out.parent === null) out = null; // 顶层已查过
+  }
+  if (out){
+    html += `<div class="tr-out"><div class="k">执行结果 · ${esc(out.path)}${out.key === 'mock_result' ? '（mock 模拟字段）' : ''}</div>${tcValueBlock(out.value)}</div>`;
+    if (out.parent === null) shown.add(out.key);
+    else { nestedShown[out.parent] = nestedShown[out.parent] || new Set(); nestedShown[out.parent].add(out.key); }
+  }
+  // 输入
+  let inp = null;
+  for (const k of keys) if (tcIsInputKey(k) && tc[k] !== undefined){ inp = {key: k, value: tc[k], path: k, parent: null}; break; }
+  if (!inp){ const f = tcFindField(tc, tcIsInputKey); if (f && f.parent !== null) inp = f; }
+  if (inp){
+    html += `<div class="tr-in"><div class="k">输入 · ${esc(inp.path)}</div>${tcValueBlock(inp.value)}</div>`;
+    if (inp.parent === null) shown.add(inp.key);
+    else { nestedShown[inp.parent] = nestedShown[inp.parent] || new Set(); nestedShown[inp.parent].add(inp.key); }
+  }
+  const rest = keys.filter(k => !shown.has(k) && !(out && out.parent === null && k === out.key) && !(inp && inp.parent === null && k === inp.key));
   const ordered = TC_KNOWN.filter(k => rest.includes(k)).concat(rest.filter(k => !TC_KNOWN.includes(k)));
-  html += `<div class="tc-fields flat">` + ordered.map(k => `<div class="tc-row"><span class="k">${esc(k)}</span>${traceValHtml(tc[k])}</div>`).join('') + `</div>`;
-  if (!outKey) html += `<div class="tr-note">该条 toolCall 只有以上字段，没有输出内容字段。</div>`;
+  const idInfo = tcItemIdInfo(tc);
+  html += `<div class="tc-fields flat">` + ordered.map(k => {
+    let v = tc[k];
+    const sub = nestedShown[k] ? tcAsObject(v) : null;
+    if (sub){
+      const remain = Object.keys(sub).filter(k2 => !nestedShown[k].has(k2));
+      if (!remain.length) return '';
+      const o = {}; remain.forEach(k2 => o[k2] = sub[k2]);
+      return `<div class="tc-row"><span class="k">${esc(k)}</span><pre>${esc(JSON.stringify(o, null, 2))}</pre></div>`;
+    }
+    const isId = idInfo && idInfo.path === k;
+    const long = (v === null || typeof v !== 'object') && String(v).length > 18;
+    return `<div class="tc-row${isId ? ' is-id' : ''}${long ? ' wide' : ''}"><span class="k">${esc(k)}</span>${traceValHtml(v)}</div>`;
+  }).join('') + `</div>`;
+  if (tc.__toolCallsKey !== undefined) html += `<div class="tc-fields flat"><div class="tc-row is-id"><span class="k">toolCalls 的键</span><span class="v">${esc(String(tc.__toolCallsKey))}</span></div></div>`;
+  if (!out) html += `<div class="tr-note">该条 toolCall 只有以上字段，没有输出内容字段。</div>`;
   return html;
 }
 function tcSuccessBadge(tc){
@@ -2430,11 +2551,12 @@ function chatToolTraceHtml(turn, tool, match){
   if (tr.state === 'nods') return `<div class="tool-trace warn">轨迹执行结果：轨迹查询不可用（HTTP 503，未配置数据源）</div>`;
   if (tr.state === 'error') return `<div class="tool-trace err">轨迹执行结果：轨迹查询失败${tr.status ? '（HTTP ' + esc(String(tr.status)) + '）' : ''}</div>`;
   if (tr.state !== 'ok') return '';
-  if (!Array.isArray(tr.data.toolCalls)) return `<div class="tool-trace none">轨迹执行结果：轨迹响应中没有 toolCalls 数组</div>`;
+  if (!chatToolCallsList(tr.data)) return `<div class="tool-trace none">轨迹执行结果：轨迹响应中没有 toolCalls</div>`;
   if (!match.byTool.has(tool)) return `<div class="tool-trace none">轨迹执行结果：轨迹中没有对应的 toolCall</div>`;
   const i = match.byTool.get(tool);
-  const tc = tr.data.toolCalls[i];
-  const how = tcItemId(tc) !== undefined ? '按 ' + TC_ID_KEYS.find(k => tc[k] !== undefined && tc[k] !== null && tc[k] !== '') + ' 匹配'
+  const tc = match.items[i];
+  const idf0 = tcItemIdInfoWithKey(tc);
+  const how = idf0 ? '按 ' + idf0.path + ' = ' + idf0.id + ' 匹配'
     : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
   return `<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #${i + 1}</span><span class="tr-how">${esc(how)}</span>${tcSuccessBadge(tc)}</div>${chatTraceResultFieldsHtml(tc)}</div>`;
 }
@@ -2442,13 +2564,13 @@ function chatToolTraceHtml(turn, tool, match){
 /* 没有对应流式工具卡片的 toolCalls：各自成卡，按轨迹顺序 */
 function chatUnmatchedTraceToolsHtml(turn, match){
   if (!match.unmatched.length) return '';
-  const items = turn.trace.data.toolCalls;
+  const items = match.items;
   return `<div class="trace-only-hd">轨迹 toolCalls 中未对应到流式工具调用的记录（${match.unmatched.length} 条，按轨迹顺序）</div>` +
     match.unmatched.map(i => {
       const tc = items[i];
       const key = 'traceonly:' + i;
       const open = chatFoldOpen(turn, key, true);
-      const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? '（无 tool 字段）') : '（非对象）';
+      const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? (tc.__toolCallsKey !== undefined ? tc.__toolCallsKey : '（无 tool 字段）')) : '（非对象）';
       return `<details class="tool-card trace-only" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(String(name))}</span>` +
         (tc && typeof tc === 'object' && tc.turn !== undefined ? `<span class="kv2">turn ${esc(String(tc.turn))}</span>` : '') +
         `<span class="st na">仅轨迹</span></summary>` +
@@ -2473,14 +2595,15 @@ function chatTraceHtml(turn){
   else if (tr.state === 'ok'){
     const j = tr.data;
     const m = chatMatchTraceTools(turn);
-    const n = Array.isArray(j.toolCalls) ? j.toolCalls.length : null;
+    const tcl = chatToolCallsList(j);
+    const n = tcl ? tcl.length : null;
     status = `轨迹已获取 · HTTP ${tr.status}` +
-      (n !== null ? ` · toolCalls ${n} 条` + (n ? `（已对应到工具卡片 ${m.matchedCount} 条${m.unmatched.length ? `，未对应 ${m.unmatched.length} 条` : ''}）` : '') : ' · 响应中没有 toolCalls 数组') +
+      (n !== null ? ` · toolCalls ${n} 条` + (n ? `（已对应到工具卡片 ${m.matchedCount} 条${m.unmatched.length ? `，未对应 ${m.unmatched.length} 条` : ''}）` : '') : ' · 响应中没有 toolCalls') +
       (j.tool_call_count !== undefined ? ` · tool_call_count ${esc(String(j.tool_call_count))}` : '') +
       (tr.tries > 1 ? ` · 第 ${tr.tries} 次查询成功` : '');
     if (j.traceId && tid && String(j.traceId) !== String(tid))
       status += `<div class="trace-mismatch">返回的 traceId（${esc(j.traceId)}）与本轮 traceId 不一致。</div>`;
-    if (j.toolCalls !== undefined && !Array.isArray(j.toolCalls))
+    if (j.toolCalls !== undefined && j.toolCalls !== null && !tcl)
       status += `<pre class="block">${esc(JSON.stringify(j.toolCalls, null, 2))}</pre>`;
   }
   let html = `<div class="trace-bar"><span class="tt">轨迹</span>` +

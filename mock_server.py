@@ -68,13 +68,15 @@ def j(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
-MOCK_SCENARIOS = ("twice", "two", "extra", "tools")
+MOCK_SCENARIOS = ("twice", "two", "extra", "tools", "userid", "keyed", "badid", "nested")
 
 
 def mock_scenario(body):
     """仅 mock：请求体 mockTools 或 query 中的 [mock:xxx] 选择工具场景。
     twice = 同一工具调用两次；two = 两个不同工具；extra = 轨迹里多一条没有对应流式工具卡片的 toolCall；
-    tools = 兼容契约轨迹中带 toolCalls。"""
+    tools = 兼容契约轨迹中带 toolCalls；
+    userid = 轨迹 toolCalls 的 id 字段拼写为 tool_user_id；keyed = toolCalls 为以 toolUseId 为键的对象；
+    badid = 轨迹多一条 id 对不上任何流式工具、但工具名相同的记录；nested = id 与结果放在子对象 / JSON 字符串里。"""
     sc = str((body or {}).get("mockTools") or "")
     if sc in MOCK_SCENARIOS:
         return sc
@@ -201,7 +203,23 @@ def chat_trace_body(trace_id, rec):
             tools = [{"trace_id": trace_id, "turn": 1, "tool": "skill_load", "success": True},
                      {"trace_id": trace_id, "turn": 2, "tool": "lingxi-refer-knowledge_search", "success": True}]
     elif sc == "extra" and tools:
-        tools.append({"trace_id": trace_id, "turn": 2, "tool": "lingxi-data-quote_query", "success": False})
+        tools.append({"trace_id": trace_id, "turn": 2, "tool": "lingxi-data-quote_query", "success": False,
+                      "tool_use_id": "call_extra_not_streamed",
+                      "mock_result": mock_tool_result("lingxi-data-quote_query", 2, "call_extra_not_streamed")})
+    elif sc == "twice" and len(tools) > 1:
+        tools.reverse()   # 轨迹顺序与流式顺序相反：只有按 toolUseId 匹配才能把结果放到正确的卡片下
+    elif sc == "badid" and tools:
+        tools.append({"trace_id": trace_id, "turn": 1, "tool": tools[0].get("tool"), "success": True,
+                      "tool_use_id": "call_unknown_id",
+                      "mock_result": mock_tool_result(tools[0].get("tool"), 1, "call_unknown_id")})
+    elif sc == "nested":
+        tools = [{"trace_id": trace_id, "turn": t.get("turn"), "tool": t.get("tool"), "success": t.get("success"),
+                  "detail": {"tool_use_id": t.get("tool_use_id") or t.get("tool_user_id")},
+                  "payload_json": json.dumps({"mock_result": t.get("mock_result")}, ensure_ascii=False)}
+                 for t in tools]
+    if sc == "keyed":
+        tools = {(t.get("tool_use_id") or t.get("tool_user_id") or ("item%d" % i)): {k: v for k, v in t.items() if k not in ("tool_use_id", "tool_user_id")}
+                 for i, t in enumerate(tools)}
     return {
         "traceId": trace_id,
         "session_id": session,
@@ -298,7 +316,13 @@ def preview_body(agent, mode, query):
 
 
 def record_tool_frame(trace_id, text):
-    """记录 mock 正式契约发出的 tool_end，作为该轮轨迹的 toolCalls（仅文档字段）。"""
+    """记录 mock 正式契约发出的 tool_end，作为该轮轨迹的 toolCalls。
+
+    除文档样例字段（trace_id、turn、tool、success）外，mock 额外给出：
+      - tool_use_id：等于该轮 tool_start / tool_end 帧里的 toolUseId（场景 userid 时字段名拼作 tool_user_id）；
+      - mock_result：mock 模拟的工具执行结果。接口文档的 toolCalls 样例没有给出结果字段名，
+        所以 mock_result 这个名字只是 mock 自己用的，不代表真实后端的字段名。
+    """
     if "event:tool_end" not in text:
         return
     try:
@@ -308,8 +332,18 @@ def record_tool_frame(trace_id, text):
     with CHAT_TRACES_LOCK:
         rec = CHAT_TRACES.get(trace_id)
         if rec is not None:
-            rec["tools"].append({"trace_id": trace_id, "turn": payload.get("step", 1),
-                                 "tool": payload.get("tool"), "success": payload.get("success")})
+            id_key = "tool_user_id" if rec.get("scenario") == "userid" else "tool_use_id"
+            item = {"trace_id": trace_id, "turn": payload.get("step", 1),
+                    "tool": payload.get("tool"), "success": payload.get("success"),
+                    id_key: payload.get("toolUseId")}
+            item["mock_result"] = mock_tool_result(payload.get("tool"), payload.get("step", 1), payload.get("toolUseId"))
+            rec["tools"].append(item)
+
+
+def mock_tool_result(tool, step, call_id):
+    """mock 模拟的工具执行结果（mock-only），内容随 toolUseId 不同，便于核对结果是否挂在正确的工具下面。"""
+    return {"mock": True, "tool": tool, "step": step, "toolUseId": call_id,
+            "text": "mock 模拟结果：%s 第 %s 步（%s）执行完成" % (tool, step, call_id)}
 
 
 def mark_cancelled(trace_id):
