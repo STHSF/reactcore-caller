@@ -1,0 +1,105 @@
+ReactCore 可视化调用页面 —— 使用说明
+======================================================================
+
+一、这是什么
+  一个用来「调用」ReactCore（znkf-agent-template）7 个接口的网页：
+  左侧选接口 → 中间填参数（已预填接口文档里的样例值）→ 点「调用」→ 右侧实时展示响应。
+  页面由本目录下的 server.py 提供，server.py 同时充当本机转发代理。
+
+二、启动
+  需要 Python 3（仅用标准库，不用 npm / pip 安装任何东西）。
+
+  1) 只启动页面 + 代理：
+       cd reactcore-caller
+       python3 server.py
+     然后用浏览器打开： http://127.0.0.1:8788/
+
+  2) 页面 + 代理 + 本地 mock（连不上测试环境时用来演示）：
+       python3 server.py --mock
+     mock 监听 http://127.0.0.1:18080 。在页面顶部「环境」下拉框选「本地 mock」。
+     （也可以单独运行：python3 mock_server.py）
+
+  换端口：python3 server.py --port 9000 ；python3 server.py --mock --mock-port 18081
+
+  注意：请通过 http://127.0.0.1:8788/ 打开页面，不要直接双击 index.html
+  （file:// 打开时页面找不到本机代理，无法转发）。
+
+三、环境 / BASE
+  页面顶部可以选择或直接修改 BASE：
+    测试环境（默认）  http://10.187.144.41:9090/znkf-reactcore
+    本机 dev          http://127.0.0.1:9911
+    本地 mock         http://127.0.0.1:18080
+  BASE 会记住在浏览器里（localStorage），下次打开沿用上次的值。
+
+四、为什么不需要后端开 CORS
+  浏览器只请求本机的 server.py（同源），由 server.py 把请求转发到 BASE，
+  再把响应（包括 SSE 流）逐块、不缓冲地传回浏览器。
+  因此不依赖 ReactCore 服务端配置跨域（CORS）。
+  代理只监听 127.0.0.1，不对局域网/外网开放。
+  代理转发时不使用系统的 http_proxy 环境变量（等同 curl 加 --noproxy '*'），
+  避免本机代理导致内网请求 502。
+
+五、页面功能
+  左侧「接口一览」共 7 个接口：
+    1. POST /api/agent/chat          正式契约（SSE）
+    2. POST /api/agent/chat/compat   兼容契约（SSE）
+    3. POST /api/agent/chat/cancel   取消活跃请求
+    4. GET  /api/agent/trace/{traceId}  完整轨迹
+    5. GET  /internal/prompt/preview 提示词组装预览（默认关，当前测试环境未开启，404 属预期）
+    6. GET  /internal/react-metrics  运行时指标快照
+    7. POST /mcp/{group}             MCP 自环端点（refer/data/aux/methods）
+
+  正式契约（SSE）右侧展示：
+    - 状态行：HTTP 状态码、流式接收中 / 已结束 / 已停止 / 错误、traceId、耗时、帧数
+    - 最终答案：取 done 帧的 answer（不是把 content 分片拼起来）；收到 error 帧时显示其 message
+    - 帧时间线：按到达顺序，每帧标注事件类型和 id
+    - 进度 / 思考（thinking 分片拼接）/ 回答流（content 分片按 id 排序，仅展示）
+    - 工具调用：tool_start 与 tool_end 按 toolUseId 配对，显示工具、step、是否成功
+    - 原始 SSE
+    - 「停止生成」：用 traceId 调用取消接口，同时中止浏览器读取。
+      取消接口返回 204 只表示「已接受取消」，不保证所有工作已退出；
+      取消后原流通常关闭且没有正常 done 帧，属预期。
+
+  兼容契约（SSE）：
+    - 按 data 前缀分类：progress: / thinking: / finish: / 无前缀（答案分片）
+    - 同一事件里的多条 data: 行按换行连接
+    - 最终答案取 finish 信封的 data.data.readMessage
+    - execution_terminal 作为控制事件单独展示，不拼进正文
+    - 这些帧的 id 就是 traceId
+
+  取消：只看状态码，并对照含义表（204 已接受 / 400 traceId 缺失 / 404 未命中活跃请求）。
+        traceId 会自动填入最近一次正式契约 accepted 帧的 traceId。
+
+  轨迹 / 预览 / 指标：格式化 JSON + 关键字段的结构化展示
+        （轨迹：query、reply、steps、tokens、duration、modelCalls、toolCalls；
+          预览：system 即最终完整系统提示词，reminders 只是来源清单，不要再拼一次；
+          指标：指标名 / 值）。
+
+  中间下方「等效 curl」：当前请求对应的 curl（带 --noproxy '*'，直连 BASE），可一键复制。
+
+六、MCP 说明
+  MCP 自环端点是安全设计：只允许本机（127.0.0.1）访问。
+  如果 BASE 是测试环境的网关地址，返回 403 {"error":"mcp endpoint is loopback-only"}
+  是预期行为，不是故障。要验证 MCP，需要在应用所在的机器上运行本页面，
+  并把 BASE 设为「本机 dev」（http://127.0.0.1:9911，端口按实际 --server.port）。
+  步骤：① initialize → 页面保存响应头 Mcp-Session-Id；② tools/list → 自动带上该请求头。
+  代理会原样转发 Mcp-Session-Id 响应头和请求头。
+
+七、本地 mock 说明
+  mock 按《ReactCore接口文档》中的样例报文回放：
+    - 正式契约：accepted / progress / thinking / tool_start / tool_end / content / done
+      agentCode=lingxi-guard 时回放文档的「拒答样例」
+    - 兼容契约：progress / thinking / 答案分片（多条 data 行）/ finish / execution_terminal
+    - 取消：204（命中进行中的流）/ 400（traceId 为空）/ 404（未命中）
+    - 轨迹：默认 404（Spring 默认错误体）；traceId=01M9CV8JBY78330VX0NY1W4V7M 返回 200 成功结构
+    - 预览：文档中的样例 JSON
+    - 指标：{"reactcore.trace.written": 11}
+    - MCP：initialize 返回 Mcp-Session-Id 响应头
+  选中「本地 mock」时，表单下方会出现「本地 mock 演示选项」：
+    慢速回放（便于点停止生成）、正式契约最后一帧改为 error、预览模拟开关未开、MCP 模拟网关 403。
+
+八、文件
+  index.html       页面（HTML/CSS/JS 单文件）
+  server.py        本机页面服务 + 转发代理（仅 127.0.0.1）
+  mock_server.py   本地 mock（仅 127.0.0.1）
+  使用说明.txt     本文件

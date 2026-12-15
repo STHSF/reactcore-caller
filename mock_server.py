@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ReactCore 本地 mock 服务（仅 Python 标准库）。
+
+按《ReactCore接口文档》里的样例报文回放 7 个接口，用于在连不上测试环境时
+演示 / 验证「ReactCore 可视化调用页面」。只监听 127.0.0.1。
+
+用法：
+  python3 mock_server.py                 # 默认 127.0.0.1:18080
+  python3 mock_server.py --port 18081
+  页面顶部 BASE 选择「本地 mock」，或手动填 http://127.0.0.1:18080
+
+约定（仅为 mock 演示用，真实服务没有这些行为）：
+  - 正式契约 / 兼容契约：body 里带 "mockSlow": true 时，帧间隔拉长到约 2.5 秒，便于点「停止生成」；
+    带 "mockError": true 时，正式契约最后发 error 帧而不是 done。
+  - agentCode / agentId 为 lingxi-guard 时，回放文档里的「拒答样例」。
+  - 取消：traceId 为空 -> 400；命中 mock 里仍在进行的流 -> 204；否则 -> 404。
+  - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构）；其余 -> 404（Spring 默认错误体）。
+  - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
+  - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
+"""
+import argparse
+import json
+import socket
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit, parse_qs, unquote
+
+GROUPS = ("refer", "data", "aux", "methods")
+
+# ---------------------------------------------------------------- 样例报文
+OFFICIAL_TRACE = "01M9C9XKZMYK0CJAMDV903XN1N"
+COMPAT_TRACE = "01M9CV47Q99K99DVAT4GXDA322"
+TRACE_OK_ID = "01M9CV8JBY78330VX0NY1W4V7M"
+
+NORMAL_ANSWER = "**100℃**(标准大气压101.325 kPa下,水在100摄氏度沸腾)。"
+REFUSAL_ANSWER = ("这个问题超出了证券金融咨询的范围，我这边不方便回答哦。\n\n"
+                  "灵犀专注于国泰海通证券的行情查询、个股/基金/行业分析、业务规则与投教等服务，"
+                  "如果您有相关金融问题，欢迎随时向我提问。\n\n"
+                  "**您想了解一下大盘最新行情走势吗？**")
+
+
+def j(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def official_frames(trace_id, guard, error):
+    """返回 [(延迟秒, 原始帧文本)]，帧文本含结尾空行。"""
+    frames = [
+        (0.1, "event:accepted\ndata:%s\n\n" % j({"traceId": trace_id})),
+        (0.5, "id:1\nevent:progress\ndata:%s\n\n" % j({"text": "准备完成，开始处理"})),
+        (0.6, "id:2\nevent:thinking\ndata:%s\n\n" % j({"text": "The"})),
+        (0.3, "id:3\nevent:thinking\ndata:%s\n\n" % j({"text": " user asks about the boiling point of water."})),
+        (0.3, "id:4\nevent:thinking\ndata:%s\n\n" % j({"text": " I should answer concisely."})),
+    ]
+    if guard:
+        # 拒答样例（lingxi-guard 触发红线，done 帧）
+        frames.append((0.6, "id:55\nevent:done\ndata:%s\n\n" % j({"answer": REFUSAL_ANSWER})))
+        return frames
+    frames += [
+        (0.7, "id:124\nevent:tool_start\ndata:%s\n\n" % j(
+            {"tool": "skill_load", "step": 1, "toolUseId": "call_62fcdf2862c64305b56f05f6"})),
+        (0.9, "id:126\nevent:tool_end\ndata:%s\n\n" % j(
+            {"tool": "skill_load", "success": True, "step": 1, "toolUseId": "call_62fcdf2862c64305b56f05f6"})),
+        # content 分片的 id 故意小于 tool 帧、且 done 的 id 为 55（与文档样例一致：id 是帧序，可能不按到达顺序递增）
+        (0.5, "id:40\nevent:content\ndata:%s\n\n" % j({"text": "水在标准大气压下"})),
+        (0.4, "id:41\nevent:content\ndata:%s\n\n" % j({"text": "的沸点是100摄氏度。"})),
+    ]
+    if error:
+        frames.append((0.5, "id:56\nevent:error\ndata:%s\n\n" % j({"message": "模型调用失败：上游超时（mock 演示）"})))
+    else:
+        frames.append((0.5, "id:55\nevent:done\ndata:%s\n\n" % j({"answer": NORMAL_ANSWER})))
+    return frames
+
+
+COMPAT_READ_MESSAGE = ("您好,我是国泰海通证券的智能服务机器人\"灵犀\"，很高兴为您服务。"
+                       "水在标准大气压（101.325 kPa）下的沸点是100℃。")
+COMPAT_REFUSAL = ("您好,我是国泰海通证券的智能服务机器人\"灵犀\"。"
+                  "这个问题超出了证券金融咨询的范围，我这边不方便回答哦。\n\n"
+                  "如果您想了解**期货品种行情**、个股或基金分析，欢迎随时向我提问。")
+
+
+def compat_frames(trace_id, guard):
+    tid = trace_id
+    read_msg = COMPAT_REFUSAL if guard else COMPAT_READ_MESSAGE
+    # 文档信封：{"data":{"data":{"readMessage":"您好,我是..."},"type":0},"replaceMap":{}}
+    finish_env = {"data": {"data": {"readMessage": read_msg}, "type": 0}, "replaceMap": {}}
+    frames = [
+        (0.2, "event:message\nid:%s\ndata:progress: 第1步完成\n\n" % tid),
+        (0.6, "event:message\nid:%s\ndata:thinking: This is a simple factual question about the boiling point of water.\n\n" % tid),
+    ]
+    if guard:
+        frames.append((0.6, "event:message\nid:%s\ndata:您好,我是国泰海通证券的智能服务机器人\"灵犀\"。\n"
+                            "data:\n"
+                            "data:如果您想了解**期货品种行情**...\n\n" % tid))
+    else:
+        frames.append((0.6, "event:message\nid:%s\ndata:您好,我是国泰海通证券的智能服务机器人\"灵犀\"...\n"
+                            "data:\n"
+                            "data:如果您想了解**期货品种行情...\n\n" % tid))
+    frames += [
+        (0.6, "event:message\nid:%s\ndata:finish: %s\n\n" % (tid, j(finish_env))),
+        (0.2, "event:execution_terminal\nid:%s\ndata:%s\n\n" % (tid, j(
+            {"traceId": tid, "outcome": "SUCCEEDED", "reasonCode": "COMPLETED"}))),
+    ]
+    return frames
+
+
+TRACE_OK = {
+    "traceId": TRACE_OK_ID,
+    "session_id": "resp-demo",
+    "user_id": "ops",
+    "agent_code": "lingxi",
+    "query": "请详细分析贵州茅台2025年的财务状况...",
+    "reply": "完整终答文本",
+    "end_reason": "FINISHED",
+    "steps": 3,
+    "tool_call_count": 2,
+    "prompt_tokens": 12345,
+    "completion_tokens": 2345,
+    "duration_ms": 8765,
+    "state": {"mcp.loaded": ["lingxi-refer-*"]},
+    "messages_json": [{"role": "system", "content": "..."}],
+    "modelCalls": [
+        {"trace_id": "...", "turn": 1, "model": "step1d-prod", "start_time": "...", "end_time": "..."}
+    ],
+    "toolCalls": [
+        {"trace_id": "...", "turn": 1, "tool": "lingxi-refer-knowledge_search", "success": True}
+    ],
+}
+
+PREVIEW_SYSTEM_FIRST = ("你是灵犀。\n\n【思考效率】内部思考控制在300字左右(约6个要点),想清结构即开始作答。\n\n"
+                        "<available_skills>\n...技能目录...\n</available_skills>\n\n"
+                        "<available_mcp_tools>\n...工具目录...\n</available_mcp_tools>")
+PREVIEW_SYSTEM_BASE = "你是灵犀。\n\n【思考效率】内部思考控制在300字左右(约6个要点),想清结构即开始作答。"
+
+
+def preview_body(agent, mode, query):
+    if mode == "firstTurn":
+        return {
+            "agentCode": agent,
+            "mode": "firstTurn",
+            "system": PREVIEW_SYSTEM_FIRST,
+            "messages": [
+                {"role": "system", "content": "你是灵犀。\n\n【思考效率】...\n\n<available_skills>...\n\n<available_mcp_tools>..."},
+                {"role": "user", "content": query or "水沸腾多少度"},
+            ],
+            "fragments": [
+                {"tag": "agent_system_prompt", "order": 110, "chars": 12},
+                {"tag": "thinking_hints", "order": 205, "chars": 44},
+            ],
+            "reminders": {
+                "available_skills": "...技能目录...",
+                "available_mcp_tools": "...工具目录...",
+            },
+            "notes": [
+                "只跑 PromptAssemblyHook 标记的 Hook；MethodPreload/McpDisclosure/Preflight/审核/落库/观测类不参与",
+                "不含会话历史与 ContextManager 折叠产物",
+                "beforeModel 目录提醒取自当前缓存快照，实际首轮可能因工具解锁而变化",
+                "不调 LLM、不注册工具 schema",
+            ],
+        }
+    return {
+        "agentCode": agent,
+        "mode": "base",
+        "system": PREVIEW_SYSTEM_BASE,
+        "messages": [{"role": "system", "content": PREVIEW_SYSTEM_BASE}],
+        "fragments": [
+            {"tag": "agent_system_prompt", "order": 110, "chars": 12},
+            {"tag": "thinking_hints", "order": 205, "chars": 44},
+        ],
+        "reminders": {},
+        "notes": [
+            "只跑 PromptAssemblyHook 标记的 Hook；MethodPreload/McpDisclosure/Preflight/审核/落库/观测类不参与",
+            "不含会话历史与 ContextManager 折叠产物",
+            "beforeModel 目录提醒取自当前缓存快照，实际首轮可能因工具解锁而变化",
+            "不调 LLM、不注册工具 schema",
+        ],
+    }
+
+
+def spring_404(path):
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + \
+        "%03d+00:00" % (datetime.now(timezone.utc).microsecond // 1000)
+    return {"timestamp": ts, "status": 404, "error": "Not Found", "path": path}
+
+
+# ---------------------------------------------------------------- 活跃流登记
+ACTIVE = {}  # traceId -> threading.Event（被 set 表示已取消）
+ACTIVE_LOCK = threading.Lock()
+
+
+def register(trace_id):
+    ev = threading.Event()
+    with ACTIVE_LOCK:
+        ACTIVE[trace_id] = ev
+    return ev
+
+
+def unregister(trace_id):
+    with ACTIVE_LOCK:
+        ACTIVE.pop(trace_id, None)
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "ReactCoreMock/1.0"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[mock] %s %s\n" % (self.address_string(), fmt % args))
+
+    # ---- helpers
+    def _read_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n > 0 else b""
+
+    def _send(self, status, body=b"", ctype="application/json;charset=UTF-8", extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
+        elif isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(status)
+        if body or status != 204:
+            self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD" and body:
+            self.wfile.write(body)
+
+    def _json_body(self):
+        raw = self._read_body()
+        if not raw:
+            return {}
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+
+    # ---- routing
+    def do_GET(self):
+        u = urlsplit(self.path)
+        path = u.path
+        qs = parse_qs(u.query)
+        if path.startswith("/api/agent/trace/"):
+            tid = unquote(path[len("/api/agent/trace/"):])
+            if tid == TRACE_OK_ID:
+                return self._send(200, TRACE_OK)
+            return self._send(404, spring_404(path))
+        if path == "/internal/prompt/preview":
+            if qs.get("mockDisabled", ["0"])[0] == "1":
+                return self._send(404, spring_404(path))
+            agent = (qs.get("agentCode") or [""])[0]
+            if not agent:
+                return self._send(400, {"message": "agentCode 必填（mock）"})
+            mode = (qs.get("mode") or ["base"])[0] or "base"
+            query = (qs.get("query") or [""])[0]
+            return self._send(200, preview_body(agent, mode, query))
+        if path == "/internal/react-metrics":
+            return self._send(200, {"reactcore.trace.written": 11}, ctype="application/json")
+        if path == "/":
+            return self._send(200, {"mock": "ReactCore", "hint": "请通过页面或代理访问各接口"}, ctype="application/json;charset=UTF-8")
+        return self._send(404, spring_404(path))
+
+    def do_POST(self):
+        u = urlsplit(self.path)
+        path = u.path
+        qs = parse_qs(u.query)
+        if path == "/api/agent/chat":
+            body = self._json_body()
+            if body is None:
+                return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
+            if not str(body.get("query") or "").strip():
+                return self._send(400, {"message": "query 必填（mock）"})
+            guard = body.get("agentCode") == "lingxi-guard"
+            return self._stream(official_frames(OFFICIAL_TRACE, guard, bool(body.get("mockError"))),
+                                OFFICIAL_TRACE, slow=bool(body.get("mockSlow")))
+        if path == "/api/agent/chat/compat":
+            body = self._json_body()
+            if body is None:
+                return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
+            guard = body.get("agentId") == "lingxi-guard"
+            return self._stream(compat_frames(COMPAT_TRACE, guard), COMPAT_TRACE, slow=bool(body.get("mockSlow")))
+        if path == "/api/agent/chat/cancel":
+            body = self._json_body() or {}
+            tid = str(body.get("traceId") or "").strip()
+            if not tid:
+                return self._send(400)
+            with ACTIVE_LOCK:
+                ev = ACTIVE.get(tid)
+            if ev is None:
+                return self._send(404)
+            ev.set()
+            return self._send(204)
+        if path.startswith("/mcp/"):
+            group = path[len("/mcp/"):]
+            if qs.get("mockGateway", ["0"])[0] == "1":
+                return self._send(403, {"error": "mcp endpoint is loopback-only"})
+            if group not in GROUPS:
+                return self._send(404, spring_404(path))
+            body = self._json_body() or {}
+            method = body.get("method")
+            rid = body.get("id")
+            if method == "initialize":
+                sid = "mcp-session-" + uuid.uuid4().hex[:12]
+                return self._send(200, {"jsonrpc": "2.0", "id": rid, "result": {
+                    "protocolVersion": "2025-03-26", "capabilities": {},
+                    "serverInfo": {"name": "lingxi-" + group, "version": "1.0.0"}}},
+                    extra={"Mcp-Session-Id": sid})
+            sid = self.headers.get("Mcp-Session-Id")
+            if not sid:
+                return self._send(400, {"jsonrpc": "2.0", "id": rid,
+                                        "error": {"code": -32000, "message": "缺少 Mcp-Session-Id（mock）"}})
+            if method == "tools/list":
+                return self._send(200, {"jsonrpc": "2.0", "id": rid, "result": {"tools": [
+                    {"name": "lingxi-%s-mock_tool" % group,
+                     "description": "mock 占位：文档未给出 tools/list 的响应样例",
+                     "inputSchema": {"type": "object", "properties": {}}}
+                ]}})
+            return self._send(200, {"jsonrpc": "2.0", "id": rid,
+                                    "error": {"code": -32601, "message": "Method not found（mock）"}})
+        self._read_body()
+        return self._send(404, spring_404(path))
+
+    # ---- SSE
+    def _stream(self, frames, trace_id, slow=False):
+        cancel_ev = register(trace_id)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream;charset=UTF-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            factor = 4.0 if slow else 1.0
+            for delay, text in frames:
+                # 分段睡眠，便于及时响应取消
+                waited = 0.0
+                total = delay * factor
+                while waited < total:
+                    if cancel_ev.is_set():
+                        return  # 取消后原流直接关闭，没有正常 done（与文档实测一致）
+                    step = min(0.1, total - waited)
+                    time.sleep(step)
+                    waited += step
+                if cancel_ev.is_set():
+                    return
+                self.wfile.write(text.encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            unregister(trace_id)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def main():
+    ap = argparse.ArgumentParser(description="ReactCore 本地 mock（仅 127.0.0.1）")
+    ap.add_argument("--port", type=int, default=18080)
+    args = ap.parse_args()
+    srv = Server(("127.0.0.1", args.port), Handler)
+    print("ReactCore mock 已启动：http://127.0.0.1:%d  （仅本机可访问）" % args.port, flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

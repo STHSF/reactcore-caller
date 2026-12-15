@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReactCore 可视化调用</title>
+<style>
+:root{
+  --bg:#f3f5f9; --panel:#fff; --line:#e3e7ee; --line2:#eef1f6;
+  --text:#1d2433; --muted:#6b7486; --brand:#2f5bea; --brand-d:#2447c4; --brand-bg:#eef2ff;
+  --ok:#15803d; --ok-bg:#e9f8ee; --warn:#b45309; --warn-bg:#fff5e6; --err:#b91c1c; --err-bg:#fdecec;
+  --think:#6d28d9; --think-bg:#f3efff; --tool:#0e7490; --tool-bg:#e6f7fb; --ctrl:#475569; --ctrl-bg:#eef1f5;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+code,.mono{font-family:var(--mono)}
+
+/* ---------- 顶栏 ---------- */
+.topbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2f5bea,#6d8bff);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.brand h1{font-size:16px;margin:0;font-weight:650}
+.brand small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.env{display:flex;align-items:center;gap:8px;flex:1;min-width:420px}
+.env label{color:var(--muted);white-space:nowrap}
+.env select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.env input{flex:1;min-width:260px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;font-family:var(--mono);font-size:13px}
+.proxy-note{font-size:12px;color:var(--muted);background:#f7f9fc;border:1px dashed #cfd6e3;border-radius:7px;padding:5px 10px;max-width:520px}
+.proxy-note b{color:var(--text)}
+
+/* ---------- 主体三栏 ---------- */
+.layout{display:grid;grid-template-columns:276px minmax(330px,400px) minmax(0,1fr);gap:14px;padding:14px;flex:1;align-items:start}
+@media (max-width:1180px){.layout{grid-template-columns:250px 1fr}.resp-col{grid-column:1/-1}}
+@media (max-width:760px){.layout{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.card > h2{font-size:13px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line2);color:var(--muted);font-weight:600;letter-spacing:.02em;display:flex;justify-content:space-between;align-items:center}
+
+/* 左侧接口列表 */
+.ep-list{list-style:none;margin:0;padding:6px}
+.ep-list li{display:flex;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;align-items:flex-start;border:1px solid transparent}
+.ep-list li:hover{background:#f6f8fc}
+.ep-list li.active{background:var(--brand-bg);border-color:#cfd9ff}
+.ep-num{flex:none;width:22px;height:22px;border-radius:6px;background:#e9edf5;color:#4b5568;display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:1px}
+.ep-list li.active .ep-num{background:var(--brand);color:#fff}
+.ep-title{font-weight:600;font-size:13.5px}
+.ep-path{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+.ep-list li > span:last-child{min-width:0}
+.ep-path .m{margin-right:5px}
+.m{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:700;padding:0 5px;border-radius:4px;margin-right:4px;vertical-align:1px}
+.m.post{background:#e3f0ff;color:#1d4ed8}.m.get{background:#e6f7ec;color:#15803d}
+.side-help{padding:10px 14px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line2)}
+
+/* 中间表单 */
+.form-head{padding:12px 16px;border-bottom:1px solid var(--line2)}
+.form-head .t{font-size:15px;font-weight:650}
+.form-head .p{font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:2px}
+.form-head .d{font-size:12.5px;color:var(--muted);margin-top:6px}
+.form-body{padding:14px 16px}
+.field{margin-bottom:12px}
+.field > label{display:flex;align-items:baseline;gap:6px;font-weight:600;font-size:13px;margin-bottom:4px}
+.field > label .k{font-family:var(--mono);font-weight:600}
+.field > label .req{color:var(--err);font-size:12px}
+.field > label .opt{color:var(--muted);font-weight:400;font-size:12px}
+.field .hint{font-size:12px;color:var(--muted);margin-top:3px}
+.field input[type=text],.field select,.field textarea{width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.field textarea{font-family:var(--mono);font-size:12.5px;resize:vertical;min-height:64px}
+.field input:focus,.field textarea:focus,.field select:focus,.env input:focus{outline:2px solid #c7d4ff;border-color:var(--brand)}
+.field.invalid input,.field.invalid textarea{border-color:var(--err)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.inline{display:flex;gap:6px}
+.inline input{flex:1}
+.note{font-size:12.5px;border-radius:8px;padding:8px 10px;margin:4px 0 12px}
+.note.info{background:var(--brand-bg);color:#243b8f}
+.note.warn{background:var(--warn-bg);color:#7c3d05}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line2);background:#fafbfd;border-radius:0 0 10px 10px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 14px;cursor:pointer;font-weight:600;font-size:13px}
+.btn:hover{background:#f5f7fb}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:var(--brand-d)}
+.btn.danger{background:#fff;border-color:#f1b4b4;color:var(--err)}
+.btn.danger:hover{background:var(--err-bg)}
+.btn.small{padding:3px 9px;font-size:12px;font-weight:500}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.mock-opts{margin-top:6px;font-size:12.5px;color:var(--muted)}
+.mock-opts summary{cursor:pointer}
+.mock-opts label{display:block;margin-top:4px}
+.steps{display:grid;gap:8px;margin-bottom:10px}
+.step{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.step .s-t{font-weight:600}
+.step .s-d{font-size:12px;color:var(--muted);font-family:var(--mono);word-break:break-all}
+
+/* curl */
+.curl{border-top:1px solid var(--line2)}
+.curl .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;font-size:12.5px;color:var(--muted);font-weight:600}
+.curl pre{margin:0 16px 14px;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
+
+/* 右侧响应 */
+.resp-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line2)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600;background:#eef1f5;color:#475569}
+.pill.streaming{background:#e3f0ff;color:#1d4ed8}
+.pill.streaming::before{content:"";width:7px;height:7px;border-radius:50%;background:#1d4ed8;animation:blink 1s infinite}
+.pill.finished{background:var(--ok-bg);color:var(--ok)}
+.pill.cancelled{background:var(--warn-bg);color:var(--warn)}
+.pill.error{background:var(--err-bg);color:var(--err)}
+@keyframes blink{50%{opacity:.25}}
+.kv{font-size:12.5px;color:var(--muted)}
+.kv b{color:var(--text);font-family:var(--mono);font-weight:600}
+.resp-body{padding:14px 16px;display:grid;gap:12px}
+.empty{color:var(--muted);text-align:center;padding:40px 10px;font-size:13px}
+.sec{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.sec > .sh{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#f8fafc;border-bottom:1px solid var(--line2);font-weight:650;font-size:13px}
+.sec > .sh .sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+.sec > .sb{padding:10px 12px}
+.sec.final{border-color:#bcd0ff}
+.sec.final > .sh{background:var(--brand-bg);color:#1e3a8a}
+.sec.err{border-color:#f3bcbc}
+.sec.err > .sh{background:var(--err-bg);color:var(--err)}
+.muted{color:var(--muted)}
+.pre-wrap{white-space:pre-wrap;word-break:break-word}
+.txt{white-space:pre-wrap;word-break:break-word}
+
+/* 时间线 */
+.timeline{list-style:none;margin:0;padding:0;max-height:640px;overflow:auto}
+.timeline li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:3px 10px;padding:6px 4px;border-bottom:1px dashed var(--line2);font-size:12.5px;align-items:baseline}
+.timeline li .hd{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.timeline li .fid{color:#8a93a6}
+.timeline li .pl{grid-column:2;color:#334155}
+.timeline li:last-child{border-bottom:none}
+.timeline .tm{color:var(--muted);font-family:var(--mono);font-size:11.5px;padding-top:1px}
+.timeline .fid{font-family:var(--mono);font-size:11.5px;color:#475569}
+.timeline .pl{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;color:#334155}
+.tag{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap}
+.tag.accepted{background:#e0e7ff;color:#3730a3}
+.tag.progress{background:#e3f0ff;color:#1d4ed8}
+.tag.thinking{background:var(--think-bg);color:var(--think)}
+.tag.content,.tag.answer{background:#e6f7ec;color:#15803d}
+.tag.tool_start,.tag.tool_end{background:var(--tool-bg);color:var(--tool)}
+.tag.done,.tag.finish{background:#dcfce7;color:#166534}
+.tag.error,.tag.failed{background:var(--err-bg);color:var(--err)}
+.tag.execution_terminal{background:var(--ctrl-bg);color:var(--ctrl)}
+.tag.other{background:#f1f5f9;color:#475569}
+
+.progress-list{margin:0;padding-left:18px}
+.progress-list li{margin:2px 0}
+.think-box{background:#faf8ff;border-left:3px solid #c4b5fd;padding:8px 10px;border-radius:6px;color:#4c1d95;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.answer-stream{background:#f7fdf9;border-left:3px solid #86efac;padding:8px 10px;border-radius:6px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.final-answer{font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.final-answer strong{font-weight:700}
+
+table.grid{width:100%;border-collapse:collapse;font-size:12.5px}
+table.grid th,table.grid td{border-bottom:1px solid var(--line2);padding:5px 8px;text-align:left;vertical-align:top;word-break:break-word}
+table.grid th{color:var(--muted);font-weight:600;background:#fafbfd;white-space:nowrap}
+table.grid td.mono,table.grid td .mono{font-family:var(--mono);font-size:12px}
+.ok-t{color:var(--ok);font-weight:600}.bad-t{color:var(--err);font-weight:600}.wait-t{color:var(--warn);font-weight:600}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fbfcfe}
+.stat .l{font-size:11.5px;color:var(--muted)}
+.stat .v{font-size:15px;font-weight:650;word-break:break-word}
+.block{background:#f8fafc;border:1px solid var(--line2);border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;max-height:380px;overflow:auto}
+.raw{background:#0f172a;color:#e2e8f0;border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12px;max-height:360px;overflow:auto;margin:0}
+details.fold > summary{cursor:pointer;font-weight:650;font-size:13px;padding:7px 12px;background:#f8fafc;list-style:none}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary::before{content:"▸ ";color:var(--muted)}
+details.fold[open] > summary::before{content:"▾ "}
+details.fold > .sb{padding:10px 12px;border-top:1px solid var(--line2)}
+details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+
+.status-table td.cur{background:#fffbe6;font-weight:600}
+.cancel-result{border-radius:8px;padding:8px 10px;font-size:13px}
+.cancel-result.s204{background:var(--ok-bg);color:var(--ok)}
+.cancel-result.s400,.cancel-result.s404{background:var(--warn-bg);color:var(--warn)}
+.cancel-result.other{background:var(--err-bg);color:var(--err)}
+.hdr-list{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;align-items:start}
+.small{font-size:12px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">RC</div>
+    <h1>ReactCore 可视化调用<small>znkf-agent-template · 填写参数 → 调用 → 实时查看响应</small></h1>
+  </div>
+  <div class="env">
+    <label for="envSel">环境</label>
+    <select id="envSel">
+      <option value="test">测试环境</option>
+      <option value="dev">本机 dev</option>
+      <option value="mock">本地 mock</option>
+      <option value="custom">自定义</option>
+    </select>
+    <label for="baseInput">BASE</label>
+    <input id="baseInput" type="text" spellcheck="false" placeholder="http://host:port/prefix">
+  </div>
+  <div class="proxy-note">浏览器只请求本机页面服务（同源），由 <b>server.py</b> 转发到 BASE，<b>无需后端开 CORS</b>；代理只监听 127.0.0.1，转发时不走系统 http_proxy。</div>
+</header>
+
+<main class="layout">
+  <!-- 左：接口一览 -->
+  <nav class="card">
+    <h2>接口一览</h2>
+    <ul class="ep-list" id="epList"></ul>
+    <div class="side-help">SSE 接口：HTTP 200 只表示流已建立，业务仍可能失败；最终答案以 <code>done.answer</code> / <code>finish</code> 信封为准。</div>
+  </nav>
+
+  <!-- 中：请求表单 -->
+  <section class="card" id="formCard">
+    <div class="form-head">
+      <div class="t" id="formTitle"></div>
+      <div class="p" id="formPath"></div>
+      <div class="d" id="formDesc"></div>
+    </div>
+    <div class="form-body" id="formBody"></div>
+    <div class="actions" id="formActions"></div>
+    <div class="curl">
+      <div class="hd"><span>等效 curl（直连 BASE，已加 <code>--noproxy '*'</code>）</span><button class="btn small" id="copyCurl">复制</button></div>
+      <pre id="curlBox"></pre>
+    </div>
+  </section>
+
+  <!-- 右：响应 -->
+  <section class="card resp-col" id="respCard">
+    <div class="resp-status" id="respStatus"></div>
+    <div class="resp-body" id="respBody"></div>
+  </section>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+ * 常量与接口定义
+ * ===================================================================== */
+const ENVS = {
+  test: 'http://10.187.144.41:9090/znkf-reactcore',
+  dev:  'http://127.0.0.1:9911',
+  mock: 'http://127.0.0.1:18080',
+};
+const ENDPOINTS = [
+  {id:'official', n:1, method:'POST', path:'/api/agent/chat',           title:'正式契约（SSE）',   desc:'主入口。首帧 accepted 给出 traceId；终帧 done.answer 为完整答案。'},
+  {id:'compat',   n:2, method:'POST', path:'/api/agent/chat/compat',    title:'兼容契约（SSE）',   desc:'旧前端格式。只有 event: message，data 为裸文本按前缀区分；最终答案取 finish 信封的 data.data.readMessage。'},
+  {id:'cancel',   n:3, method:'POST', path:'/api/agent/chat/cancel',    title:'取消活跃请求',     desc:'前端「停止生成」时调用。只有状态码、无响应体：204 已接受 / 400 traceId 缺失 / 404 未命中活跃请求。'},
+  {id:'trace',    n:4, method:'GET',  path:'/api/agent/trace/{traceId}',title:'完整轨迹（只读）', desc:'一轮 run 的会话快照、消息链、模型调用与工具调用明细。需数据源，否则 503。'},
+  {id:'preview',  n:5, method:'GET',  path:'/internal/prompt/preview',  title:'提示词组装预览',   desc:'干跑：不读历史、不调 LLM。需开关 reactcore.prompt-preview.enabled=true（默认关），当前测试环境未开启。'},
+  {id:'metrics',  n:6, method:'GET',  path:'/internal/react-metrics',   title:'运行时指标快照',   desc:'键为指标名、值为计数。开关 reactcore.metrics.endpoint.enabled=true（dev 已开）。'},
+  {id:'mcp',      n:7, method:'POST', path:'/mcp/{group}',              title:'MCP 自环端点',     desc:'四域 refer/data/aux/methods。仅本机（127.0.0.1）可达；经网关对外调用返回 403 是安全设计，不是故障。'},
+];
+
+const SAMPLE = {
+  query: '一句话:水在标准大气压下多少度沸腾?',
+  officialTrace: '01M9C9XKZMYK0CJAMDV903XN1N',
+};
+
+/* 每个接口的表单值（预填文档样例） */
+const forms = {
+  official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', mockSlow:false, mockError:false},
+  compat:   {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}', mockSlow:false},
+  cancel:   {traceId: SAMPLE.officialTrace},
+  trace:    {traceId: SAMPLE.officialTrace},
+  preview:  {agentCode: 'lingxi', query: '水沸腾多少度', system: '', skills: '', mode: 'base', mockDisabled:false},
+  metrics:  {},
+  mcp:      {group: 'refer', sessionId: '', mockGateway:false,
+             initBody: JSON.stringify({jsonrpc:'2.0', id:1, method:'initialize', params:{protocolVersion:'2025-03-26', capabilities:{}, clientInfo:{name:'ops', version:'1'}}}, null, 2),
+             listBody: JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/list', params:{}}, null, 2)},
+};
+
+const state = {
+  ep: 'official',
+  env: 'test',
+  base: ENVS.test,
+  latestTrace: {official: '', compat: ''},
+  results: {},   // ep -> result
+};
+
+/* =====================================================================
+ * 工具函数
+ * ===================================================================== */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function pretty(v){ try { return JSON.stringify(typeof v === 'string' ? JSON.parse(v) : v, null, 2); } catch(e){ return String(v); } }
+function tryJson(s){ try { return JSON.parse(s); } catch(e){ return undefined; } }
+function fmtMs(ms){ return ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(2) + ' s'; }
+function fmtOffset(ms){ return '+' + (ms/1000).toFixed(2) + 's'; }
+function shq(s){ return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+/* 轻量 markdown：仅 **加粗**，其余按纯文本（已转义） */
+function miniMd(s){ return esc(s).replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>'); }
+function baseClean(){ return state.base.trim().replace(/\/+$/, ''); }
+
+async function copyText(text, btn){
+  try { await navigator.clipboard.writeText(text); }
+  catch(e){
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(_){}
+    ta.remove();
+  }
+  if (btn){ const old = btn.textContent; btn.textContent = '已复制'; setTimeout(()=>btn.textContent = old, 1200); }
+}
+
+/* =====================================================================
+ * SSE 解析：帧以空行分隔；字段 id / event / data；多条 data 以 \n 连接
+ * ===================================================================== */
+class SseParser {
+  constructor(onFrame){ this.buf = ''; this.lines = []; this.onFrame = onFrame; this.bom = true; }
+  feed(text){
+    this.buf += text;
+    if (this.bom){
+      if (this.buf.length === 0) return;
+      if (this.buf.charCodeAt(0) === 0xFEFF) this.buf = this.buf.slice(1);
+      this.bom = false;
+    }
+    let start = 0;
+    for (let i = 0; i < this.buf.length; i++){
+      const c = this.buf[i];
+      if (c === '\n' || c === '\r'){
+        if (c === '\r' && i === this.buf.length - 1) break; // 可能是被截断的 \r\n，等下一块
+        const line = this.buf.slice(start, i);
+        if (c === '\r' && this.buf[i+1] === '\n') i++;
+        start = i + 1;
+        this._line(line);
+      }
+    }
+    this.buf = this.buf.slice(start);
+  }
+  end(){
+    if (this.buf.length){ this._line(this.buf.replace(/\r$/, '')); this.buf = ''; }
+    if (this.lines.length) this._dispatch();
+  }
+  _line(line){
+    if (line === ''){ if (this.lines.length) this._dispatch(); return; }
+    if (line.startsWith(':')) return; // 注释行
+    this.lines.push(line);
+  }
+  _dispatch(){
+    const f = {event: '', id: undefined, data: '', hasData: false, raw: this.lines.join('\n') + '\n\n'};
+    const dataLines = [];
+    for (const line of this.lines){
+      if (line.startsWith(':')) continue; // 注释
+      const idx = line.indexOf(':');
+      const field = idx === -1 ? line : line.slice(0, idx);
+      let value = idx === -1 ? '' : line.slice(idx + 1);
+      if (value.startsWith(' ')) value = value.slice(1);
+      if (field === 'event') f.event = value;
+      else if (field === 'data'){ dataLines.push(value); f.hasData = true; }
+      else if (field === 'id'){ if (!value.includes('\0')) f.id = value; }
+    }
+    this.lines = [];
+    f.data = dataLines.join('\n');
+    this.onFrame(f);
+  }
+}
+
+/* =====================================================================
+ * 通过本机代理发请求
+ * ===================================================================== */
+async function proxyFetch(method, path, {body, headers = {}, signal} = {}){
+  const h = Object.assign({'X-Upstream-Base': baseClean()}, headers);
+  const t0 = performance.now();
+  const resp = await fetch('/__proxy__' + path, {method, headers: h, body, signal, cache: 'no-store'});
+  return {resp, t0};
+}
+function respHeaders(resp){
+  const out = [];
+  resp.headers.forEach((v, k) => { if (k !== 'transfer-encoding') out.push([k, v]); });
+  return out;
+}
+
+/* =====================================================================
+ * 左侧接口列表
+ * ===================================================================== */
+function renderEpList(){
+  $('#epList').innerHTML = ENDPOINTS.map(e => `
+    <li data-ep="${e.id}" class="${e.id === state.ep ? 'active' : ''}">
+      <span class="ep-num">${e.n}</span>
+      <span><div class="ep-title">${esc(e.title)}</div>
+      <div class="ep-path"><span class="m ${e.method.toLowerCase()}">${e.method}</span>${esc(e.path)}</div></span>
+    </li>`).join('');
+  $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; renderAll(); });
+}
+
+/* =====================================================================
+ * 中间：表单
+ * ===================================================================== */
+function field(label, key, opts = {}){
+  const v = forms[state.ep][key] ?? '';
+  const req = opts.required ? '<span class="req">必填</span>' : (opts.optional ? '<span class="opt">可选</span>' : '');
+  let ctl;
+  if (opts.type === 'select'){
+    ctl = `<select data-k="${key}">${opts.options.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  } else if (opts.type === 'textarea'){
+    ctl = `<textarea data-k="${key}" rows="${opts.rows || 3}" spellcheck="false" placeholder="${esc(opts.placeholder || '')}">${esc(v)}</textarea>`;
+  } else {
+    const input = `<input type="text" data-k="${key}" spellcheck="false" value="${esc(v)}" placeholder="${esc(opts.placeholder || '')}">`;
+    ctl = opts.extraBtn ? `<div class="inline">${input}${opts.extraBtn}</div>` : input;
+  }
+  return `<div class="field" data-field="${key}"><label><span class="k">${esc(label)}</span>${req}${opts.labelNote ? `<span class="opt">${esc(opts.labelNote)}</span>` : ''}</label>${ctl}${opts.hint ? `<div class="hint">${opts.hint}</div>` : ''}</div>`;
+}
+
+function latestTraceBtn(target){
+  const t = state.latestTrace.official || state.latestTrace.compat;
+  return `<button type="button" class="btn small" data-fill-latest="${target}" ${t ? '' : 'disabled'} title="${t ? esc(t) : '还没有从 accepted 帧拿到 traceId'}">填入最近 traceId</button>`;
+}
+
+function mockOpts(items){
+  if (state.env !== 'mock') return '';
+  return `<details class="mock-opts"><summary>本地 mock 演示选项（仅 mock 有效）</summary>${items.map(([k, label]) =>
+    `<label><input type="checkbox" data-k="${k}" ${forms[state.ep][k] ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</details>`;
+}
+
+function renderForm(){
+  const ep = ENDPOINTS.find(e => e.id === state.ep);
+  $('#formTitle').textContent = `${ep.n}. ${ep.title}`;
+  $('#formPath').innerHTML = `<span class="m ${ep.method.toLowerCase()}">${ep.method}</span>${esc(ep.path)}`;
+  $('#formDesc').textContent = ep.desc;
+  const f = forms[state.ep];
+  let html = '', actions = '';
+
+  if (state.ep === 'official'){
+    html += field('query', 'query', {required:true, type:'textarea', rows:2});
+    html += '<div class="row2">' + field('sessionId', 'sessionId', {optional:true, hint:'多轮会话标识'}) + field('userId', 'userId', {optional:true, hint:'用 ops 类测试账号'}) + '</div>';
+    html += field('agentCode', 'agentCode', {type:'select', options:['lingxi', 'lingxi-guard'], hint:'决定 agent_config 基座/技能/白名单。文档样例用 lingxi；换 lingxi-guard 该题会被红线拒答。'});
+    html += field('systemPrompt', 'systemPrompt', {optional:true, type:'textarea', rows:2, hint:'调用方直传，显式优先'});
+    html += field('skills', 'skills', {optional:true, placeholder:'JSON 数组，如 ["skill_a"]；或逗号分隔', hint:'用户显式技能，触发严格模式'});
+    html += field('extensions', 'extensions', {optional:true, type:'textarea', rows:2, placeholder:'JSON 对象，如 {"k":"v"}', hint:'业务自由袋，需为 JSON 对象'});
+    html += mockOpts([['mockSlow', '慢速回放（帧间隔约 2.5 秒，便于测试「停止生成」）'], ['mockError', '最后一帧改为 error（替代 done）']]);
+    actions = `<button class="btn primary" data-act="call">调用</button><button class="btn" data-act="reset">恢复样例</button>`;
+  }
+  else if (state.ep === 'compat'){
+    html += '<div class="row2">' + field('agentId', 'agentId', {type:'select', options:['lingxi-guard', 'lingxi']}) + field('userId', 'userId') + '</div>';
+    html += field('channel', 'channel');
+    html += field('inputs[].text', 'text', {type:'textarea', rows:2, hint:'放入 inputs: [{"type":"text","text": ...}]'});
+    html += field('extend', 'extend', {type:'textarea', rows:2, hint:'JSON 对象。extend.max_rounds → profile.maxSteps；其余键全量进 extensions'});
+    html += mockOpts([['mockSlow', '慢速回放（帧间隔约 2.5 秒）']]);
+    actions = `<button class="btn primary" data-act="call">调用</button><button class="btn" data-act="reset">恢复样例</button>`;
+  }
+  else if (state.ep === 'cancel'){
+    html += field('traceId', 'traceId', {extraBtn: latestTraceBtn('cancel'), hint:'从接口 1 的 accepted 帧取；compat 帧的 id 也是 traceId。'});
+    html += `<div class="note info">同一 traceId 下多个活跃请求全部取消。204 只表示「已接受取消」，不保证所有工作已退出；取消后原流通常关闭且没有正常 done 帧，属预期。</div>`;
+    actions = `<button class="btn primary" data-act="call">调用</button>`;
+  }
+  else if (state.ep === 'trace'){
+    html += field('traceId（路径参数）', 'traceId', {extraBtn: latestTraceBtn('trace'), hint:'只读、不调 LLM、不阻塞主链。'});
+    html += `<div class="note warn">文档实测：测试环境用该端点查 traceId 返回 404（trace 未落到查询所用库或端点未接入数据面），但指标 <code>reactcore.trace.written</code> 有计数。本地 mock 中 <code>01M9CV8JBY78330VX0NY1W4V7M</code> 返回 200 成功结构，其余返回 404。</div>`;
+    actions = `<button class="btn primary" data-act="call">调用</button>`;
+  }
+  else if (state.ep === 'preview'){
+    html += field('agentCode', 'agentCode', {required:true});
+    html += field('query', 'query', {optional:true});
+    html += field('system', 'system', {optional:true, type:'textarea', rows:2, hint:'调用方基座'});
+    html += field('skills', 'skills', {optional:true, placeholder:'逗号/空格分隔', hint:'显式技能'});
+    html += field('mode', 'mode', {type:'select', options:['base', 'firstTurn'], hint:'默认 base；推荐 firstTurn——同时展示 system 与首轮 user 消息，更接近真实请求。'});
+    html += `<div class="note warn">开关 <code>reactcore.prompt-preview.enabled=true</code> 才注册该端点；<b>当前测试环境未开启</b>，返回 Spring 默认 404 属预期。</div>`;
+    html += mockOpts([['mockDisabled', '模拟开关未开（返回 404）']]);
+    actions = `<button class="btn primary" data-act="call">调用</button>`;
+  }
+  else if (state.ep === 'metrics'){
+    html += `<div class="note info">该接口无请求参数、无请求体，直接点击「调用」。</div>`;
+    actions = `<button class="btn primary" data-act="call">调用</button>`;
+  }
+  else if (state.ep === 'mcp'){
+    html += field('group（域）', 'group', {type:'select', options:['refer', 'data', 'aux', 'methods']});
+    html += `<div class="note warn"><b>MCP 仅本机可达</b>：安全设计只允许 127.0.0.1 访问。若 BASE 是测试环境网关地址，返回 <code>403 {"error":"mcp endpoint is loopback-only"}</code> 是预期行为，不是故障。验证需在应用所在机器上把 BASE 设为本机 dev（默认 9911）。<br>本页面经本机代理转发时，服务端看到的来源是运行 server.py 的机器。</div>`;
+    html += `<div class="steps">
+      <div class="step"><div><div class="s-t">① initialize</div><div class="s-d">保存响应头 Mcp-Session-Id</div></div><button class="btn primary" data-act="mcp-init">调用 initialize</button></div>
+      <div class="step"><div><div class="s-t">② tools/list</div><div class="s-d">请求头带 Mcp-Session-Id：${f.sessionId ? esc(f.sessionId) : '<span class="muted">（尚未获取，请先执行 ①）</span>'}</div></div><button class="btn primary" data-act="mcp-list">调用 tools/list</button></div>
+    </div>`;
+    html += field('Mcp-Session-Id（第 ① 步返回，可手动修改）', 'sessionId', {optional:true});
+    html += field('① 请求体', 'initBody', {type:'textarea', rows:7});
+    html += field('② 请求体', 'listBody', {type:'textarea', rows:3});
+    html += mockOpts([['mockGateway', '模拟经网关对外访问（返回 403 loopback-only）']]);
+    actions = `<span class="muted small">两步分别点击上方按钮。</span>`;
+  }
+  $('#formBody').innerHTML = html;
+  $('#formActions').innerHTML = actions;
+  bindForm();
+  renderCurl();
+}
+
+function bindForm(){
+  $$('#formBody [data-k]').forEach(el => {
+    const ev = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+    el.addEventListener(ev, () => {
+      forms[state.ep][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+      el.closest('.field')?.classList.remove('invalid');
+      renderCurl();
+    });
+  });
+  $$('#formBody [data-fill-latest]').forEach(b => b.onclick = () => {
+    const t = state.latestTrace.official || state.latestTrace.compat;
+    if (!t) return;
+    forms[state.ep].traceId = t;
+    renderForm();
+  });
+  $$('#formActions [data-act], #formBody [data-act]').forEach(b => b.onclick = () => {
+    const a = b.dataset.act;
+    if (a === 'call') doCall(state.ep);
+    else if (a === 'reset') resetForm();
+    else if (a === 'mcp-init') doCall('mcp', 'init');
+    else if (a === 'mcp-list') doCall('mcp', 'list');
+  });
+}
+
+function resetForm(){
+  if (state.ep === 'official') Object.assign(forms.official, {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: ''});
+  if (state.ep === 'compat') Object.assign(forms.compat, {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}'});
+  renderForm();
+}
+
+function saveForm(){ /* 表单值实时写入 forms，无需额外保存 */ }
+
+function markInvalid(key){
+  const el = $(`#formBody .field[data-field="${key}"]`);
+  if (el) el.classList.add('invalid');
+}
+
+/* ---------- 构造请求 ---------- */
+function parseSkills(s){
+  s = (s || '').trim();
+  if (!s) return undefined;
+  if (s.startsWith('[')){ const v = tryJson(s); if (v === undefined) throw new Error('skills 不是合法 JSON 数组'); return v; }
+  return s.split(/[,，\s]+/).filter(Boolean);
+}
+function parseObj(s, name){
+  s = (s || '').trim();
+  if (!s) return undefined;
+  const v = tryJson(s);
+  if (v === undefined || typeof v !== 'object' || Array.isArray(v) || v === null) throw new Error(name + ' 需为 JSON 对象');
+  return v;
+}
+
+/* 返回 {method, path, body(string|undefined), headers, curlHeaders, error} */
+function buildRequest(ep, step){
+  const f = forms[ep];
+  try {
+    if (ep === 'official'){
+      if (!f.query.trim()) { markInvalid('query'); throw new Error('query 必填'); }
+      const b = {query: f.query};
+      if (f.sessionId.trim()) b.sessionId = f.sessionId.trim();
+      if (f.userId.trim()) b.userId = f.userId.trim();
+      if (f.agentCode) b.agentCode = f.agentCode;
+      if (f.systemPrompt.trim()) b.systemPrompt = f.systemPrompt;
+      const sk = parseSkills(f.skills); if (sk !== undefined) b.skills = sk;
+      const ext = parseObj(f.extensions, 'extensions'); if (ext !== undefined) b.extensions = ext;
+      if (state.env === 'mock' && f.mockSlow) b.mockSlow = true;
+      if (state.env === 'mock' && f.mockError) b.mockError = true;
+      return {method:'POST', path:'/api/agent/chat', body: JSON.stringify(b), headers:{'Content-Type':'application/json'}, sse:true, curlN:true};
+    }
+    if (ep === 'compat'){
+      const b = {agentId: f.agentId, userId: f.userId, channel: f.channel, inputs: [{type:'text', text: f.text}]};
+      const ext = parseObj(f.extend, 'extend'); b.extend = ext === undefined ? {} : ext;
+      if (state.env === 'mock' && f.mockSlow) b.mockSlow = true;
+      return {method:'POST', path:'/api/agent/chat/compat', body: JSON.stringify(b), headers:{'Content-Type':'application/json'}, sse:true, curlN:true};
+    }
+    if (ep === 'cancel'){
+      return {method:'POST', path:'/api/agent/chat/cancel', body: JSON.stringify({traceId: f.traceId.trim()}), headers:{'Content-Type':'application/json'}};
+    }
+    if (ep === 'trace'){
+      return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()), headers:{}};
+    }
+    if (ep === 'preview'){
+      if (!f.agentCode.trim()){ markInvalid('agentCode'); throw new Error('agentCode 必填'); }
+      const q = new URLSearchParams();
+      q.set('agentCode', f.agentCode.trim());
+      if (f.query.trim()) q.set('query', f.query.trim());
+      if (f.system.trim()) q.set('system', f.system);
+      if (f.skills.trim()) q.set('skills', f.skills.trim());
+      if (f.mode) q.set('mode', f.mode);
+      if (state.env === 'mock' && f.mockDisabled) q.set('mockDisabled', '1');
+      return {method:'GET', path:'/internal/prompt/preview?' + q.toString(), headers:{}};
+    }
+    if (ep === 'metrics'){
+      return {method:'GET', path:'/internal/react-metrics', headers:{}};
+    }
+    if (ep === 'mcp'){
+      let path = '/mcp/' + f.group;
+      if (state.env === 'mock' && f.mockGateway) path += '?mockGateway=1';
+      const headers = {'Content-Type':'application/json', 'Accept':'application/json, text/event-stream'};
+      let body;
+      if (step === 'list'){
+        body = f.listBody;
+        if (f.sessionId.trim()) headers['Mcp-Session-Id'] = f.sessionId.trim();
+      } else {
+        body = f.initBody;
+      }
+      if (tryJson(body) === undefined) throw new Error('MCP 请求体不是合法 JSON');
+      return {method:'POST', path, body, headers, mcpStep: step || 'init', curlI: step !== 'list'};
+    }
+  } catch (e) {
+    return {error: e.message};
+  }
+}
+
+function buildCurl(req){
+  const url = baseClean() + req.path;
+  const parts = [`curl ${req.curlN ? '-N ' : ''}${req.curlI ? '-sS -i ' : ''}--noproxy '*' --request ${req.method} ${shq(url)}`];
+  for (const [k, v] of Object.entries(req.headers || {})) parts.push(`  --header ${shq(k + ': ' + v)}`);
+  if (req.body !== undefined) parts.push(`  --data-raw ${shq(req.body)}`);
+  return parts.join(' \\\n');
+}
+
+let curlStep = 'init';
+function renderCurl(){
+  const req = buildRequest(state.ep, state.ep === 'mcp' ? curlStep : undefined);
+  $('#curlBox').textContent = req.error ? '# ' + req.error : buildCurl(req);
+}
+$('#copyCurl').onclick = () => copyText($('#curlBox').textContent, $('#copyCurl'));
+
+/* =====================================================================
+ * 调用
+ * ===================================================================== */
+async function doCall(ep, step){
+  const req = buildRequest(ep, step);
+  if (req.error){ alert(req.error); return; }
+  if (ep === 'mcp'){ curlStep = step || 'init'; renderCurl(); }
+
+  const prev = state.results[ep];
+  if (prev && prev.controller && prev.phase === 'streaming'){ prev.controller.abort(); }
+
+  const r = {
+    ep, step, req, phase: 'connecting', httpStatus: null, statusText: '',
+    startedAt: Date.now(), t0: performance.now(), elapsed: 0, ttfb: null,
+    headers: [], raw: '', frames: [], error: null, json: null, text: '',
+    controller: new AbortController(), cancelInfo: null, abortedByUser: false,
+    ctype: '', proxyError: null,
+  };
+  // 派生的可视化状态
+  r.view = newView(ep);
+  state.results[ep] = r;
+  renderResp();
+
+  let resp;
+  try {
+    ({resp} = await proxyFetch(req.method, req.path, {body: req.body, headers: req.headers, signal: r.controller.signal}));
+  } catch (e) {
+    r.phase = e.name === 'AbortError' ? 'cancelled' : 'error';
+    r.error = e.name === 'AbortError' ? '已中止' : ('请求失败：' + e.message + '（页面是否通过 python3 server.py 打开？）');
+    r.elapsed = performance.now() - r.t0;
+    renderResp();
+    return;
+  }
+  r.httpStatus = resp.status;
+  r.statusText = resp.statusText;
+  r.headers = respHeaders(resp);
+  r.ctype = resp.headers.get('content-type') || '';
+  r.ttfb = performance.now() - r.t0;
+  const isSse = /text\/event-stream/i.test(r.ctype);
+
+  if (!resp.body){
+    r.text = await resp.text().catch(()=> '');
+    finishNonStream(r);
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder('utf-8');
+  const parser = new SseParser(fr => onFrame(r, fr));
+  r.phase = isSse ? 'streaming' : 'receiving';
+  renderResp();
+  try {
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      const chunk = dec.decode(value, {stream: true});
+      r.raw += chunk;
+      if (isSse) parser.feed(chunk);
+      r.elapsed = performance.now() - r.t0;
+      scheduleRender();
+    }
+    const tail = dec.decode();
+    if (tail){ r.raw += tail; if (isSse) parser.feed(tail); }
+    if (isSse) parser.end();
+  } catch (e) {
+    if (e.name === 'AbortError') r.abortedByUser = true;
+    else { r.error = '读取响应流失败：' + e.message; }
+  }
+  r.elapsed = performance.now() - r.t0;
+
+  if (!isSse){ finishNonStream(r); return; }
+
+  if (r.abortedByUser) r.phase = 'cancelled';
+  else if (r.error) r.phase = 'error';
+  else if (resp.status < 200 || resp.status >= 300) r.phase = 'error';
+  else if (r.view.cancelledByApi) r.phase = 'cancelled';
+  else if (r.ep === 'official' && r.view.errorMsg !== null) r.phase = 'error';
+  else if (r.ep === 'compat' && r.view.terminal && r.view.terminal.outcome && r.view.terminal.outcome !== 'SUCCEEDED') r.phase = 'error';
+  else r.phase = 'finished';
+  renderResp();
+}
+
+function finishNonStream(r){
+  r.elapsed = performance.now() - r.t0;
+  r.text = r.raw;
+  r.json = tryJson(r.text);
+  if (r.json && r.json.proxyError) r.proxyError = r.json.message;
+  // MCP initialize：保存 Mcp-Session-Id
+  if (r.ep === 'mcp' && r.step === 'init'){
+    const h = r.headers.find(([k]) => k.toLowerCase() === 'mcp-session-id');
+    r.mcpSession = h ? h[1] : '';
+    if (r.mcpSession){ forms.mcp.sessionId = r.mcpSession; if (state.ep === 'mcp') renderForm(); }
+  }
+  if (r.abortedByUser) r.phase = 'cancelled';
+  else if (r.proxyError) r.phase = 'error';
+  else if (r.httpStatus === 204) r.phase = 'finished';
+  else if (r.httpStatus >= 200 && r.httpStatus < 300) r.phase = 'finished';
+  else if (r.ep === 'cancel' && (r.httpStatus === 400 || r.httpStatus === 404)) r.phase = 'finished';
+  else r.phase = 'error';
+  renderResp();
+}
+
+/* =====================================================================
+ * 帧 → 可视化状态
+ * ===================================================================== */
+function newView(ep){
+  return {
+    traceId: '', progress: [], thinking: '', content: [], tools: [], toolMap: {},
+    done: null, errorMsg: null, finish: null, finishRaw: '', finishError: null, terminal: null,
+    answerChunks: [], cancelledByApi: false,
+  };
+}
+
+function onFrame(r, fr){
+  const t = performance.now() - r.t0;
+  const item = {t, id: fr.id, event: fr.event || 'message', data: fr.data, raw: fr.raw};
+  r.frames.push(item);
+  if (r.ep === 'official') classifyOfficial(r, item);
+  else if (r.ep === 'compat') classifyCompat(r, item);
+  else if (r.ep === 'mcp') classifyMcpSse(r, item);
+}
+
+function classifyOfficial(r, it){
+  const v = r.view;
+  const payload = tryJson(it.data);
+  it.json = payload;
+  const ev = it.event;
+  if (ev === 'accepted'){
+    v.traceId = payload && payload.traceId || '';
+    if (v.traceId) setLatestTrace('official', v.traceId);
+    it.kind = 'accepted';
+  } else if (ev === 'progress'){
+    v.progress.push({id: it.id, text: payload ? payload.text : it.data}); it.kind = 'progress';
+  } else if (ev === 'thinking'){
+    v.thinking += payload && payload.text !== undefined ? payload.text : it.data; it.kind = 'thinking';
+  } else if (ev === 'content'){
+    v.content.push({id: it.id, text: payload && payload.text !== undefined ? payload.text : it.data, seq: v.content.length}); it.kind = 'content';
+  } else if (ev === 'tool_start' || ev === 'tool_end'){
+    const p = payload || {};
+    const key = p.toolUseId || `${p.tool}#${p.step}`;
+    let tool = v.toolMap[key];
+    if (!tool){ tool = {toolUseId: p.toolUseId, tool: p.tool, step: p.step, startId: null, endId: null, success: undefined}; v.toolMap[key] = tool; v.tools.push(tool); }
+    if (ev === 'tool_start') tool.startId = it.id; else { tool.endId = it.id; tool.success = p.success; if (p.tool) tool.tool = p.tool; }
+    it.kind = ev;
+  } else if (ev === 'done'){
+    v.done = payload || {answer: it.data}; it.kind = 'done';
+  } else if (ev === 'error'){
+    v.errorMsg = payload && payload.message !== undefined ? payload.message : it.data; it.kind = 'error';
+  } else {
+    it.kind = 'other';
+  }
+}
+
+function classifyCompat(r, it){
+  const v = r.view;
+  if (it.id && !v.traceId){ v.traceId = it.id; setLatestTrace('compat', it.id); }
+  if (it.event === 'execution_terminal'){
+    it.kind = 'execution_terminal';
+    v.terminal = tryJson(it.data) || {raw: it.data};
+    return;
+  }
+  const d = it.data;
+  if (d.startsWith('progress:')){ it.kind = 'progress'; v.progress.push({text: d.slice('progress:'.length).replace(/^ /, '')}); }
+  else if (d.startsWith('thinking:')){ it.kind = 'thinking'; v.thinking += d.slice('thinking:'.length).replace(/^ /, ''); }
+  else if (d.startsWith('finish:')){
+    it.kind = 'finish';
+    const js = d.slice('finish:'.length).trim();
+    v.finishRaw = js;
+    const env = tryJson(js);
+    v.finish = env;
+    if (env === undefined) v.finishError = 'finish 信封不是合法 JSON';
+    else {
+      const rm = env && env.data && env.data.data ? env.data.data.readMessage : undefined;
+      if (rm === undefined) v.finishError = 'finish 信封中没有 data.data.readMessage';
+      else v.finishAnswer = rm;
+    }
+  }
+  else { it.kind = 'answer'; v.answerChunks.push(d); }
+}
+
+function classifyMcpSse(r, it){ it.kind = 'other'; it.json = tryJson(it.data); }
+
+function setLatestTrace(kind, tid){
+  state.latestTrace[kind] = tid;
+  // 以正式契约 accepted 帧的 traceId 为准自动填入；compat 的 id 只在按钮里作为备选
+  if (kind !== 'official') return;
+  // 自动填入 cancel / trace 表单：若当前值是样例值或上一次自动填入的值，则替换
+  for (const ep of ['cancel', 'trace']){
+    const cur = forms[ep].traceId;
+    if (!cur || cur === SAMPLE.officialTrace || cur === forms[ep]._auto){
+      forms[ep].traceId = tid; forms[ep]._auto = tid;
+    }
+  }
+  if (state.ep === 'cancel' || state.ep === 'trace') renderForm();
+}
+
+/* =====================================================================
+ * 停止生成：调用 cancel + 中止浏览器读取
+ * ===================================================================== */
+async function stopGeneration(ep){
+  const r = state.results[ep];
+  if (!r) return;
+  const tid = r.view.traceId;
+  r.cancelInfo = {pending: true, traceId: tid};
+  renderResp();
+  if (tid){
+    try {
+      const {resp} = await proxyFetch('POST', '/api/agent/chat/cancel', {body: JSON.stringify({traceId: tid}), headers: {'Content-Type': 'application/json'}});
+      const txt = await resp.text().catch(()=> '');
+      r.cancelInfo = {traceId: tid, status: resp.status, body: txt};
+    } catch (e) {
+      r.cancelInfo = {traceId: tid, error: e.message};
+    }
+  } else {
+    r.cancelInfo = {traceId: '', error: '尚未收到 traceId（accepted 帧），只中止浏览器读取'};
+  }
+  r.view.cancelledByApi = true;
+  try { r.controller.abort(); } catch(e){}
+  r.phase = 'cancelled';
+  renderResp();
+}
+
+const CANCEL_MEANING = {
+  204: '已接受取消（traceId 命中活跃请求）。仅表示「接受」，不保证所有工作已退出。',
+  400: 'traceId 缺失/空白',
+  404: 'traceId 未命中活跃请求（任务已结束或绑定已清理）',
+};
+function cancelMeaning(s){ return CANCEL_MEANING[s] || '其他状态：请对照公共错误体 / 网关错误排查'; }
+
+/* =====================================================================
+ * 右侧：响应渲染
+ * ===================================================================== */
+let renderQueued = false;
+function scheduleRender(){
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderResp(); });
+}
+
+const PHASE_LABEL = {connecting:'连接中', streaming:'流式接收中', receiving:'接收中', finished:'已结束', cancelled:'已停止', error:'错误'};
+
+function renderResp(){
+  const ep = state.ep;
+  const r = state.results[ep];
+  const st = $('#respStatus'), body = $('#respBody');
+  if (!r){
+    st.innerHTML = `<span class="pill">尚未调用</span><span class="kv">填写左侧参数后点击「调用」，响应会显示在这里。</span>`;
+    body.innerHTML = `<div class="empty">暂无响应</div>`;
+    return;
+  }
+  // 状态行
+  const phase = r.phase;
+  let html = `<span class="pill ${phase}">${PHASE_LABEL[phase] || phase}</span>`;
+  html += `<span class="kv">HTTP <b>${r.httpStatus ?? '—'}</b>${r.statusText ? ' ' + esc(r.statusText) : ''}</span>`;
+  if (r.view && r.view.traceId) html += `<span class="kv">traceId <b>${esc(r.view.traceId)}</b> <button class="btn small" data-copy="${esc(r.view.traceId)}">复制</button></span>`;
+  html += `<span class="kv">耗时 <b>${fmtMs(Math.round(r.elapsed))}</b></span>`;
+  if (r.frames.length) html += `<span class="kv">帧数 <b>${r.frames.length}</b></span>`;
+  const streaming = (phase === 'streaming' || phase === 'connecting' || phase === 'receiving');
+  if ((ep === 'official' || ep === 'compat')){
+    html += `<span style="flex:1"></span><button class="btn danger" id="btnStop" ${streaming ? '' : 'disabled'} title="调用 cancel 接口，并中止浏览器读取流">■ 停止生成</button>`;
+  }
+  st.innerHTML = html;
+  const bs = $('#btnStop'); if (bs) bs.onclick = () => stopGeneration(ep);
+
+  let out = '';
+  if (r.proxyError){
+    out += section('代理转发失败', `<div class="txt">${esc(r.proxyError)}</div><div class="muted small" style="margin-top:6px">这是本机代理连不上 BASE 时返回的提示（HTTP ${r.httpStatus}），不是 ReactCore 的业务响应。请检查 BASE 地址、网络或是否需要在测试环境内网机器上运行。</div>`, 'err');
+  } else if (r.error && !r.frames.length){
+    out += section('错误', `<div class="txt">${esc(r.error)}</div>`, 'err');
+  }
+
+  if (ep === 'official') out += renderOfficial(r);
+  else if (ep === 'compat') out += renderCompat(r);
+  else if (ep === 'cancel') out += renderCancel(r);
+  else if (ep === 'trace') out += renderTrace(r);
+  else if (ep === 'preview') out += renderPreview(r);
+  else if (ep === 'metrics') out += renderMetrics(r);
+  else if (ep === 'mcp') out += renderMcp(r);
+
+  body.innerHTML = out;
+  $$('[data-copy]', body).concat($$('[data-copy]', st)).forEach(b => b.onclick = () => copyText(b.dataset.copy, b));
+}
+
+function section(title, inner, cls = '', sub = '', actions = ''){
+  return `<div class="sec ${cls}"><div class="sh"><span>${esc(title)}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span>${actions}</span></div><div class="sb">${inner}</div></div>`;
+}
+function fold(title, inner, open = false){
+  return `<details class="fold" ${open ? 'open' : ''}><summary>${esc(title)}</summary><div class="sb">${inner}</div></details>`;
+}
+function emptyHint(s){ return `<span class="muted small">${esc(s)}</span>`; }
+
+function timelineHtml(r, labeler){
+  if (!r.frames.length) return emptyHint(r.phase === 'streaming' || r.phase === 'connecting' ? '等待第一帧…' : '没有收到 SSE 帧');
+  return `<ol class="timeline">` + r.frames.map((f, i) => {
+    const lab = labeler ? labeler(f) : {cls: f.kind || 'other', text: f.event};
+    let payload = f.data;
+    if (f.json !== undefined && f.json !== null && typeof f.json === 'object') payload = JSON.stringify(f.json);
+    return `<li><span class="tm">${fmtOffset(f.t)}</span><span class="hd"><span class="tag ${lab.cls}">${esc(lab.text)}</span>` +
+      `<span class="fid">${f.id !== undefined ? 'id: ' + esc(f.id) : '无 id'}</span></span><span class="pl">${esc(payload)}</span></li>`;
+  }).join('') + `</ol>`;
+}
+
+function cancelInfoHtml(r){
+  const c = r.cancelInfo;
+  if (!c) return '';
+  if (c.pending) return `<div class="cancel-result other">正在调用取消接口…</div>`;
+  if (c.error && !c.status) return `<div class="cancel-result other">取消请求：${esc(c.error)}</div>`;
+  const cls = c.status === 204 ? 's204' : (c.status === 400 || c.status === 404 ? 's404' : 'other');
+  return `<div class="cancel-result ${cls}">取消接口返回 <b>HTTP ${c.status}</b>：${esc(cancelMeaning(c.status))}${c.body ? `<div class="hdr-list">${esc(c.body)}</div>` : ''}</div>`;
+}
+
+function rawSseHtml(r){
+  return fold('原始 SSE', r.raw ? `<pre class="raw">${esc(r.raw)}</pre>` : emptyHint('（空）'), false);
+}
+
+function contentOrdered(list){
+  return list.slice().sort((a, b) => {
+    const na = Number(a.id), nb = Number(b.id);
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return a.seq - b.seq;
+  });
+}
+
+/* ---------------- 正式契约 ---------------- */
+function renderOfficial(r){
+  const v = r.view;
+  let out = '';
+  out += cancelInfoHtml(r);
+
+  // 最终答案
+  let finalInner, finalCls = 'final', finalTitle = '最终答案';
+  if (v.errorMsg !== null){
+    finalCls = 'err'; finalTitle = '错误（error 帧）';
+    finalInner = `<div class="final-answer">${esc(v.errorMsg)}</div>`;
+  } else if (v.done){
+    finalInner = `<div class="final-answer">${miniMd(v.done.answer ?? '')}</div><div class="muted small" style="margin-top:6px">来源：done 帧的 <code>answer</code>（完整答案）。content 分片只用于流式展示，不作最终答案。</div>`;
+  } else if (r.phase === 'cancelled'){
+    finalInner = emptyHint('已停止：取消后原流通常没有正常 done 帧，属预期行为。');
+  } else if (r.phase === 'streaming' || r.phase === 'connecting'){
+    finalInner = emptyHint('等待 done 帧…');
+  } else {
+    finalInner = emptyHint('流已结束，但没有收到 done 帧。HTTP 200 只表示流建立，业务可能失败或超时。');
+  }
+  out += section(finalTitle, finalInner, finalCls, '', v.done ? `<button class="btn small" data-copy="${esc(v.done.answer ?? '')}">复制</button>` : '');
+
+  // 时间线 + 分类面板
+  const tl = section('帧时间线', timelineHtml(r), '', '按到达顺序');
+  let panels = '';
+  panels += section('进度', v.progress.length ? `<ul class="progress-list">${v.progress.map(p => `<li>${esc(p.text)}</li>`).join('')}</ul>` : emptyHint('暂无 progress 帧'));
+  panels += section('思考', v.thinking ? `<div class="think-box">${esc(v.thinking)}</div>` : emptyHint('暂无 thinking 帧'), '', 'thinking 分片按到达顺序拼接');
+  const ordered = contentOrdered(v.content);
+  panels += section('回答流', ordered.length ? `<div class="answer-stream">${esc(ordered.map(c => c.text).join(''))}</div>` : emptyHint('暂无 content 帧'), '', 'content 分片按 id 排序，仅用于展示');
+  const tools = section('工具调用', toolsHtml(v.tools), '', 'tool_start / tool_end 按 toolUseId 配对');
+  out += tl + `<div class="panels">${panels}</div>` + tools;
+  out += rawSseHtml(r);
+  return out;
+}
+
+function toolsHtml(tools){
+  if (!tools.length) return emptyHint('暂无工具帧（工具帧出现与否取决于模型是否调用工具）');
+  return `<table class="grid"><thead><tr><th>工具</th><th>step</th><th>toolUseId</th><th>start (id)</th><th>end (id)</th><th>结果</th></tr></thead><tbody>` +
+    tools.map(t => {
+      let res;
+      if (t.endId === null) res = '<span class="wait-t">进行中</span>';
+      else if (t.success === true) res = '<span class="ok-t">成功</span>';
+      else if (t.success === false) res = '<span class="bad-t">失败</span>';
+      else res = '<span class="muted">—</span>';
+      return `<tr><td class="mono">${esc(t.tool ?? '')}</td><td>${esc(t.step ?? '')}</td><td class="mono">${esc(t.toolUseId ?? '')}</td><td class="mono">${t.startId !== null ? esc(t.startId) : '<span class="muted">—</span>'}</td><td class="mono">${t.endId !== null ? esc(t.endId) : '<span class="muted">—</span>'}</td><td>${res}</td></tr>`;
+    }).join('') + `</tbody></table>`;
+}
+
+/* ---------------- 兼容契约 ---------------- */
+function compatLabel(f){
+  const map = {progress:'progress:', thinking:'thinking:', finish:'finish:', answer:'答案分片', execution_terminal:'execution_terminal'};
+  return {cls: f.kind || 'other', text: map[f.kind] || f.event};
+}
+function renderCompat(r){
+  const v = r.view;
+  let out = '';
+  out += cancelInfoHtml(r);
+  let finalInner;
+  if (v.finishAnswer !== undefined){
+    finalInner = `<div class="final-answer">${miniMd(v.finishAnswer)}</div><div class="muted small" style="margin-top:6px">来源：finish 信封的 <code>data.data.readMessage</code>。裸文本答案分片只用于展示；execution_terminal 是控制事件，不拼进正文。</div>`;
+  } else if (v.finishError){
+    finalInner = `<div class="txt">${esc(v.finishError)}</div><pre class="raw" style="margin-top:6px">${esc(v.finishRaw)}</pre>`;
+  } else if (r.phase === 'cancelled'){
+    finalInner = emptyHint('已停止，未收到 finish 信封。');
+  } else if (r.phase === 'streaming' || r.phase === 'connecting'){
+    finalInner = emptyHint('等待 finish 信封…');
+  } else {
+    finalInner = emptyHint('流已结束，但没有收到 finish 信封。');
+  }
+  out += section('最终答案', finalInner, 'final', '', v.finishAnswer !== undefined ? `<button class="btn small" data-copy="${esc(v.finishAnswer)}">复制</button>` : '');
+
+  const tl = section('帧时间线', timelineHtml(r, compatLabel), '', '按到达顺序；id 即 traceId');
+  let panels = '';
+  panels += section('进度', v.progress.length ? `<ul class="progress-list">${v.progress.map(p => `<li>${esc(p.text)}</li>`).join('')}</ul>` : emptyHint('暂无 progress: 数据'));
+  panels += section('思考', v.thinking ? `<div class="think-box">${esc(v.thinking)}</div>` : emptyHint('暂无 thinking: 数据'));
+  panels += section('回答流', v.answerChunks.length ? `<div class="answer-stream">${esc(v.answerChunks.join(''))}</div>` : emptyHint('暂无裸文本答案分片'), '', '无前缀的裸文本，仅用于展示');
+  let termInner;
+  if (v.terminal){
+    const t = v.terminal;
+    const oc = t.outcome || '';
+    termInner = `<div class="stats">
+      <div class="stat"><div class="l">outcome</div><div class="v ${oc === 'SUCCEEDED' ? 'ok-t' : (oc ? 'bad-t' : '')}">${esc(oc || '—')}</div></div>
+      <div class="stat"><div class="l">reasonCode</div><div class="v">${esc(t.reasonCode ?? '—')}</div></div>
+      <div class="stat"><div class="l">traceId</div><div class="v mono" style="font-size:12px">${esc(t.traceId ?? '—')}</div></div></div>
+      <div class="muted small" style="margin-top:6px">控制事件，不拼进正文。模板实现仅发 SUCCEEDED / FAILED，TIMED_OUT 为协议预留。</div>`;
+  } else termInner = emptyHint('暂无 execution_terminal 帧');
+  panels += section('执行控制 execution_terminal', termInner);
+  out += tl + `<div class="panels">${panels}</div>`;
+  out += rawSseHtml(r);
+  return out;
+}
+
+/* ---------------- 取消 ---------------- */
+function statusMeaningTable(cur){
+  const rows = [[204, '已接受取消（traceId 命中活跃请求）', '空'], [400, 'traceId 缺失/空白', '空'], [404, 'traceId 未命中活跃请求（任务已结束或绑定已清理）', '空']];
+  return `<table class="grid status-table"><thead><tr><th>状态</th><th>含义</th><th>响应体</th></tr></thead><tbody>` +
+    rows.map(([s, m, b]) => `<tr><td class="${cur === s ? 'cur' : ''}"><b>${s}</b></td><td class="${cur === s ? 'cur' : ''}">${esc(m)}</td><td>${b}</td></tr>`).join('') + `</tbody></table>`;
+}
+function headersHtml(r){
+  if (!r.headers.length) return '';
+  return fold('响应头', `<div class="hdr-list">${r.headers.map(([k, v]) => esc(k + ': ' + v)).join('\n')}</div>`);
+}
+function renderCancel(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const s = r.httpStatus;
+  const cls = s === 204 ? 's204' : (s === 400 || s === 404 ? 's404' : 'other');
+  out += section('取消结果', `<div class="cancel-result ${cls}" style="font-size:15px"><b>HTTP ${s ?? '—'}</b>：${esc(cancelMeaning(s))}</div>
+    <div class="muted small" style="margin-top:8px">注意：204 只表示「接受」，不保证所有工作已退出；取消后原流通常关闭且<b>没有正常 done 帧</b>（实测原流停在 tool_end 即断），这是预期行为。</div>`);
+  out += section('状态码含义', statusMeaningTable(s));
+  if (r.text) out += section('响应体', `<pre class="raw">${esc(r.text)}</pre>`);
+  out += headersHtml(r);
+  return out;
+}
+
+/* ---------------- 通用：非流式 JSON ---------------- */
+function jsonBlock(r){
+  if (r.json !== undefined) return `<pre class="raw">${esc(JSON.stringify(r.json, null, 2))}</pre>`;
+  return r.text ? `<pre class="raw">${esc(r.text)}</pre>` : emptyHint('（无响应体）');
+}
+function springErrorExplain(r){
+  const j = r.json;
+  if (r.httpStatus === 404 && j && j.error === 'Not Found') return 'Spring Boot 默认 404 错误体：资源不存在或端点未注册（如预览开关未开）。';
+  if (r.httpStatus === 503 && j && j.message) return '503：依赖未就绪（如轨迹查询未配置数据源）。';
+  if (j && j.success === false && j.code) return '网关层错误体（如 GET 打 POST 接口、MCP 对外访问）。';
+  return '';
+}
+function cell(v){
+  if (v === null || v === undefined) return '<span class="muted">—</span>';
+  if (typeof v === 'object') return `<span class="mono">${esc(JSON.stringify(v))}</span>`;
+  return esc(v);
+}
+function objTable(arr){
+  if (!Array.isArray(arr) || !arr.length) return emptyHint('（空）');
+  const cols = [];
+  arr.forEach(o => { if (o && typeof o === 'object') Object.keys(o).forEach(k => { if (!cols.includes(k)) cols.push(k); }); });
+  if (!cols.length) return `<div class="block">${esc(JSON.stringify(arr, null, 2))}</div>`;
+  return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+    arr.map(o => `<tr>${cols.map(c => `<td>${cell(o ? o[c] : undefined)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
+}
+
+/* ---------------- 轨迹 ---------------- */
+function renderTrace(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  const ex = springErrorExplain(r);
+  if (r.phase === 'error'){
+    out += section(`HTTP ${r.httpStatus}`, `${ex ? `<div class="note warn">${esc(ex)}</div>` : ''}${jsonBlock(r)}
+      ${r.httpStatus === 404 ? '<div class="muted small">文档实测提示：测试环境该端点查 traceId 返回 404，但指标 reactcore.trace.written 有计数——排查时先确认 reactcore.db.url 是否指向实际落库实例，不要仅凭 404 判定链路失败。</div>' : ''}`, 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (j && typeof j === 'object'){
+    const stats = [
+      ['traceId', j.traceId], ['session_id', j.session_id], ['user_id', j.user_id], ['agent_code', j.agent_code],
+      ['end_reason', j.end_reason], ['steps', j.steps], ['tool_call_count', j.tool_call_count],
+      ['prompt_tokens', j.prompt_tokens], ['completion_tokens', j.completion_tokens],
+      ['duration_ms', j.duration_ms !== undefined ? j.duration_ms + ' ms' : undefined],
+    ].filter(([, v]) => v !== undefined);
+    let inner = `<div class="stats">${stats.map(([l, v]) => `<div class="stat"><div class="l">${esc(l)}</div><div class="v">${cell(v)}</div></div>`).join('')}</div>`;
+    inner += `<div style="margin-top:10px"><div class="muted small">query</div><div class="block">${esc(j.query ?? '')}</div></div>`;
+    inner += `<div style="margin-top:10px"><div class="muted small">reply（完整终答）</div><div class="block">${miniMd(j.reply ?? '')}</div></div>`;
+    out += section('轨迹概览', inner);
+    out += section('模型调用 modelCalls', objTable(j.modelCalls), '', '来自 lingxi_model_record');
+    out += section('工具调用 toolCalls', objTable(j.toolCalls), '', '来自 lingxi_tool_record');
+    if (j.messages_json !== undefined) out += fold('消息链 messages_json', Array.isArray(j.messages_json) ? objTable(j.messages_json) : `<div class="block">${esc(pretty(j.messages_json))}</div>`);
+    if (j.state !== undefined) out += fold('state', `<div class="block">${esc(JSON.stringify(j.state, null, 2))}</div>`);
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r), !(j && typeof j === 'object'));
+  out += headersHtml(r);
+  return out;
+}
+
+/* ---------------- 预览 ---------------- */
+function renderPreview(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  if (r.phase === 'error'){
+    const ex = springErrorExplain(r);
+    out += section(`HTTP ${r.httpStatus}`, `${ex ? `<div class="note warn">${esc(ex)}</div>` : ''}${r.httpStatus === 404 ? '<div class="note warn">预览开关默认关闭（reactcore.prompt-preview.enabled=true 才注册），当前测试环境未开启，返回 404 属预期。</div>' : ''}${jsonBlock(r)}`, 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (j && typeof j === 'object'){
+    out += section('概览', `<div class="stats">
+      <div class="stat"><div class="l">agentCode</div><div class="v">${cell(j.agentCode)}</div></div>
+      <div class="stat"><div class="l">mode</div><div class="v">${cell(j.mode)}</div></div>
+      <div class="stat"><div class="l">system 字符数</div><div class="v">${typeof j.system === 'string' ? j.system.length : '—'}</div></div></div>`);
+    out += section('最终系统提示词（system）', `<div class="block">${esc(j.system ?? '')}</div>
+      <div class="note info" style="margin-top:8px;margin-bottom:0"><code>system</code> 字段就是最终完整的系统提示词：reminders 已通过 ModelContext.applyReminders 幂等拼接进去。<b>下面的 reminders 只是来源清单，不要再手动拼一次。</b></div>`, '', '',
+      typeof j.system === 'string' ? `<button class="btn small" data-copy="${esc(j.system)}">复制</button>` : '');
+    if (Array.isArray(j.messages)){
+      out += section('messages（首轮模型所见）', j.messages.map(m => `<div style="margin-bottom:8px"><span class="tag other">${esc(m.role)}</span><div class="block" style="margin-top:4px">${esc(m.content ?? '')}</div></div>`).join(''));
+    }
+    out += section('片段 fragments', objTable(j.fragments));
+    const rem = j.reminders;
+    let remInner;
+    if (rem && typeof rem === 'object' && Object.keys(rem).length){
+      remInner = Object.entries(rem).map(([k, v]) => `<div style="margin-bottom:8px"><span class="tag thinking">${esc(k)}</span><div class="block" style="margin-top:4px">${esc(typeof v === 'string' ? v : JSON.stringify(v, null, 2))}</div></div>`).join('');
+    } else remInner = emptyHint('{}（base 模式下 reminders 为空）');
+    out += section('提醒来源清单 reminders', remInner + `<div class="muted small" style="margin-top:4px">仅用于核对哪段来自哪个 Hook，已包含在 system 中，勿重复拼接。</div>`);
+    if (Array.isArray(j.notes)) out += section('说明 notes', `<ul class="progress-list">${j.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`);
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r), false);
+  out += headersHtml(r);
+  return out;
+}
+
+/* ---------------- 指标 ---------------- */
+function renderMetrics(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  if (j && typeof j === 'object' && !Array.isArray(j)){
+    const rows = Object.entries(j);
+    out += section('指标', rows.length ? `<table class="grid"><thead><tr><th>指标名</th><th>值</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td><b>${cell(v)}</b></td></tr>`).join('')}</tbody></table>` : emptyHint('{}'), r.phase === 'error' ? 'err' : '');
+  } else {
+    out += section(`HTTP ${r.httpStatus}`, jsonBlock(r), r.phase === 'error' ? 'err' : '');
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r));
+  out += headersHtml(r);
+  return out;
+}
+
+/* ---------------- MCP ---------------- */
+function renderMcp(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  const stepName = r.step === 'list' ? '② tools/list' : '① initialize';
+  let inner = `<div class="stats">
+      <div class="stat"><div class="l">步骤</div><div class="v">${esc(stepName)}</div></div>
+      <div class="stat"><div class="l">HTTP</div><div class="v">${r.httpStatus ?? '—'}</div></div>`;
+  if (r.step === 'init'){
+    inner += `<div class="stat"><div class="l">响应头 Mcp-Session-Id</div><div class="v mono" style="font-size:12.5px">${r.mcpSession ? esc(r.mcpSession) : '<span class="muted">（无）</span>'}</div></div>`;
+  } else {
+    const sent = (r.req.headers || {})['Mcp-Session-Id'];
+    inner += `<div class="stat"><div class="l">请求头 Mcp-Session-Id</div><div class="v mono" style="font-size:12.5px">${sent ? esc(sent) : '<span class="muted">（未带）</span>'}</div></div>`;
+  }
+  if (j && j.result && j.result.serverInfo){
+    inner += `<div class="stat"><div class="l">serverInfo</div><div class="v mono" style="font-size:12.5px">${esc(j.result.serverInfo.name || '')} ${esc(j.result.serverInfo.version || '')}</div></div>`;
+    inner += `<div class="stat"><div class="l">protocolVersion</div><div class="v mono" style="font-size:12.5px">${esc(j.result.protocolVersion || '')}</div></div>`;
+  }
+  inner += `</div>`;
+  if (r.step === 'init' && r.mcpSession) inner += `<div class="note info" style="margin-top:8px;margin-bottom:0">已保存 Mcp-Session-Id，第 ② 步 tools/list 会自动带上该请求头。</div>`;
+  if (r.httpStatus === 403 && j && j.error === 'mcp endpoint is loopback-only'){
+    inner += `<div class="note warn" style="margin-top:8px;margin-bottom:0"><b>403：mcp endpoint is loopback-only</b> —— MCP 自环端点只允许本机访问，经网关对外调用被拒绝是安全设计，不是故障。请在应用所在机器上用 127.0.0.1 调用。</div>`;
+  }
+  out += section('MCP 调用结果', inner, r.phase === 'error' ? 'err' : '');
+
+  if (r.step === 'list' && j && j.result && Array.isArray(j.result.tools)){
+    out += section('工具列表 tools', objTable(j.result.tools.map(t => ({name: t.name, description: t.description, inputSchema: t.inputSchema}))), '', `${j.result.tools.length} 个`);
+  }
+  if (r.frames.length){
+    out += section('SSE 帧', timelineHtml(r), '', '响应为 text/event-stream');
+    out += rawSseHtml(r);
+  } else {
+    out += section('响应体（格式化）', jsonBlock(r));
+  }
+  out += headersHtml(r);
+  return out;
+}
+
+/* =====================================================================
+ * 顶栏：环境 / BASE
+ * ===================================================================== */
+function detectEnv(base){
+  for (const [k, v] of Object.entries(ENVS)) if (v === base) return k;
+  return 'custom';
+}
+function initTop(){
+  try {
+    const saved = localStorage.getItem('reactcore.base');
+    if (saved) state.base = saved;
+  } catch(e){}
+  state.env = detectEnv(state.base);
+  $('#envSel').value = state.env;
+  $('#baseInput').value = state.base;
+  $('#envSel').onchange = e => {
+    const k = e.target.value;
+    state.env = k;
+    if (ENVS[k]) { state.base = ENVS[k]; $('#baseInput').value = state.base; }
+    persistBase();
+    renderForm();
+  };
+  $('#baseInput').oninput = e => {
+    state.base = e.target.value;
+    state.env = detectEnv(state.base.trim().replace(/\/+$/, ''));
+    $('#envSel').value = state.env;
+    persistBase();
+    renderCurl();
+  };
+}
+function persistBase(){ try { localStorage.setItem('reactcore.base', state.base); } catch(e){} }
+
+function renderAll(){ renderEpList(); renderForm(); renderResp(); }
+
+initTop();
+renderAll();
+</script>
+</body>
+</html>
