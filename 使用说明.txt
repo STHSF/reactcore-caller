@@ -2,7 +2,7 @@ ReactCore 可视化调用页面 —— 使用说明
 ======================================================================
 
 一、这是什么
-  一个用来「调用」ReactCore（znkf-agent-template）8 个接口的网页，并带一个 Chatbot 对话界面：
+  一个用来「调用」ReactCore（znkf-agent-template）11 个接口的网页，并带一个 Chatbot 对话界面：
   左侧选接口 → 中间填参数（已预填接口文档里的样例值）→ 点「调用」→ 右侧实时展示响应。
   页面由本目录下的 server.py 提供，server.py 同时充当本机转发代理。
 
@@ -40,15 +40,18 @@ ReactCore 可视化调用页面 —— 使用说明
   避免本机代理导致内网请求 502。
 
 五、页面功能（「接口调试」标签；「对话 / Chatbot」标签见第九节）
-  左侧「接口一览」共 8 个接口：
-    1. POST /api/agent/chat          正式契约（SSE）
-    2. POST /api/agent/chat/compat   兼容契约（SSE）
-    3. POST /api/agent/chat/cancel   取消活跃请求
-    4. GET  /api/agent/trace/{traceId}  完整轨迹
-    5. GET  /internal/prompt/preview 提示词组装预览（默认关，当前测试环境未开启，404 属预期）
-    6. GET  /internal/react-metrics  运行时指标快照
-    7. GET  /internal/sessions       会话目录（需数据源，否则 503）
-    8. POST /mcp/{group}             MCP 自环端点（refer/data/aux/methods）
+  左侧「接口一览」共 11 个接口：
+    1. POST /api/agent/chat              正式契约（SSE）
+    2. POST /api/agent/chat/compat       兼容契约（SSE）
+    3. POST /api/agent/chat/cancel       取消活跃请求
+    4. GET  /api/agent/trace/{traceId}   完整轨迹
+    5. GET  /api/agent/trace/{traceId}/sft  微调样本 JSONL（新增）
+    6. GET  /internal/prompt/preview     提示词组装预览（默认关，当前测试环境未开启，404 属预期）
+    7. GET  /internal/react-metrics      运行时指标快照
+    8. GET  /internal/sessions           会话目录（需数据源，否则 503）
+    9. GET  /internal/agents             agent 目录（新增；文档正文无字段样例）
+   10. POST/GET /internal/feedback       调试台反馈（新增；文档正文无字段样例）
+   11. POST /mcp/{group}                 MCP 自环端点（refer/data/aux/methods）
 
   正式契约（SSE）右侧展示：
     - 状态行：HTTP 状态码、流式接收中 / 已结束 / 已停止 / 错误、traceId、耗时、帧数
@@ -73,7 +76,9 @@ ReactCore 可视化调用页面 —— 使用说明
 
   轨迹 / 预览 / 指标 / 会话目录：格式化 JSON + 关键字段的结构化展示
         （轨迹：query、reply、steps、tokens、duration、modelCalls、toolCalls、messages（OpenAI 风格）；
-          轨迹可带 extras=keep|drop；drop 时 messages 不含 name/is_error/image_count；
+          轨迹可带 extras=keep|drop，以及 full=true|false；full=true 追加 rounds[]，不返回已删除的 messagesFull；
+          有引用时展示 refer 与 referList；drop 时 messages 不含 name/is_error/image_count；
+          微调样本：JSONL 逐行展开，可复制 / 下载；503 空体与文档里另一份带 message 的 503 都有 mock 场景；
           预览：system 即最终完整系统提示词，reminders 只是来源清单，不要再拼一次；
           指标：指标名 / 值；
           会话目录：total、sessions 表、notes；503 表示未配置数据源）。
@@ -110,7 +115,7 @@ ReactCore 可视化调用页面 —— 使用说明
   mock-data/       本地 mock 调试数据样例文件（见第十三节）
 
 九、对话 / Chatbot 界面
-  页面顶部有两个标签：「接口调试」（原来的 7 个接口调试页）和「对话 / Chatbot」。
+  页面顶部有两个标签：「接口调试」（11 个接口）和「对话 / Chatbot」。评测体系在 eval.html，不在本页标签里。
   点「对话 / Chatbot」进入对话界面；也可以直接打开 http://127.0.0.1:8788/#chat 。
   两个界面共用顶部的「环境 / BASE」选择和本机代理。
 
@@ -127,7 +132,15 @@ ReactCore 可视化调用页面 —— 使用说明
      - sessionId（预填文档样例 deploy-check-1，可点「换一个」重新生成）、userId（ops）
      - agentCode / agentId：lingxi 或 lingxi-guard（lingxi-guard 会按红线拒答通识类问题，属预期）
      - systemPrompt（可选）、skills（可选，逗号分隔或 JSON 数组）
-     - 兼容契约另有 channel（handover）和 extend（{"max_rounds":3}）
+     - 正式契约另有 profile：thinking、historyMode、historyTurns、maxSteps、modelId、showThinking。
+       留空的键不发送。不要为了“未指定”去传 maxSteps=0（0 是直答）。
+       thinking：off 关思考，low 精简（合规不稳），不传或 medium 为默认，high 只加深提示词、不能承诺更准。
+       historyMode：pairs 只回放问答对，full 重发完整工具链。不传则跟随渠道 / agent / 全局
+       （内核缺省 pairs；文档写明各环境 yml 已配 history-mode: full）。
+       historyTurns：留空跟随配置，0 表示本轮不加载历史。
+       showThinking 文档只列了字段名、没给取值，页面按 true/false 发送。
+     - 兼容契约没有 profile。另有 channel（handover）和 extend（{"max_rounds":3}）。
+       extend.max_rounds 由服务端映射为 profile.maxSteps。
      - 兼容契约的请求体没有顶层 sessionId，页面会把 sessionId 放进 extend.sessionId；
        填了 skills / systemPrompt 时分别放进 extend.skills / extend.systemPrompt。
      - 选中「本地 mock」时，会出现 mock 演示选项：慢速回放（便于点停止）、正式契约最后一帧改为 error。
@@ -187,6 +200,8 @@ ReactCore 可视化调用页面 —— 使用说明
        prompt_tokens、completion_tokens、duration_ms、query、reply、modelCalls，以及响应中的其他字段
        （如 state、messages_json）和轨迹原始 JSON。
        若轨迹中的 session_id / user_id / agent_code 与本轮发送的值不同，会显示「与本轮请求不一致」提示。
+       若响应带 refer / referList、profile、rounds（勾选「查询轨迹时附带 full=true」才会要 rounds），
+       也会展示。messagesFull 已从契约删除，若响应仍带该字段会提示。
 
   4) 本地 mock 与轨迹
      - mock 会记录每一轮对话的 traceId，按该轮请求和回放中实际发出的 tool_end 生成轨迹：
@@ -395,7 +410,8 @@ ReactCore 可视化调用页面 —— 使用说明
      一旦出现真正的答案文字，思考过程仍按原来的规则自动收起。最终答案（done.answer / finish 信封）与原始 SSE 不受影响。
 
 十八、样本沉淀（观测基建第 1 步）
-  1) 第三个标签「样本沉淀」：把 Chatbot 每一轮对话沉淀成本地样本，供后续 Case 池、离线评测、在线监控使用。
+  以下第十八节到第二十二节描述的是评测页 eval.html，不是调用页上的标签。
+  1) 评测页中的「样本沉淀」：把 Chatbot 每一轮对话沉淀成本地样本，供后续 Case 池、离线评测、在线监控使用。
      本步只做样本落盘、列表筛选、详情查看、汇总数字与导出；不做趋势图、告警、Case 池、评测集。
   2) 何时保存：对话 / Chatbot 每一轮结束（成功 done、失败 error、停止 stopped）后自动 POST 到本机
      /__api__/samples，由 server.py 写入项目目录 data/samples.json。刷新页面或重启 server.py 后样本仍在。
@@ -474,3 +490,46 @@ ReactCore 可视化调用页面 —— 使用说明
      拒答/答非所问不硬判意图识别。
   4) Case 回流：已归因且未忽略的 Case 可单条/批量加入指定评测集；按 sourceId 去重；条目保留 Case id。
   5) 未改变：原有标签行为；离线评测回归对比默认仍为基线较早、本次较新。
+
+二十三、接口文档更新（11 个接口，2026-12-15）
+  评测体系仍在 eval.html。调用页只有「接口调试」和「对话 / Chatbot」，以及指向评测页的链接。
+
+  1) 新增
+     - GET /api/agent/trace/{traceId}/sft
+       200：text/plain;charset=UTF-8 的 JSONL，Content-Disposition 为附件 sft-{traceId}.jsonl。
+       每模型调用一行，messages 与 tools 平级，__meta__ 含 traceId / turnNo / step，可带 prefixSource。
+       extras=keep|drop 只影响 messages 里的扩展字段。失败重试（metadata.success=false）不出现在文件里。
+       无配对行 404。未配数据源：正文写 503 空体；后面又给了一份带 message 的 503 JSON。页面两种都能看，默认 mock 用空体。
+     - GET /internal/agents
+       接口一览：编码 + 展示名，需数据源否则 503。正文没有参数和响应样例。
+       mock 用 agentCode / name 演示，页面上写明这不是契约。
+     - POST/GET /internal/feedback
+       接口一览：赞/踩/问题，需数据源否则 503。正文没有字段。
+       调试页的 vote / issue 只是占位，可以改成任意 JSON 再发给真实后端。
+
+  2) 正式契约 profile（样例 curl 仍不带 profile；留空就不传）
+     - thinking：off / low / medium / high。high 不能当成“更准”。low 合规不稳。
+     - historyMode：pairs / full。不传则跟随渠道、agent、全局。内核缺省 pairs；文档写各环境 yml 已配 full。
+     - historyTurns：整数。留空跟随配置，0 表示本轮不加载历史。
+     - maxSteps：留空是未指定。显式 0 才是直答。只填 thinking 时不会顺带传 maxSteps=0。
+     - modelId、showThinking：showThinking 文档没给取值，页面按布尔发送。
+     对话页的正式契约使用同一组字段。兼容契约没有 profile，仍用 extend.max_rounds。
+
+  3) 完整轨迹
+     - 查询参数 full。默认 false，不带 rounds。true 时追加 rounds[]，modelCalls 可含 tools 与 metadata。
+     - messagesFull 已删除。
+     - 有引用块时多 refer 与 referList[{index,title,content}]。无引用时 referList 不出现。
+     - 输出边界仍是 reasoning_content，不再出现 thinking 字段。
+     对话页可以勾选「查询轨迹时附带 full=true」。
+
+  4) 未改行为的部分
+     SSE 帧类型、取消的 204/400/404 空体、预览的 system 已含 reminders、指标只有 reactcore.trace.written、
+     会话目录字段、MCP 仅本机（对外 403 loopback-only）与当前文档一致，调用方式没改。
+     兼容契约 execution_terminal 仍只按模板的 SUCCEEDED / FAILED 理解，TIMED_OUT 是预留。
+
+  5) 文档写了、这个页面做不到的
+     - agent 目录和反馈的真实字段：正文没有，页面不能当成已经对齐。
+     - SFT 的「503 空体」和后面那份带 message 的 503，文档自己不一致。
+     - historyMode / thinking 的渠道、agent、全局优先级是服务端的，页面只负责把请求里的 profile 送出去，并在轨迹里展示服务端返回的字段。
+     - 思考档位在模型网关上的实际效果（enable_thinking、reasoning_effort）要在部署环境里看，mock 不会真的改模型。
+     - 预览接口默认关；MCP 发现数要看应用启动日志；429 / 406 只有状态码约定，没有示例报文。

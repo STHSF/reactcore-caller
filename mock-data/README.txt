@@ -41,6 +41,11 @@ state / messages_json / modelCalls 的时间为 mock 补全的模拟内容。
   sessions_200.json              会话目录文档样例（total=2，sessions 仅列 dbg-verify 一条）。场景 doc。
   sessions_empty.json            空数据：total=0、sessions=[]、notes=["无会话数据或数据源不可读"]。场景 empty。
   sessions_503.json              503 {"message": "会话目录查询未启用：未配置数据源"}。场景 503。
+  sft_doc.jsonl                  微调样本 JSONL。第 1 行按文档示例；第 2 行 tool 消息带 name/is_error，用来看 extras=drop。
+                                 {{TRACE_ID}} 回放时替换。文档没有把这两行写成完整文件，长文本仍用省略。
+  agents_200.json                GET /internal/agents 的 mock。文档没有响应样例，字段按「编码+展示名」编写。
+  agents_503.json                agent 目录 503。文档没给响应体，message 按同类接口的写法补。
+  feedback_503.json              反馈接口 503。同样是 mock 补的 message，不是文档原文。
 
 轨迹 extras=drop：mock 会从 messages[] 去掉 name / is_error / image_count；extras=keep 或省略则保留。
 对话轮次轨迹字段名为 messages（不再使用 messages_json）；assistant.tool_calls 为 OpenAI 风格；

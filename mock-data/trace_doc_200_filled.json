@@ -1,5 +1,5 @@
 {
-  "_mock说明": "mock 补全：以文档成功结构为骨架，把文档里用 \"...\" 省略的内容补成可读的调试文本；messages 为 OpenAI Chat Completions 风格；所有补全内容均为 mock 模拟，不是真实库里的数据。",
+  "_mock说明": "mock 补全：以文档成功结构为骨架，把文档里用 \"...\" 省略的内容补成可读的调试文本；messages 为 OpenAI Chat Completions 风格。另按 2026-12-14/15 文档补了 profile.historyMode、state 里的 conversation.historyMode / conversation.chainTurns，以及 refer / referList。这些补全都是 mock 模拟，不是真实库里的数据。不带 full=true 时不含 rounds，也不含已删除的 messagesFull。",
   "traceId": "01M9CV8JBY78330VX0NY1W4V7M",
   "session_id": "resp-demo",
   "user_id": "ops",
@@ -12,12 +12,25 @@
   "prompt_tokens": 12345,
   "completion_tokens": 2345,
   "duration_ms": 8765,
+  "profile": {
+    "historyMode": "full"
+  },
   "state": {
     "mcp.loaded": [
       "lingxi-refer-*"
     ],
-    "mock.note": "mock 补全：state 其余内容为模拟"
+    "conversation.historyMode": "full",
+    "conversation.chainTurns": 1,
+    "mock.note": "mock 补全：state 其余内容为模拟。conversation.historyMode / conversation.chainTurns 按文档「轨迹可见字段」补上，不是真实库数据。"
   },
+  "refer": "[START_REFERENCE]\n[1] lingxi-refer-knowledge_search·贵州茅台2025财务\n【mock】营收与净利润保持增长。\n[END_REFERENCE]",
+  "referList": [
+    {
+      "index": 1,
+      "title": "lingxi-refer-knowledge_search·贵州茅台2025财务",
+      "content": "【mock】营收与净利润保持增长。"
+    }
+  ],
   "messages": [
     {
       "role": "system",

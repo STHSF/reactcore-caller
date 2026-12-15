@@ -10,6 +10,7 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
 工作方式：
   - GET  /                返回 index.html 等静态文件
   - *    /__proxy__/<路径> 转发到请求头 X-Upstream-Base 指定的 BASE + <路径>
+                     （不按接口白名单过滤，文档里的 11 个 ReactCore 路径都会原样转发）
   - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
   - *    /__api__/cases…   本机 Case 池读写（落盘到 data/cases.json）
   - *    /__api__/evals…   本机离线评测读写（落盘到 data/evals.json）

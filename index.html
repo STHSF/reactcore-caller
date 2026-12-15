@@ -33,7 +33,7 @@ code,.mono{font-family:var(--mono)}
 .proxy-note b{color:var(--text)}
 
 /* ---------- 主体三栏 ---------- */
-.layout{display:grid;grid-template-columns:276px minmax(330px,400px) minmax(0,1fr);gap:14px;padding:14px;flex:1;align-items:start}
+.layout{display:grid;grid-template-columns:300px minmax(340px,440px) minmax(0,1fr);gap:14px;padding:14px;flex:1;align-items:start}
 @media (max-width:1180px){.layout{grid-template-columns:250px 1fr}.resp-col{grid-column:1/-1}}
 @media (max-width:760px){.layout{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
@@ -44,10 +44,10 @@ code,.mono{font-family:var(--mono)}
 .ep-list li{display:flex;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;align-items:flex-start;border:1px solid transparent}
 .ep-list li:hover{background:#f6f8fc}
 .ep-list li.active{background:var(--brand-bg);border-color:#cfd9ff}
-.ep-num{flex:none;width:22px;height:22px;border-radius:6px;background:#e9edf5;color:#4b5568;display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:1px}
+.ep-num{flex:none;width:26px;height:22px;border-radius:6px;background:#e9edf5;color:#4b5568;display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:1px}
 .ep-list li.active .ep-num{background:var(--brand);color:#fff}
 .ep-title{font-weight:600;font-size:13.5px}
-.ep-path{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+.ep-path{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:normal;word-break:break-all}
 .ep-list li > span:last-child{min-width:0}
 .ep-path .m{margin-right:5px}
 .m{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:700;padding:0 5px;border-radius:4px;margin-right:4px;vertical-align:1px}
@@ -179,6 +179,7 @@ table.grid td.mono,table.grid td .mono{font-family:var(--mono);font-size:12px}
 .ok-t{color:var(--ok);font-weight:600}.bad-t{color:var(--err);font-weight:600}.wait-t{color:var(--warn);font-weight:600}
 
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.stats .stat.wide{grid-column:span 2}
 .stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fbfcfe}
 .stat .l{font-size:11.5px;color:var(--muted)}
 .stat .v{font-size:15px;font-weight:650;word-break:break-word}
@@ -745,7 +746,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   <nav class="card">
     <h2>接口一览</h2>
     <ul class="ep-list" id="epList"></ul>
-    <div class="side-help">SSE 接口：HTTP 200 只表示流已建立，业务仍可能失败；最终答案以 <code>done.answer</code> / <code>finish</code> 信封为准。</div>
+    <div class="side-help">SSE 接口：HTTP 200 只表示流已建立，业务仍可能失败；最终答案以 <code>done.answer</code> / <code>finish</code> 信封为准。预览的 <code>system</code> 已含 reminders，不要再拼一次。状态码：400 入参非法，404 未命中或端点未注册，406 Not Acceptable，503 依赖未就绪，429 限流（看 Retry-After，不要无条件重试业务 POST）。<code>health</code> / <code>list</code> / <code>info</code> 是模板工程入口，不属于本内核。</div>
   </nav>
 
   <!-- 中：请求表单 -->
@@ -796,7 +797,42 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
         <div class="field" id="chatChannelField"><label><span class="k">channel</span><span class="opt">兼容契约</span></label><input type="text" id="chatChannel" spellcheck="false"></div>
         <div class="field"><label><span class="k">systemPrompt</span><span class="opt">可选，显式优先</span></label><textarea id="chatSystem" rows="2" placeholder="留空则使用 agent 配置的系统提示词"></textarea></div>
         <div class="field"><label><span class="k">skills</span><span class="opt">可选，逗号分隔或 JSON 数组</span></label><input type="text" id="chatSkills" spellcheck="false" placeholder="例如 skill_a, skill_b"></div>
+        <details class="field" id="chatProfileBox">
+          <summary style="cursor:pointer;font-weight:600">profile 执行参数（留空则不传）</summary>
+          <div class="hint" id="chatProfileHint"></div>
+          <div class="field"><label><span class="k">thinking</span><span class="opt">思考档位</span></label>
+            <select id="chatThinking">
+              <option value="">不传（默认档）</option>
+              <option value="off">off 关思考</option>
+              <option value="low">low 精简思考</option>
+              <option value="medium">medium</option>
+              <option value="high">high 仅提示词加深</option>
+            </select>
+          </div>
+          <div class="field"><label><span class="k">historyMode</span><span class="opt">跨轮历史形态</span></label>
+            <select id="chatHistoryMode">
+              <option value="">不传（跟随渠道 / agent / 全局）</option>
+              <option value="pairs">pairs 只回放问答对</option>
+              <option value="full">full 重发完整消息链</option>
+            </select>
+          </div>
+          <div class="row2">
+            <div class="field"><label><span class="k">historyTurns</span><span class="opt">整数，留空不传</span></label><input type="text" id="chatHistoryTurns" spellcheck="false" placeholder="0 = 本轮不加载历史"></div>
+            <div class="field"><label><span class="k">maxSteps</span><span class="opt">留空不传</span></label><input type="text" id="chatMaxSteps" spellcheck="false" placeholder="显式 0 才是直答"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label><span class="k">modelId</span><span class="opt">可选</span></label><input type="text" id="chatModelId" spellcheck="false" placeholder="留空不传"></div>
+            <div class="field"><label><span class="k">showThinking</span><span class="opt">文档未给取值</span></label>
+              <select id="chatShowThinking">
+                <option value="">不传</option>
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+            </div>
+          </div>
+        </details>
         <div class="field" id="chatExtendField"><label><span class="k">extend</span><span class="opt">兼容契约，JSON 对象</span></label><textarea id="chatExtend" rows="2" spellcheck="false"></textarea></div>
+        <label class="mock-scn" id="chatTraceFullField"><input type="checkbox" id="chatTraceFull"> 查询轨迹时附带 full=true（微调视图 rounds[]）</label>
         <div class="chat-mock" id="chatMockOpts" hidden>
           <div>本地 mock 演示选项</div>
           <label class="mock-scn" for="chatMockScenario">调试场景</label>
@@ -823,7 +859,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
         <b>思考</b>：正式契约 <code>thinking</code> 帧 / 兼容契约 <code>thinking:</code> 前缀，流式时展开，开始回答后自动收起（可手动展开）。<br>
         <b>工具调用</b>：<code>tool_start</code> / <code>tool_end</code> 按 <code>toolUseId</code> 配对，显示状态与耗时。<br>
         <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。<br>
-        <b>轨迹 toolCalls</b>：每轮结束后按本轮 traceId 调 <code>GET /api/agent/trace/{traceId}</code>，展示轨迹里的 <code>toolCalls</code>；404 会间隔重试，最多 3 次。
+        <b>轨迹 toolCalls</b>：每轮结束后按本轮 traceId 调 <code>GET /api/agent/trace/{traceId}</code>，展示轨迹里的 <code>toolCalls</code>；404 会间隔重试，最多 3 次。勾选 full=true 时响应会多 <code>rounds[]</code>。<code>refer</code> / <code>referList</code>、<code>profile.historyMode</code> 有则展示。契约已删除 <code>messagesFull</code>。
       </div>
     </details>
   </aside>
@@ -860,14 +896,17 @@ const ENVS = {
   mock: 'http://127.0.0.1:18080',
 };
 const ENDPOINTS = [
-  {id:'official', n:1, method:'POST', path:'/api/agent/chat',           title:'正式契约（SSE）',   desc:'主入口。首帧 accepted 给出 traceId；终帧 done.answer 为完整答案。'},
-  {id:'compat',   n:2, method:'POST', path:'/api/agent/chat/compat',    title:'兼容契约（SSE）',   desc:'旧前端格式。只有 event: message，data 为裸文本按前缀区分；最终答案取 finish 信封的 data.data.readMessage。'},
-  {id:'cancel',   n:3, method:'POST', path:'/api/agent/chat/cancel',    title:'取消活跃请求',     desc:'前端「停止生成」时调用。只有状态码、无响应体：204 已接受 / 400 traceId 缺失 / 404 未命中活跃请求。'},
-  {id:'trace',    n:4, method:'GET',  path:'/api/agent/trace/{traceId}',title:'完整轨迹（只读）', desc:'一轮 run 的会话快照、消息链、模型调用与工具调用明细。需数据源，否则 503。'},
-  {id:'preview',  n:5, method:'GET',  path:'/internal/prompt/preview',  title:'提示词组装预览',   desc:'干跑：不读历史、不调 LLM。需开关 reactcore.prompt-preview.enabled=true（默认关），当前测试环境未开启。'},
-  {id:'metrics',  n:6, method:'GET',  path:'/internal/react-metrics',   title:'运行时指标快照',   desc:'键为指标名、值为计数。开关 reactcore.metrics.endpoint.enabled=true（dev 已开）。'},
-  {id:'sessions', n:7, method:'GET',  path:'/internal/sessions',        title:'会话目录',         desc:'服务端会话目录（debug-ui 会话列表）。需数据源，否则 503。只读、零鉴权（网关限源）。'},
-  {id:'mcp',      n:8, method:'POST', path:'/mcp/{group}',              title:'MCP 自环端点',     desc:'四域 refer/data/aux/methods。仅本机（127.0.0.1）可达；经网关对外调用返回 403 是安全设计，不是故障。'},
+  {id:'official', n:1,  method:'POST',     path:'/api/agent/chat',              title:'正式契约（SSE）',   desc:'主入口。请求体含 query，以及可选的 sessionId、userId、agentCode、systemPrompt、skills、extensions、profile（maxSteps / modelId / showThinking / thinking / historyMode / historyTurns）。首帧 accepted 给出 traceId；终帧 done.answer 为完整答案。'},
+  {id:'compat',   n:2,  method:'POST',     path:'/api/agent/chat/compat',       title:'兼容契约（SSE）',   desc:'旧前端格式。只有 event: message，data 为裸文本按前缀区分；最终答案取 finish 信封的 data.data.readMessage。extend.max_rounds 映射为 profile.maxSteps。'},
+  {id:'cancel',   n:3,  method:'POST',     path:'/api/agent/chat/cancel',       title:'取消活跃请求',     desc:'前端「停止生成」时调用。只有状态码、无响应体：204 已接受 / 400 traceId 缺失 / 404 未命中活跃请求。'},
+  {id:'trace',    n:4,  method:'GET',      path:'/api/agent/trace/{traceId}',   title:'完整轨迹（只读）', desc:'一轮 run 的会话快照、消息链、模型调用与工具调用明细。extras=keep|drop；full=true 追加 rounds[]。需数据源，否则 503。'},
+  {id:'sft',      n:5,  method:'GET',      path:'/api/agent/trace/{traceId}/sft', title:'微调样本 JSONL', desc:'服务端权威的微调样本导出。200 为 text/plain JSONL 附件。无配对行 404；未配数据源时文档写 503 空体。'},
+  {id:'preview',  n:6,  method:'GET',      path:'/internal/prompt/preview',     title:'提示词组装预览',   desc:'干跑：不读历史、不调 LLM。需开关 reactcore.prompt-preview.enabled=true（默认关），当前测试环境未开启。'},
+  {id:'metrics',  n:7,  method:'GET',      path:'/internal/react-metrics',      title:'运行时指标快照',   desc:'键为指标名、值为计数。当前仅 reactcore.trace.written。开关 reactcore.metrics.endpoint.enabled=true（dev 已开）。'},
+  {id:'sessions', n:8,  method:'GET',      path:'/internal/sessions',           title:'会话目录',         desc:'服务端会话目录（debug-ui 会话列表）。需数据源，否则 503。只读、零鉴权（网关限源）。'},
+  {id:'agents',   n:9,  method:'GET',      path:'/internal/agents',             title:'agent 目录',       desc:'agent 编码与展示名，供 debug-ui 下拉。需数据源，否则 503。文档正文没有请求参数和响应样例。'},
+  {id:'feedback', n:10, method:'POST/GET', path:'/internal/feedback',           title:'调试台反馈',       desc:'赞/踩/问题，写入 agent_feedback。需数据源，否则 503。文档正文没有请求体和响应字段。'},
+  {id:'mcp',      n:11, method:'POST',     path:'/mcp/{group}',                 title:'MCP 自环端点',     desc:'四域 refer/data/aux/methods。仅本机（127.0.0.1）可达；经网关对外调用返回 403 是安全设计，不是故障。'},
 ];
 
 const SAMPLE = {
@@ -876,14 +915,18 @@ const SAMPLE = {
 };
 
 /* 每个接口的表单值（预填文档样例） */
+const SFT_TRACE = '01M9CV8JBY78330VX0NY1W4V7M';
 const forms = {
-  official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', mockSlow:false, mockError:false, mockScenario:''},
+  official: {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', maxSteps:'', modelId:'', showThinking:'', thinking:'', historyMode:'', historyTurns:'', mockSlow:false, mockError:false, mockScenario:''},
   compat:   {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}', mockSlow:false, mockScenario:''},
   cancel:   {traceId: SAMPLE.officialTrace, mockScenario:''},
-  trace:    {traceId: SAMPLE.officialTrace, extras: '', mockScenario:''},
+  trace:    {traceId: SAMPLE.officialTrace, extras: '', full: '', mockScenario:''},
+  sft:      {traceId: SFT_TRACE, extras: '', mockScenario:''},
   preview:  {agentCode: 'lingxi', query: '水沸腾多少度', system: '', skills: '', mode: 'base', mockDisabled:false, mockScenario:''},
   metrics:  {mockScenario:''},
   sessions: {userId: '', limit: '30', mockScenario:''},
+  agents:   {mockScenario:''},
+  feedback: {method:'GET', body:'{\n  "traceId": "01M9CV8JBY78330VX0NY1W4V7M",\n  "vote": "down",\n  "issue": "回答没有引用出处"\n}', mockScenario:''},
   mcp:      {group: 'refer', sessionId: '', mockGateway:false, mockScenario:'',
              initBody: JSON.stringify({jsonrpc:'2.0', id:1, method:'initialize', params:{protocolVersion:'2025-03-26', capabilities:{}, clientInfo:{name:'ops', version:'1'}}}, null, 2),
              listBody: JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/list', params:{}}, null, 2)},
@@ -993,12 +1036,15 @@ function respHeaders(resp){
 /* =====================================================================
  * 左侧接口列表
  * ===================================================================== */
+function methodHtml(method){
+  return String(method).split('/').map(m => `<span class="m ${esc(m.toLowerCase())}">${esc(m)}</span>`).join('');
+}
 function renderEpList(){
   $('#epList').innerHTML = ENDPOINTS.map(e => `
     <li data-ep="${e.id}" class="${e.id === state.ep ? 'active' : ''}">
       <span class="ep-num">${e.n}</span>
       <span><div class="ep-title">${esc(e.title)}</div>
-      <div class="ep-path"><span class="m ${e.method.toLowerCase()}">${e.method}</span>${esc(e.path)}</div></span>
+      <div class="ep-path">${methodHtml(e.method)}${esc(e.path)}</div></span>
     </li>`).join('');
   $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; renderAll(); });
 }
@@ -1020,6 +1066,10 @@ function field(label, key, opts = {}){
   }
   return `<div class="field" data-field="${key}"><label><span class="k">${esc(label)}</span>${req}${opts.labelNote ? `<span class="opt">${esc(opts.labelNote)}</span>` : ''}</label>${ctl}${opts.hint ? `<div class="hint">${opts.hint}</div>` : ''}</div>`;
 }
+function selectField(key, label, options, hint){
+  const v = forms[state.ep][key] ?? '';
+  return `<div class="field" data-field="${key}"><label><span class="k">${esc(label)}</span><span class="opt">可选</span></label><select data-k="${key}">${options.map(([val, lab]) => `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+}
 
 function latestTraceBtn(target){
   const t = state.latestTrace.official || state.latestTrace.compat;
@@ -1035,7 +1085,8 @@ function mockOpts(items){
 function renderForm(){
   const ep = ENDPOINTS.find(e => e.id === state.ep);
   $('#formTitle').textContent = `${ep.n}. ${ep.title}`;
-  $('#formPath').innerHTML = `<span class="m ${ep.method.toLowerCase()}">${ep.method}</span>${esc(ep.path)}`;
+  const shownMethod = state.ep === 'feedback' ? (forms.feedback.method || 'GET') : ep.method;
+  $('#formPath').innerHTML = methodHtml(shownMethod) + esc(ep.path);
   $('#formDesc').textContent = ep.desc;
   const f = forms[state.ep];
   let html = '', actions = '';
@@ -1047,6 +1098,22 @@ function renderForm(){
     html += field('systemPrompt', 'systemPrompt', {optional:true, type:'textarea', rows:2, hint:'调用方直传，显式优先'});
     html += field('skills', 'skills', {optional:true, placeholder:'JSON 数组，如 ["skill_a"]；或逗号分隔', hint:'用户显式技能，触发严格模式'});
     html += field('extensions', 'extensions', {optional:true, type:'textarea', rows:2, placeholder:'JSON 对象，如 {"k":"v"}', hint:'业务自由袋，需为 JSON 对象'});
+    html += '<details class="mock-opts" open><summary>profile（执行参数；全部留空则请求体不带 profile，与文档样例 curl 一致）</summary>';
+    html += selectField('thinking', 'thinking', [
+      ['', '不传（默认档：思考开，走网关默认）'],
+      ['off', 'off 关思考（enable_thinking=false）'],
+      ['low', 'low 精简思考（reasoning_effort=low + 150 字锚点；合规不稳）'],
+      ['medium', 'medium 默认'],
+      ['high', 'high 仅提示词加深（网关拒绝 reasoning_effort=high，不得承诺更准）'],
+    ], '大小写不敏感。优先级：请求 profile.thinking &gt; 渠道 channels.*.thinking &gt; agent profile_json.thinking &gt; 全局 reactcore.llm.thinking。旧键 enable-thinking:false 等价 off。');
+    html += selectField('historyMode', 'historyMode', [
+      ['', '不传（跟随渠道 / agent / 全局；内核缺省 pairs）'],
+      ['pairs', 'pairs 历史轮只回放问答对'],
+      ['full', 'full 历史轮重发完整消息链（user → assistant(tool_calls) → tool → assistant）'],
+    ], '2026-12-15 起 dev/sit/test/prod 的 yml 已显式配置 history-mode: full。优先级：请求 profile &gt; 渠道 channels.*.history-mode &gt; agent profile_json.historyMode &gt; 全局 reactcore.context.history-mode。轨迹可见 profile.historyMode、state["conversation.historyMode"]、state["conversation.chainTurns"]。');
+    html += '<div class="row2">' + field('historyTurns', 'historyTurns', {optional:true, placeholder:'留空=跟随配置；0=本轮不加载历史', hint:'整数。运行期仍受会话存储可回源轮数封顶。'}) + field('maxSteps', 'maxSteps', {optional:true, placeholder:'留空=未指定；0=直答一次', hint:'可空。只传 thinking 等字段时不要顺带传 0，否则会误进 SKIP_PLANNER。'}) + '</div>';
+    html += '<div class="row2">' + field('modelId', 'modelId', {optional:true, placeholder:'留空不传'}) + selectField('showThinking', 'showThinking', [['', '不传'], ['true', 'true'], ['false', 'false']], '文档把 showThinking 列为 profile 字段，但没有给出取值。页面按布尔发送，留空则省略。') + '</div>';
+    html += '</details>';
     html += mockOpts([['mockSlow', '慢速回放（帧间隔约 2.5 秒，便于测试「停止生成」）'], ['mockError', '最后一帧改为 error（替代 done）']]);
     actions = `<button class="btn primary" data-act="call">调用</button><button class="btn" data-act="reset">恢复样例</button>`;
   }
@@ -1054,7 +1121,7 @@ function renderForm(){
     html += '<div class="row2">' + field('agentId', 'agentId', {type:'select', options:['lingxi-guard', 'lingxi']}) + field('userId', 'userId') + '</div>';
     html += field('channel', 'channel');
     html += field('inputs[].text', 'text', {type:'textarea', rows:2, hint:'放入 inputs: [{"type":"text","text": ...}]'});
-    html += field('extend', 'extend', {type:'textarea', rows:2, hint:'JSON 对象。extend.max_rounds → profile.maxSteps；其余键全量进 extensions'});
+    html += field('extend', 'extend', {type:'textarea', rows:2, hint:'JSON 对象。extend.max_rounds → profile.maxSteps；其余键全量进 extensions（Core 不解释）。技能由服务端按 skills &gt; explicitSkills &gt; skill 宽容提取。'});
     html += mockOpts([['mockSlow', '慢速回放（帧间隔约 2.5 秒）']]);
     actions = `<button class="btn primary" data-act="call">调用</button><button class="btn" data-act="reset">恢复样例</button>`;
   }
@@ -1073,9 +1140,45 @@ function renderForm(){
         + '<option value="keep"' + (v==='keep'?' selected':'') + '>keep（保留 name / is_error / image_count）</option>'
         + '<option value="drop"' + (v==='drop'?' selected':'') + '>drop（只输出 OpenAI 标准字段）</option>'
         + '</select>'
-        + '<div class="hint">查询参数。默认 keep 保留内部扩展；drop 丢弃 name / is_error / image_count。</div></div>';
+        + '<div class="hint">查询参数。默认 keep 保留内部扩展；drop 丢弃 name / is_error / image_count。只作用于 messages，不删行级以外的业务字段。</div></div>';
     }
-    html += '<div class="note warn">文档实测：测试环境用该端点查 traceId 返回 404（trace 未落到查询所用库或端点未接入数据面），但指标 <code>reactcore.trace.written</code> 有计数。本地 mock 中 <code>01M9CV8JBY78330VX0NY1W4V7M</code> 返回 200 成功结构（字段名为 <code>messages</code>），其余返回 404。</div>';
+    html += selectField('full', 'full', [
+      ['', '默认（不带参数，服务端按 false，不追加 rounds）'],
+      ['false', 'false'],
+      ['true', 'true 微调全量视图：追加 rounds[]'],
+    ], 'true 时追加 rounds[]（每轮 traceId / turnNo / messages 全量增量 / modelCalls，含 tools 快照与 metadata）。messagesFull 已于 2026-12-15 删除，完整跨轮序列改走 /sft。rounds 组装失败时键缺省，不报错。');
+    html += '<div class="note warn">文档实测：测试环境用该端点查 traceId 返回 404（trace 未落到查询所用库或端点未接入数据面），但指标 <code>reactcore.trace.written</code> 有计数。有引用块时同时返回 <code>refer</code>（原文块）和 <code>referList</code>（index / title / content）；无引用时 referList 不出现。思考字段在输出边界映射为 <code>reasoning_content</code>，响应里不再出现 thinking。本地 mock 中 <code>01M9CV8JBY78330VX0NY1W4V7M</code> 返回 200 成功结构。</div>';
+    actions = '<button class="btn primary" data-act="call">调用</button>';
+  }
+  else if (state.ep === 'sft'){
+    html += field('traceId（路径参数）', 'traceId', {extraBtn: latestTraceBtn('sft'), hint:'一次 run 的 traceId。'});
+    {
+      const v = f.extras || '';
+      html += '<div class="field" data-field="extras"><label><span class="k">extras</span><span class="opt">可选</span></label>'
+        + '<select data-k="extras">'
+        + '<option value=""' + (v===''?' selected':'') + '>默认（不带参数，服务端按 keep）</option>'
+        + '<option value="keep"' + (v==='keep'?' selected':'') + '>keep（messages 保留 name / is_error / image_count）</option>'
+        + '<option value="drop"' + (v==='drop'?' selected':'') + '>drop（messages 只留 OpenAI 标准字段）</option>'
+        + '</select>'
+        + '<div class="hint">只控制 messages 内非标准扩展字段，不影响行级 __meta__。</div></div>';
+    }
+    html += '<div class="note info">200 的 Content-Type 为 <code>text/plain;charset=UTF-8</code>，并带 <code>Content-Disposition: attachment; filename="sft-{traceId}.jsonl"</code>。每模型调用一行：<code>messages</code> 与 <code>tools</code> 平级（tools 可缺省），<code>__meta__</code> 含 traceId / turnNo / step，来自落库链时带 prefixSource=run-chain。失败重试（metadata.success=false）由服务端过滤，旧行无 metadata 视为成功。无 rounds / 无配对行返回 404。未配数据源：接口一览和正文写「503 空体」；紧随其后的示例却是带 message 的 JSON，两处不一致。</div>';
+    html += '<div class="note warn">行 messages 直接取该轮落库的完整消息链，切到该行完成体 assistant 为止，不再按 max-turn 二次拼接。两处已知差异：① system 是基座版，运行期注入的 steps_budget / 终答指令不进样本；② 触发 overflow 压缩的轮，链保存的是压缩后形态。</div>';
+    actions = '<button class="btn primary" data-act="call">调用</button>';
+  }
+  else if (state.ep === 'agents'){
+    html += '<div class="note info">GET，无文档规定的查询参数。用途是 agent 目录（编码 + 展示名），给 debug-ui 下拉用。需数据源，否则 503。</div>';
+    html += '<div class="note warn">文档只在接口一览写了这一行，正文没有请求参数、响应字段和示例报文。页面可以发起调用并原样展示 JSON；本地 mock 的字段是按「编码 + 展示名」编写的占位，不代表真实契约。</div>';
+    actions = '<button class="btn primary" data-act="call">调用</button>';
+  }
+  else if (state.ep === 'feedback'){
+    html += selectField('method', '方法', [['GET', 'GET 读取'], ['POST', 'POST 写入']], '文档写的是 POST/GET 同一路径。');
+    if ((f.method || 'GET') === 'POST'){
+      html += field('请求体', 'body', {type:'textarea', rows:8, hint:'文档没有规定字段。下面的 traceId / vote / issue 只是按「赞、踩、问题」准备的 mock 占位，可整段改成你要发给真实后端的 JSON。'});
+    } else {
+      html += '<div class="note info">GET 不带查询参数（文档没有列出任何参数）。</div>';
+    }
+    html += '<div class="note warn">需数据源，否则 503。文档没有给出 503 的响应体，也没有给出赞/踩/问题在 JSON 里的键名。页面不会把占位字段当成正式契约。</div>';
     actions = '<button class="btn primary" data-act="call">调用</button>';
   }
   else if (state.ep === 'sessions'){
@@ -1100,7 +1203,7 @@ function renderForm(){
   }
   else if (state.ep === 'mcp'){
     html += field('group（域）', 'group', {type:'select', options:['refer', 'data', 'aux', 'methods']});
-    html += `<div class="note warn"><b>MCP 仅本机可达</b>：安全设计只允许 127.0.0.1 访问。若 BASE 是测试环境网关地址，返回 <code>403 {"error":"mcp endpoint is loopback-only"}</code> 是预期行为，不是故障。验证需在应用所在机器上把 BASE 设为本机 dev（默认 9911）。<br>本页面经本机代理转发时，服务端看到的来源是运行 server.py 的机器。</div>`;
+    html += `<div class="note warn"><b>MCP 仅本机可达</b>：安全设计只允许 127.0.0.1 访问。若 BASE 是测试环境网关地址，返回 <code>403 {"error":"mcp endpoint is loopback-only"}</code> 是预期行为，不是故障。验证需在应用所在机器上把 BASE 设为本机 dev（默认 9911）。<br>本页面经本机代理转发时，服务端看到的来源是运行 server.py 的机器。<br>文档给出的启动日志发现数：lingxi-refer 5 / lingxi-data 3 / lingxi-aux 8 / lingxi-methods 3；deepq-aio 不应出现。本页看不到启动日志，数字需到应用机器上核对。</div>`;
     html += `<div class="steps">
       <div class="step"><div><div class="s-t">① initialize</div><div class="s-d">保存响应头 Mcp-Session-Id</div></div><button class="btn primary" data-act="mcp-init">调用 initialize</button></div>
       <div class="step"><div><div class="s-t">② tools/list</div><div class="s-d">请求头带 Mcp-Session-Id：${f.sessionId ? esc(f.sessionId) : '<span class="muted">（尚未获取，请先执行 ①）</span>'}</div></div><button class="btn primary" data-act="mcp-list">调用 tools/list</button></div>
@@ -1129,6 +1232,7 @@ function bindForm(){
     el.addEventListener(ev, () => {
       forms[state.ep][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
       el.closest('.field')?.classList.remove('invalid');
+      if (state.ep === 'feedback' && el.dataset.k === 'method'){ renderForm(); return; }
       renderCurl();
     });
   });
@@ -1148,7 +1252,7 @@ function bindForm(){
 }
 
 function resetForm(){
-  if (state.ep === 'official') Object.assign(forms.official, {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: ''});
+  if (state.ep === 'official') Object.assign(forms.official, {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', maxSteps:'', modelId:'', showThinking:'', thinking:'', historyMode:'', historyTurns:''});
   if (state.ep === 'compat') Object.assign(forms.compat, {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}'});
   renderForm();
 }
@@ -1166,6 +1270,29 @@ function parseSkills(s){
   if (!s) return undefined;
   if (s.startsWith('[')){ const v = tryJson(s); if (v === undefined) throw new Error('skills 不是合法 JSON 数组'); return v; }
   return s.split(/[,，\s]+/).filter(Boolean);
+}
+function buildProfile(f){
+  const p = {};
+  const thinking = String(f.thinking || '').trim();
+  if (thinking) p.thinking = thinking;
+  const hm = String(f.historyMode || '').trim();
+  if (hm) p.historyMode = hm;
+  const ht = String(f.historyTurns ?? '').trim();
+  if (ht !== ''){
+    if (!/^-?\d+$/.test(ht)) throw new Error('historyTurns 需为整数；留空表示跟随配置，0 表示本轮不加载历史');
+    p.historyTurns = Number(ht);
+  }
+  const ms = String(f.maxSteps ?? '').trim();
+  if (ms !== ''){
+    if (!/^-?\d+$/.test(ms)) throw new Error('maxSteps 需为整数；留空表示未指定，显式 0 才是直答');
+    p.maxSteps = Number(ms);
+  }
+  const mid = String(f.modelId || '').trim();
+  if (mid) p.modelId = mid;
+  const st = String(f.showThinking || '').trim();
+  if (st === 'true') p.showThinking = true;
+  else if (st === 'false') p.showThinking = false;
+  return Object.keys(p).length ? p : undefined;
 }
 function parseObj(s, name){
   s = (s || '').trim();
@@ -1188,6 +1315,7 @@ function buildRequest(ep, step){
       if (f.systemPrompt.trim()) b.systemPrompt = f.systemPrompt;
       const sk = parseSkills(f.skills); if (sk !== undefined) b.skills = sk;
       const ext = parseObj(f.extensions, 'extensions'); if (ext !== undefined) b.extensions = ext;
+      const profile = buildProfile(f); if (profile) b.profile = profile;
       if (state.env === 'mock' && f.mockSlow) b.mockSlow = true;
       if (state.env === 'mock' && f.mockError) b.mockError = true;
       if (state.env === 'mock' && f.mockScenario) b.mockScenario = f.mockScenario;
@@ -1207,8 +1335,31 @@ function buildRequest(ep, step){
     if (ep === 'trace'){
       const tq = new URLSearchParams();
       if (f.extras === 'keep' || f.extras === 'drop') tq.set('extras', f.extras);
+      if (f.full === 'true' || f.full === 'false') tq.set('full', f.full);
       mockScnQuery('trace', tq);
       return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()) + (tq.toString() ? '?' + tq.toString() : ''), headers:{}};
+    }
+    if (ep === 'sft'){
+      if (!f.traceId.trim()){ markInvalid('traceId'); throw new Error('traceId 必填'); }
+      const sq = new URLSearchParams();
+      if (f.extras === 'keep' || f.extras === 'drop') sq.set('extras', f.extras);
+      mockScnQuery('sft', sq);
+      return {method:'GET', path:'/api/agent/trace/' + encodeURIComponent(f.traceId.trim()) + '/sft' + (sq.toString() ? '?' + sq.toString() : ''), headers:{}};
+    }
+    if (ep === 'agents'){
+      const aq = new URLSearchParams();
+      mockScnQuery('agents', aq);
+      return {method:'GET', path:'/internal/agents' + (aq.toString() ? '?' + aq.toString() : ''), headers:{}};
+    }
+    if (ep === 'feedback'){
+      const fq = new URLSearchParams();
+      mockScnQuery('feedback', fq);
+      const method = f.method === 'POST' ? 'POST' : 'GET';
+      const path = '/internal/feedback' + (fq.toString() ? '?' + fq.toString() : '');
+      if (method === 'GET') return {method, path, headers:{}};
+      const body = String(f.body || '').trim();
+      if (body && tryJson(body) === undefined) throw new Error('反馈请求体不是合法 JSON');
+      return {method, path, body: body || '{}', headers:{'Content-Type':'application/json'}};
     }
     if (ep === 'sessions'){
       const sq = new URLSearchParams();
@@ -1454,7 +1605,7 @@ function setLatestTrace(kind, tid){
   // 以正式契约 accepted 帧的 traceId 为准自动填入；compat 的 id 只在按钮里作为备选
   if (kind !== 'official') return;
   // 自动填入 cancel / trace 表单：若当前值是样例值或上一次自动填入的值，则替换
-  for (const ep of ['cancel', 'trace']){
+  for (const ep of ['cancel', 'trace', 'sft']){
     const cur = forms[ep].traceId;
     if (!cur || cur === SAMPLE.officialTrace || cur === forms[ep]._auto){
       forms[ep].traceId = tid; forms[ep]._auto = tid;
@@ -1542,13 +1693,36 @@ function renderResp(){
   else if (ep === 'compat') out += renderCompat(r);
   else if (ep === 'cancel') out += renderCancel(r);
   else if (ep === 'trace') out += renderTrace(r);
+  else if (ep === 'sft') out += renderSft(r);
   else if (ep === 'preview') out += renderPreview(r);
   else if (ep === 'metrics') out += renderMetrics(r);
   else if (ep === 'sessions') out += renderSessions(r);
+  else if (ep === 'agents') out += renderAgents(r);
+  else if (ep === 'feedback') out += renderFeedback(r);
   else if (ep === 'mcp') out += renderMcp(r);
 
   body.innerHTML = out;
   $$('[data-copy]', body).concat($$('[data-copy]', st)).forEach(b => b.onclick = () => copyText(b.dataset.copy, b));
+  const sftCopy = $('#sftCopy', body);
+  const sftDl = $('#sftDownload', body);
+  if (sftCopy) sftCopy.onclick = () => copyText(r.text || '', sftCopy);
+  if (sftDl) sftDl.onclick = () => downloadText(sftFilename(r), r.text || '');
+}
+function sftFilename(r){
+  const disp = headerValue(r, 'content-disposition');
+  const m = /filename="?([^";]+)"?/i.exec(disp || '');
+  if (m) return m[1];
+  const tid = (forms.sft && forms.sft.traceId) || 'trace';
+  return 'sft-' + tid + '.jsonl';
+}
+function downloadText(filename, text){
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
 }
 
 function section(title, inner, cls = '', sub = '', actions = ''){
@@ -1713,8 +1887,12 @@ function jsonBlock(r){
 }
 function springErrorExplain(r){
   const j = r.json;
-  if (r.httpStatus === 404 && j && j.error === 'Not Found') return 'Spring Boot 默认 404 错误体：资源不存在或端点未注册（如预览开关未开）。';
-  if (r.httpStatus === 503 && j && j.message) return '503：依赖未就绪（如轨迹查询未配置数据源）。';
+  if (r.httpStatus === 400) return '400：入参缺失或非法。';
+  if (r.httpStatus === 404 && j && j.error === 'Not Found') return 'Spring Boot 默认 404 错误体：资源不存在或端点未注册（如预览开关未开、轨迹未命中）。';
+  if (r.httpStatus === 406) return '406 Not Acceptable。';
+  if (r.httpStatus === 429) return '429 限流。响应应带 Retry-After，不可无条件重试业务 POST。';
+  if (r.httpStatus === 503 && !(r.text || '').trim()) return '503：依赖未就绪，且本次响应体为空。';
+  if (r.httpStatus === 503 && j && j.message) return '503：依赖未就绪（如未配置数据源）。';
   if (j && j.success === false && j.code) return '网关层错误体（如 GET 打 POST 接口、MCP 对外访问）。';
   return '';
 }
@@ -1895,13 +2073,121 @@ function renderTrace(r){
     inner += `<div style="margin-top:10px"><div class="muted small">query</div><div class="block">${esc(j.query ?? '')}</div></div>`;
     inner += `<div style="margin-top:10px"><div class="muted small">reply（完整终答）</div><div class="block">${miniMd(j.reply ?? '')}</div></div>`;
     out += section('轨迹概览', inner);
-    out += section('模型调用 modelCalls', modelCallsTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content；过长的字段（如 reasoning_content、output）默认折叠，可展开');
+    out += section('模型调用 modelCalls', modelCallsTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content。full=true 时还可有 tools 快照与 metadata{success,error}');
     out += section('工具调用 toolCalls', objTable(j.toolCalls), '', '来自 lingxi_tool_record');
     if (j.messages !== undefined) out += section('消息链 messages', renderMessagesChain(j.messages), '', 'OpenAI Chat Completions 风格；assistant.tool_calls / tool.tool_call_id / reasoning_content');
     if (j.messages_json !== undefined) out += fold('消息链 messages_json（旧字段）', Array.isArray(j.messages_json) ? objTable(j.messages_json) : '<div class="block">' + esc(pretty(j.messages_json)) + '</div>');
-    if (j.state !== undefined) out += fold('state', `<div class="block">${esc(JSON.stringify(j.state, null, 2))}</div>`);
+    if (j.refer !== undefined) out += section('引用原文 refer', `<div class="block">${esc(typeof j.refer === 'string' ? j.refer : JSON.stringify(j.refer, null, 2))}</div>`, '', '机审同构原文块，契约不变');
+    if (j.referList !== undefined) out += section('结构化引用 referList', objTable(j.referList), '', '有引用块时才出现；无引用或 refer 不是块文本时该键缺省');
+    else out += '<div class="muted small">本次响应没有 referList（文档：无引用或 refer 不是块文本时不出现）。</div>';
+    if (j.profile !== undefined) out += section('profile', `<pre class="raw">${esc(JSON.stringify(j.profile, null, 2))}</pre>`, '', '轨迹可见字段之一：profile.historyMode');
+    if (j.rounds !== undefined) out += section('微调全量视图 rounds', renderRounds(j.rounds), '', '仅 full=true；messages 为该轮全量增量');
+    else if (r.req && /(?:^|[?&])full=true(?:&|$)/.test(r.req.path || '')) out += '<div class="note warn">请求带了 full=true，但响应没有 rounds。文档说明 rounds 组装失败时静默降级、键缺省。</div>';
+    if (j.messagesFull !== undefined) out += '<div class="note warn">响应里还有 messagesFull。文档 2026-12-15 已删除该字段，完整跨轮序列改由 /sft 子端点承载。</div>';
+    if (j.state !== undefined) out += fold('state', `<div class="block">${esc(JSON.stringify(j.state, null, 2))}</div>`, false);
   }
   out += fold('原始 JSON（格式化）', jsonBlock(r), !(j && typeof j === 'object'));
+  out += headersHtml(r);
+  return out;
+}
+
+function renderRounds(rounds){
+  if (!Array.isArray(rounds)) return '<pre class="raw">' + esc(pretty(rounds)) + '</pre>';
+  if (!rounds.length) return emptyHint('rounds 为空数组');
+  return rounds.map((rd, i) => {
+    if (!rd || typeof rd !== 'object') return '<pre class="raw">' + esc(JSON.stringify(rd, null, 2)) + '</pre>';
+    let h = '<div class="muted small" style="margin:8px 0 4px">轮 ' + esc(rd.turnNo ?? (i + 1)) + ' · traceId ' + esc(rd.traceId ?? '') + '</div>';
+    h += '<div class="muted small">messages（从该轮最后一条 user 起的全量增量）</div>' + renderMessagesChain(rd.messages);
+    h += '<div class="muted small" style="margin-top:6px">modelCalls（含 tools 快照与 metadata）</div>' + modelCallsTable(rd.modelCalls);
+    return h;
+  }).join('');
+}
+function headerValue(r, name){
+  const h = (r.headers || []).find(([k]) => String(k).toLowerCase() === name.toLowerCase());
+  return h ? h[1] : '';
+}
+function renderSft(r){
+  let out = '';
+  if (r.proxyError) return out;
+  if (r.httpStatus === 503 && !(r.text || '').trim()){
+    out += section('HTTP 503', '<div class="note warn"><b>503 空体</b>：接口一览和 SFT 正文都写「未配置数据源则 503 空体」。本次响应体为空，与这句话一致。</div>' + jsonBlock(r), 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (r.phase === 'error'){
+    const ex = springErrorExplain(r);
+    let note = '';
+    if (r.httpStatus === 404) note = '<div class="note warn">无 rounds / 无配对行返回 404（Spring 默认错误体）。测试环境查 /sft 也可能 404：先确认数据源是否指向实际落库实例，不要只凭 404 判定链路失败。</div>';
+    if (r.httpStatus === 503) note = '<div class="note warn">文档在「503 空体」之后又给了一份 <code>{"message":"执行轨迹查询未启用：未配置数据源"}</code>。这份 JSON 和「空体」不是同一种响应。本地 mock 用单独场景回放它，便于对照。</div>';
+    out += section('HTTP ' + r.httpStatus, note + (ex ? '<div class="note warn">' + esc(ex) + '</div>' : '') + jsonBlock(r), 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  const text = r.text || '';
+  const lines = text.split(/\n/).filter(s => s.trim());
+  const metaRows = [];
+  let prettyLines = '';
+  lines.forEach((line, i) => {
+    const obj = tryJson(line);
+    if (obj && obj.__meta__ && typeof obj.__meta__ === 'object'){
+      metaRows.push(Object.assign({行: i + 1, 有tools: obj.tools !== undefined}, obj.__meta__));
+    }
+    prettyLines += '<div class="muted small">第 ' + (i + 1) + ' 行</div><pre class="raw">' + esc(obj ? JSON.stringify(obj, null, 2) : line) + '</pre>';
+  });
+  const ctype = headerValue(r, 'content-type');
+  const disp = headerValue(r, 'content-disposition');
+  let inner = '<div class="stats">' +
+    '<div class="stat wide"><div class="l">Content-Type</div><div class="v mono" style="font-size:12px">' + esc(ctype || '—') + '</div></div>' +
+    '<div class="stat wide"><div class="l">Content-Disposition</div><div class="v mono" style="font-size:12px">' + esc(disp || '—') + '</div></div>' +
+    '<div class="stat"><div class="l">JSONL 行数</div><div class="v">' + lines.length + '</div></div></div>';
+  inner += '<div class="note info">每模型调用一行。<code>tools</code> 与 <code>messages</code> 平级，可缺省。<code>__meta__</code> 含 traceId / turnNo / step；行前缀来自落库链时带 prefixSource=run-chain。extras 只影响 messages 里的扩展字段。metadata.success=false 的重试不会出现在文件里。</div>';
+  out += section('微调样本 JSONL', inner, '', '', '<button type="button" class="btn small" id="sftCopy">复制</button> <button type="button" class="btn small" id="sftDownload">下载</button>');
+  if (metaRows.length) out += section('行级 __meta__', objTable(metaRows));
+  out += section('逐行展开', prettyLines || emptyHint('（空）'));
+  out += headersHtml(r);
+  return out;
+}
+function renderAgents(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  if (r.phase === 'error'){
+    const ex = springErrorExplain(r);
+    let note = '';
+    if (r.httpStatus === 503) note = '<div class="note warn"><b>503</b>：文档只说需数据源，否则 503，没有给出响应体。若下面是带 message 的 JSON，那是 mock 按同类接口补的，不是文档原文。</div>';
+    out += section('HTTP ' + r.httpStatus, note + (ex ? '<div class="note warn">' + esc(ex) + '</div>' : '') + jsonBlock(r), 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (j && typeof j === 'object'){
+    if (j._mock说明) out += '<div class="note warn">' + esc(j._mock说明) + '</div>';
+    const list = Array.isArray(j.agents) ? j.agents : (Array.isArray(j) ? j : null);
+    if (list) out += section('agent 目录', objTable(list), '', list.length + ' 条');
+    else out += section('响应', '<div class="note info">响应里没有 agents 数组。文档没有规定字段名，下面是原文。</div>');
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r), false);
+  out += headersHtml(r);
+  return out;
+}
+function renderFeedback(r){
+  let out = '';
+  if (r.proxyError) return out;
+  const j = r.json;
+  if (r.phase === 'error'){
+    const ex = springErrorExplain(r);
+    let note = '';
+    if (r.httpStatus === 503) note = '<div class="note warn"><b>503</b>：文档只说需数据源，否则 503，没有给出响应体。mock 的 503 报文是按同类接口补的。</div>';
+    out += section('HTTP ' + r.httpStatus, note + (ex ? '<div class="note warn">' + esc(ex) + '</div>' : '') + jsonBlock(r), 'err');
+    out += headersHtml(r);
+    return out;
+  }
+  if (j && typeof j === 'object'){
+    if (j._mock说明) out += '<div class="note warn">' + esc(String(j._mock说明)) + '</div>';
+    if (j.item && typeof j.item === 'object') out += section('本次写入', objTable([j.item]));
+    const items = Array.isArray(j.items) ? j.items : null;
+    if (items) out += section('反馈列表', items.length ? objTable(items) : emptyHint('items 为空'), '', items.length + ' 条');
+  }
+  out += fold('原始 JSON（格式化）', jsonBlock(r), false);
   out += headersHtml(r);
   return out;
 }
@@ -2095,11 +2381,22 @@ const MOCK_EP_SCENARIOS = {
     ['404', '强制 404 未命中活跃请求', '无响应体。', {}],
   ],
   trace: [
-    ['', '默认（按 traceId 判断）', '01M9CV8JBY78330VX0NY1W4V7M 返回文档成功结构原文（messages）；mock 对话轮次的 traceId 返回该轮轨迹；其余 404。extras 由表单控制。', {}],
-    ['doc200', '文档 200 成功结构（原文，含 "..."）', '与直接查询 01M9CV8JBY78330VX0NY1W4V7M 相同；字段名为 messages（OpenAI 风格）。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
-    ['doc200filled', '文档 200 成功结构 + mock 补全', '把文档里 "..." 省略处补成可读的 mock 调试内容；含 reasoning_content 与 extras 扩展字段。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M'}],
-    ['404', '404 未命中（Spring 默认错误体）', '即使 traceId 是文档样例也返回 404。', {}],
-    ['503', '503 未配置数据源', '{"message": "执行轨迹查询未启用：未配置数据源"}', {}],
+    ['', '默认（按 traceId 判断）', '01M9CV8JBY78330VX0NY1W4V7M 返回文档成功结构原文（messages）；mock 对话轮次的 traceId 返回该轮轨迹；其余 404。extras / full 由表单控制。不带 full 时没有 rounds。', {full: ''}],
+    ['doc200', '文档 200 成功结构（原文，含 "..."）', '与直接查询 01M9CV8JBY78330VX0NY1W4V7M 相同；字段名为 messages（OpenAI 风格）。不含 rounds / messagesFull。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', full: ''}],
+    ['doc200filled', '文档 200 + mock 补全（含 referList）', '补全省略处，并带 profile.historyMode、state.conversation.*、refer / referList。仍不含 rounds。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', full: ''}],
+    ['full', 'full=true 微调全量视图', '在文档 200 上追加 rounds[]，modelCalls 补 tools 与 metadata。不返回已删除的 messagesFull。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', full: 'true'}],
+    ['fullfail', 'full=true 且含失败模型调用', '多一条 metadata.success=false。同一 traceId 的 /sft 会过滤这一行。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', full: 'true'}],
+    ['404', '404 未命中（Spring 默认错误体）', '即使 traceId 是文档样例也返回 404。', {full: ''}],
+    ['503', '503 未配置数据源', '{"message": "执行轨迹查询未启用：未配置数据源"}', {full: ''}],
+  ],
+  sft: [
+    ['', '默认（文档样例 JSONL）', 'traceId 01M9CV8JBY78330VX0NY1W4V7M 返回两行 JSONL；第 2 行 tool 消息带 name / is_error，便于看 extras。未知 traceId 为 404。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', extras: ''}],
+    ['doc', '文档样例 JSONL', 'messages / tools / __meta__.prefixSource=run-chain。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', extras: ''}],
+    ['drop', 'extras=drop', 'messages 去掉 name / is_error / image_count，__meta__ 仍在。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', extras: 'drop'}],
+    ['fullfail', '过滤失败重试', '按轨迹生成 JSONL，并丢掉 metadata.success=false 的那一行。', {traceId: '01M9CV8JBY78330VX0NY1W4V7M', extras: ''}],
+    ['404', '404 无配对行', 'Spring 默认错误体，path 含 /sft。', {extras: ''}],
+    ['503', '503 空体', '无响应体。对应文档「未配数据源 503 空体」。', {extras: ''}],
+    ['503json', '503 带 message（文档另一示例）', '{"message":"执行轨迹查询未启用：未配置数据源"}。与「空体」不一致，仅供对照。', {extras: ''}],
   ],
   sessions: [
     ['', '默认（文档样例 + 一条 mock 会话）', '返回文档样例会话 dbg-verify，并附带一条标为 mock 的额外会话，便于试 userId / limit。', {}],
@@ -2114,6 +2411,14 @@ const MOCK_EP_SCENARIOS = {
     ['disabled', '开关未开（404）', 'Spring 默认 404 错误体。', {}],
   ],
   metrics: [],
+  agents: [
+    ['', '默认（mock 目录）', '按「编码+展示名」返回 lingxi / lingxi-guard。字段不是文档样例。', {}],
+    ['503', '503 未配置数据源', 'mock 补的 message，文档没有给出 503 响应体。', {}],
+  ],
+  feedback: [
+    ['', '默认（读取或写入 mock 反馈）', 'GET 返回占位条目加已提交的记录；POST 把 JSON 记在 mock 内存里。字段不是文档样例。', {}],
+    ['503', '503 未配置数据源', 'mock 补的 message，文档没有给出 503 响应体。', {}],
+  ],
   mcp: [
     ['', '默认（本机调用）', 'initialize 返回 Mcp-Session-Id；tools/list 返回 mock 占位（文档未给样例）。', {}],
     ['gateway', '模拟经网关对外访问（403）', '403 {"error":"mcp endpoint is loopback-only"}', {}],
@@ -2164,6 +2469,13 @@ const chat = {
     systemPrompt: '',
     skills: '',
     extend: '{"max_rounds":3}',
+    thinking: '',
+    historyMode: '',
+    historyTurns: '',
+    maxSteps: '',
+    modelId: '',
+    showThinking: '',
+    traceFull: false,
     mockSlow: false,
     mockError: false,
     mockScenario: '',
@@ -2369,6 +2681,7 @@ function chatBuildBody(query){
     if (c.agentCode) b.agentCode = c.agentCode;
     if (c.systemPrompt.trim()) b.systemPrompt = c.systemPrompt;
     const sk = parseSkills(c.skills); if (sk !== undefined) b.skills = sk;
+    const profile = buildProfile(c); if (profile) b.profile = profile;
     if (state.env === 'mock' && c.mockSlow) b.mockSlow = true;
     if (state.env === 'mock' && c.mockError) b.mockError = true;
     if (state.env === 'mock' && c.mockScenario && !c.mockScenario.startsWith('trace')) b.mockScenario = c.mockScenario;
@@ -2544,9 +2857,11 @@ function chatRenderSide(){
   $('#chatChannelField').hidden = c.contract !== 'compat';
   $('#chatExtendField').hidden = c.contract !== 'compat';
   $('#chatMockOpts').hidden = state.env !== 'mock';
+  $('#chatProfileBox').hidden = c.contract !== 'official';
+  $('#chatProfileHint').textContent = '正式契约才有 profile。留空的键不会发送，因此也不会把缺省的 maxSteps 变成 0。thinking：off 关思考，low 为精简（合规不稳），medium/不传为默认，high 只加深提示词。historyMode：pairs 只回放问答对，full 重发完整工具链。historyTurns 留空跟随配置，0 表示本轮不加载历史。';
   $('#chatSettingsNote').textContent = c.contract === 'compat'
-    ? '兼容契约请求体没有顶层 sessionId：sessionId 会放进 extend.sessionId；skills / systemPrompt 若填写则放进 extend.skills / extend.systemPrompt。'
-    : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。';
+    ? '兼容契约请求体没有顶层 sessionId，也没有 profile：sessionId 会放进 extend.sessionId；skills / systemPrompt 若填写则放进 extend.skills / extend.systemPrompt。extend.max_rounds 由服务端映射为 profile.maxSteps。'
+    : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。profile 留空时请求与文档样例一样，不带 profile。';
   const users = chat.msgs.filter(m => m.role === 'user').length;
   const last = [...chat.msgs].reverse().find(m => m.role === 'assistant');
   $('#chatSessInfo').innerHTML =
@@ -2780,6 +3095,13 @@ function initChat(){
   $('#chatSystem').value = c.systemPrompt;
   $('#chatSkills').value = c.skills;
   $('#chatExtend').value = c.extend;
+  $('#chatThinking').value = c.thinking || '';
+  $('#chatHistoryMode').value = c.historyMode || '';
+  $('#chatHistoryTurns').value = c.historyTurns || '';
+  $('#chatMaxSteps').value = c.maxSteps || '';
+  $('#chatModelId').value = c.modelId || '';
+  $('#chatShowThinking').value = c.showThinking || '';
+  $('#chatTraceFull').checked = !!c.traceFull;
   const bind = (sel, key, ev = 'input') => { $(sel)['on' + ev] = e => { c[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; chatSaveCfg(); chatRenderSide(); chatRenderComposer(); }; };
   bind('#chatSessionId', 'sessionId');
   bind('#chatUserId', 'userId');
@@ -2788,6 +3110,13 @@ function initChat(){
   bind('#chatSystem', 'systemPrompt');
   bind('#chatSkills', 'skills');
   bind('#chatExtend', 'extend');
+  bind('#chatThinking', 'thinking', 'change');
+  bind('#chatHistoryMode', 'historyMode', 'change');
+  bind('#chatHistoryTurns', 'historyTurns');
+  bind('#chatMaxSteps', 'maxSteps');
+  bind('#chatModelId', 'modelId');
+  bind('#chatShowThinking', 'showThinking', 'change');
+  bind('#chatTraceFull', 'traceFull', 'change');
   const scnSel = $('#chatMockScenario');
   if (!MOCK_CHAT_SCENARIOS.some(([v]) => v === (c.mockScenario || ''))) c.mockScenario = '';
   scnSel.innerHTML = mockScenarioOptions(MOCK_CHAT_SCENARIOS, c.mockScenario);
@@ -2832,13 +3161,17 @@ const TRACE_RETRY_DELAY = 1200;   // 两次之间间隔（轨迹可能在流结�
 
 function chatTraceQuery(){
   const c = chat.cfg;
-  if (state.env !== 'mock') return '';
-  if (c.mockTrace404) return '?mockTrace404=1';
-  if (c.mockTraceLate) return '?mockTraceLate=1';
-  if (c.mockTrace503) return '?mockTrace503=1';
-  if (c.mockScenario === 'trace404') return '?mockScenario=404';
-  if (c.mockScenario === 'trace503') return '?mockScenario=503';
-  return '';
+  const q = new URLSearchParams();
+  if (c.traceFull) q.set('full', 'true');
+  if (state.env === 'mock'){
+    if (c.mockTrace404) q.set('mockTrace404', '1');
+    else if (c.mockTraceLate) q.set('mockTraceLate', '1');
+    else if (c.mockTrace503) q.set('mockTrace503', '1');
+    else if (c.mockScenario === 'trace404') q.set('mockScenario', '404');
+    else if (c.mockScenario === 'trace503') q.set('mockScenario', '503');
+  }
+  const s = q.toString();
+  return s ? '?' + s : '';
 }
 
 async function chatFetchTrace(turn, manual){
@@ -2986,8 +3319,14 @@ function chatTraceFullHtml(turn){
   if (j.modelCalls !== undefined) inner += `<div><div class="lbl">模型调用 modelCalls</div>${chatModelCallsHtml(j.modelCalls, turn)}</div>`;
   if (j.messages !== undefined) inner += '<div><div class="lbl">消息链 messages</div>' + renderMessagesChain(j.messages) + '</div>';
   if (j.messages_json !== undefined) inner += '<div><div class="lbl">消息链 messages_json（旧字段）</div><pre class="block">' + esc(JSON.stringify(j.messages_json, null, 2)) + '</pre></div>';
+  if (j.profile !== undefined) inner += '<div><div class="lbl">profile（含 historyMode）</div><pre class="block">' + esc(JSON.stringify(j.profile, null, 2)) + '</pre></div>';
+  if (j.referList !== undefined) inner += '<div><div class="lbl">referList（结构化引用）</div><pre class="block">' + esc(JSON.stringify(j.referList, null, 2)) + '</pre></div>';
+  if (j.refer !== undefined) inner += '<div><div class="lbl">refer（引用原文块）</div><pre class="block">' + esc(typeof j.refer === 'string' ? j.refer : JSON.stringify(j.refer, null, 2)) + '</pre></div>';
+  if (j.rounds !== undefined) inner += '<div><div class="lbl">rounds（full=true 微调全量视图）</div>' + renderRounds(j.rounds) + '</div>';
+  if (j.messagesFull !== undefined) inner += '<div class="trace-mismatch">响应仍带 messagesFull。文档已删除该字段，完整序列改由 /sft 承载。</div>';
   const known = ['traceId', 'session_id', 'user_id', 'agent_code', 'query', 'reply', 'end_reason', 'steps', 'tool_call_count',
-                 'prompt_tokens', 'completion_tokens', 'duration_ms', 'modelCalls', 'toolCalls', 'messages', 'messages_json'];
+                 'prompt_tokens', 'completion_tokens', 'duration_ms', 'modelCalls', 'toolCalls', 'messages', 'messages_json',
+                 'profile', 'refer', 'referList', 'rounds', 'messagesFull'];
   for (const k of Object.keys(j)){
     if (known.includes(k)) continue;
     inner += `<div><div class="lbl">${esc(k)}</div><pre class="block">${esc(JSON.stringify(j[k], null, 2))}</pre></div>`;
