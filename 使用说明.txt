@@ -364,3 +364,12 @@ ReactCore 可视化调用页面 —— 使用说明
   3) Chatbot：除按 toolCalls 的 tool use id 挂结果外，还会按 messages 中 role=tool 的 tool_call_id
      对应到流式工具卡片的 toolUseId。若 toolCalls 条目已有结果字段，优先用 toolCalls，不重复展示。
   4) 本地 mock 已按新报文回放；调试页轨迹表单有 extras 选择；会话目录有文档样例 / 空数据 / 503 场景。
+
+十五、modelCalls 中 reasoning_content 过长时的展示
+  1) 接口调试「轨迹」的「模型调用 modelCalls」表，以及 对话 / Chatbot「完整轨迹」里的「模型调用 modelCalls」表：
+     reasoning_content 较短时与原来一样完整显示；内容较长时默认只显示约 5 行预览（底部渐隐），
+     下方有「▸ 展开全文（N 字）」，点击后在最高约 180px 的区域内显示全文，可在该区域内滚动查看；
+     此时按钮变为「▾ 收起」，再点一次恢复为预览。
+  2) 只是展示方式的变化：完整内容仍保留在页面中，「原始 JSON（格式化）」/「轨迹原始 JSON」里仍是完整的 reasoning_content。
+  3) 对话页重新渲染（如切换视图、后续流式更新）时，会保留你对该条 reasoning_content 的展开 / 收起选择。
+  4) 消息链 messages 中的 reasoning_content 原本就限制了高度并可在区域内滚动，未改变。mock 数据与接口返回内容未改变。

@@ -157,6 +157,22 @@ code,.mono{font-family:var(--mono)}
 table.grid{width:100%;border-collapse:collapse;font-size:12.5px}
 table.grid th,table.grid td{border-bottom:1px solid var(--line2);padding:5px 8px;text-align:left;vertical-align:top;word-break:break-word}
 table.grid th{color:var(--muted);font-weight:600;background:#fafbfd;white-space:nowrap}
+
+/* modelCalls 的 reasoning_content：过长时默认只显示预览，展开后在自身区域内滚动 */
+.mc-rs{white-space:pre-wrap;word-break:break-word}
+.mc-reason{min-width:220px;max-width:560px}
+.mc-reason .mc-prev{white-space:pre-wrap;word-break:break-word;max-height:7.6em;line-height:1.5;overflow:hidden;position:relative}
+.mc-reason .mc-prev::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.6em;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none}
+.mc-reason details.mc-fold{margin-top:3px}
+.mc-reason details.mc-fold > summary{cursor:pointer;color:var(--brand);font-size:12px;user-select:none;list-style:none;display:inline-block}
+.mc-reason details.mc-fold > summary::-webkit-details-marker{display:none}
+.mc-reason details.mc-fold > summary::before{content:'▸ ';}
+.mc-reason details.mc-fold[open] > summary::before{content:'▾ ';}
+.mc-reason details.mc-fold > summary .lbl-open{display:none}
+.mc-reason details.mc-fold[open] > summary .lbl-open{display:inline}
+.mc-reason details.mc-fold[open] > summary .lbl-closed{display:none}
+.mc-reason details.mc-fold .mc-full{margin:4px 0 0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
+.mc-reason:has(details.mc-fold[open]) .mc-prev{display:none}
 table.grid td.mono,table.grid td .mono{font-family:var(--mono);font-size:12px}
 .ok-t{color:var(--ok);font-weight:600}.bad-t{color:var(--err);font-weight:600}.wait-t{color:var(--warn);font-weight:600}
 
@@ -1476,6 +1492,44 @@ function objTable(arr){
     arr.map(o => `<tr>${cols.map(c => `<td>${cell(o ? o[c] : undefined)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
 }
 
+
+/* ---------------- modelCalls reasoning_content 折叠展示 ---------------- */
+// 返回 null 表示不长，按原样展示；否则视为过长，默认折叠。
+function mcReasonLong(text){
+  const lines = text.split('\n');
+  // 估算换行后的行数：显式换行 + 长行按约 40 个字符折行
+  let est = 0;
+  for (const ln of lines) est += Math.max(1, Math.ceil(ln.length / 40));
+  return (text.length > 200 || lines.length > 6 || est > 6) ? {lines: lines.length} : null;
+}
+function mcReasoningHtml(v, foldKey, open){
+  if (v === null || v === undefined) return '<span class="muted">—</span>';
+  const text = typeof v === 'string' ? v : (typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
+  const info = mcReasonLong(text);
+  if (!info) return '<span class="mc-rs">' + esc(text) + '</span>';
+  const n = text.length;
+  return '<div class="mc-reason"><div class="mc-prev">' + esc(text) + '</div>' +
+    '<details class="mc-fold"' + (foldKey ? ' data-fold="' + esc(foldKey) + '"' : '') + (open ? ' open' : '') + '>' +
+    '<summary><span class="lbl-closed">展开全文（' + n + ' 字）</span><span class="lbl-open">收起</span></summary>' +
+    '<pre class="mc-full">' + esc(text) + '</pre></details></div>';
+}
+function modelCallsTable(arr, turn){
+  if (!Array.isArray(arr) || !arr.length) return emptyHint('（空）');
+  const cols = [];
+  arr.forEach(o => { if (o && typeof o === 'object') Object.keys(o).forEach(k => { if (!cols.includes(k)) cols.push(k); }); });
+  if (!cols.length) return `<div class="block">${esc(JSON.stringify(arr, null, 2))}</div>`;
+  const td = (o, c, i) => {
+    if (!o || typeof o !== 'object' || !(c in o)) return '<span class="muted">—</span>';
+    if (c === 'reasoning_content'){
+      const key = 'mcreason:' + i;
+      return mcReasoningHtml(o[c], turn ? key : '', !!(turn && chatFoldOpen(turn, key, false)));
+    }
+    return cell(o[c]);
+  };
+  return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+    arr.map((o, i) => `<tr>${cols.map(c => `<td>${td(o, c, i)}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
+}
+
 /* ---------------- 消息链（OpenAI 风格） ---------------- */
 function renderMessagesChain(messages){
   if (!Array.isArray(messages)) return '<div class="block">' + esc(pretty(messages)) + '</div>';
@@ -1590,7 +1644,7 @@ function renderTrace(r){
     inner += `<div style="margin-top:10px"><div class="muted small">query</div><div class="block">${esc(j.query ?? '')}</div></div>`;
     inner += `<div style="margin-top:10px"><div class="muted small">reply（完整终答）</div><div class="block">${miniMd(j.reply ?? '')}</div></div>`;
     out += section('轨迹概览', inner);
-    out += section('模型调用 modelCalls', objTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content');
+    out += section('模型调用 modelCalls', modelCallsTable(j.modelCalls), '', '来自 lingxi_model_record；含 reasoning_content；过长的 reasoning_content 默认折叠，可展开');
     out += section('工具调用 toolCalls', objTable(j.toolCalls), '', '来自 lingxi_tool_record');
     if (j.messages !== undefined) out += section('消息链 messages', renderMessagesChain(j.messages), '', 'OpenAI Chat Completions 风格；assistant.tool_calls / tool.tool_call_id / reasoning_content');
     if (j.messages_json !== undefined) out += fold('消息链 messages_json（旧字段）', Array.isArray(j.messages_json) ? objTable(j.messages_json) : '<div class="block">' + esc(pretty(j.messages_json)) + '</div>');
@@ -2610,14 +2664,21 @@ function chatToolCallItemHtml(turn, tc, i){
     st + `</summary><div class="tc-fields">${fields}</div></details>`;
 }
 
-function chatModelCallsHtml(mc){
+function chatModelCallsHtml(mc, turn){
   if (!Array.isArray(mc)) return `<pre class="block">${esc(JSON.stringify(mc, null, 2))}</pre>`;
   if (!mc.length) return '<span class="muted small">modelCalls 为空数组</span>';
   const cols = [];
   for (const m of mc) if (m && typeof m === 'object') for (const k of Object.keys(m)) if (!cols.includes(k)) cols.push(k);
   if (!cols.length) return `<pre class="block">${esc(JSON.stringify(mc, null, 2))}</pre>`;
   return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
-    mc.map(m => `<tr>${cols.map(c => `<td>${m && typeof m === 'object' && c in m ? (typeof m[c] === 'object' && m[c] !== null ? `<pre style="margin:0">${esc(JSON.stringify(m[c], null, 2))}</pre>` : esc(String(m[c]))) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('') +
+    mc.map((m, i) => `<tr>${cols.map(c => {
+      if (!(m && typeof m === 'object' && c in m)) return '<td><span class="muted">—</span></td>';
+      if (c === 'reasoning_content'){
+        const key = 'mcreason:' + i;
+        return `<td>${mcReasoningHtml(m[c], key, !!(turn && chatFoldOpen(turn, key, false)))}</td>`;
+      }
+      return `<td>${typeof m[c] === 'object' && m[c] !== null ? `<pre style="margin:0">${esc(JSON.stringify(m[c], null, 2))}</pre>` : esc(String(m[c]))}</td>`;
+    }).join('')}</tr>`).join('') +
     `</tbody></table></div>`;
 }
 
@@ -2642,7 +2703,7 @@ function chatTraceFullHtml(turn){
   if (mism.length) inner += `<div class="trace-mismatch">与本轮请求不一致：${mism.map(esc).join('；')}</div>`;
   if (j.query !== undefined) inner += `<div><div class="lbl">query</div><div class="block">${esc(j.query ?? 'null')}</div></div>`;
   if (j.reply !== undefined) inner += `<div><div class="lbl">reply（轨迹中的终答）</div><div class="block">${j.reply === null ? 'null' : miniMd(j.reply)}</div></div>`;
-  if (j.modelCalls !== undefined) inner += `<div><div class="lbl">模型调用 modelCalls</div>${chatModelCallsHtml(j.modelCalls)}</div>`;
+  if (j.modelCalls !== undefined) inner += `<div><div class="lbl">模型调用 modelCalls</div>${chatModelCallsHtml(j.modelCalls, turn)}</div>`;
   if (j.messages !== undefined) inner += '<div><div class="lbl">消息链 messages</div>' + renderMessagesChain(j.messages) + '</div>';
   if (j.messages_json !== undefined) inner += '<div><div class="lbl">消息链 messages_json（旧字段）</div><pre class="block">' + esc(JSON.stringify(j.messages_json, null, 2)) + '</pre></div>';
   const known = ['traceId', 'session_id', 'user_id', 'agent_code', 'query', 'reply', 'end_reason', 'steps', 'tool_call_count',
