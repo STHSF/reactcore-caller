@@ -2321,8 +2321,12 @@ function chatRenderComposer(){
   $('#chatComposerHint').textContent = chat.busy ? '正在生成…可点「停止生成」' : `本轮将使用 ${chat.cfg.contract === 'official' ? '正式契约' : '兼容契约'} · agent ${chat.cfg.agentCode}`;
 }
 
+// 只有空白（换行、空格、零宽字符等）的答案分片不算「已开始回答」：后端在工具调用之间可能发出只有换行的 content 分片。
+function chatContentIsBlank(text){
+  return String(text ?? '').replace(/[\s\u200b\u200c\u200d\u2060\ufeff]/g, '') === '';
+}
 function chatTurnHasAnswerStarted(turn){
-  return turn.finalAnswer !== null || turn.blocks.some(b => b.type === 'content');
+  return turn.finalAnswer !== null || turn.blocks.some(b => b.type === 'content' && !chatContentIsBlank(b.text));
 }
 function chatFoldOpen(turn, key, dflt){
   return turn.fold[key] !== undefined ? turn.fold[key] : dflt;
@@ -2386,6 +2390,8 @@ function chatAssistantHtml(turn){
 
   const contentBlocks = turn.blocks.filter(b => b.type === 'content');
   const lastContent = contentBlocks[contentBlocks.length - 1];
+  const visibleContent = contentBlocks.filter(b => !chatContentIsBlank(b.text));
+  const lastVisibleContent = visibleContent[visibleContent.length - 1];
   const match = chatMatchTraceTools(turn);
   for (const b of turn.blocks){
     if (b.type === 'thinking') inner += chatThinkHtml(turn, b, 0, streaming);
@@ -2394,8 +2400,10 @@ function chatAssistantHtml(turn){
       if (turn.finalAnswer !== null){
         // 最终答案只渲染一次，放在最后一个 content 分片的位置
         if (b === lastContent) inner += `<div class="ans md">${renderMd(turn.finalAnswer)}</div>`;
+      } else if (chatContentIsBlank(b.text)){
+        // 只有空白的答案分片不渲染：white-space:pre-wrap 会把这些换行显示成一大块空白
       } else if (streaming){
-        inner += `<div class="ans streaming">${esc(b.text)}${b === lastContent ? '<span class="cursor"></span>' : ''}</div>`;
+        inner += `<div class="ans streaming">${esc(b.text)}${b === lastVisibleContent ? '<span class="cursor"></span>' : ''}</div>`;
       } else {
         inner += `<div class="ans streaming muted">${esc(b.text)}</div>`;
       }
