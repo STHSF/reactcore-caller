@@ -67,8 +67,10 @@ RUBRIC_CHECKS = ("manual", "not_fail", "contains", "tools", "absent")
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/eval.html": ("eval.html", "text/html; charset=utf-8"),
     "/eval-ui.css": ("eval-ui.css", "text/css; charset=utf-8"),
     "/eval-ui.js": ("eval-ui.js", "text/javascript; charset=utf-8"),
+    "/eval-host.js": ("eval-host.js", "text/javascript; charset=utf-8"),
 }
 HOP_BY_HOP = {
     "server", "date",  # 本服务自己会发这两个头，避免重复

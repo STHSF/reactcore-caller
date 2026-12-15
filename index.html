@@ -205,6 +205,8 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .view-tabs button{border:none;background:transparent;padding:6px 14px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
 .view-tabs button:hover{color:var(--text)}
 .view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.page-link{font-size:12px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:#fff;white-space:nowrap}
+.page-link:hover{color:var(--brand);border-color:#c7d4ff}
 body[data-view="debug"] .chat-layout,
 body[data-view="debug"] .samples-layout,
 body[data-view="debug"] .cases-layout,
@@ -712,7 +714,6 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .mon-alert-list{display:grid;gap:8px;margin-top:8px}
 
 </style>
-<link rel="stylesheet" href="/eval-ui.css">
 </head>
 <body data-view="debug">
 <header class="topbar">
@@ -736,14 +737,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <input id="baseInput" type="text" spellcheck="false" placeholder="http://host:port/prefix">
   </div>
   <div class="proxy-note">浏览器只请求本机页面服务（同源），由 <b>server.py</b> 转发到 BASE，<b>无需后端开 CORS</b>；代理只监听 127.0.0.1，转发时不走系统 http_proxy。</div>
-  <nav class="eval-subnav" id="evalTabs" aria-label="评测体系">
-    <span class="lbl">评测体系</span>
-    <button type="button" data-view="overview">总览</button>
-    <button type="button" data-view="observe">1 观测基建</button>
-    <button type="button" data-view="offline">2 离线评测 / 回测</button>
-    <button type="button" data-view="online">3 在线评测和在线监控</button>
-    <button type="button" data-view="cases">4 Case 挖掘 &amp; 归因</button>
-  </nav>
+  <a class="page-link" href="eval.html">评测体系</a>
 </header>
 
 <main class="layout">
@@ -853,12 +847,6 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     </div>
   </section>
 </main>
-
-<main class="eval-shell" id="overviewView"></main>
-<main class="eval-shell" id="observeView"></main>
-<main class="eval-shell" id="offlineView"></main>
-<main class="eval-shell" id="onlineView"></main>
-<main class="eval-shell" id="casesView"></main>
 <div class="samp-toast" id="sampToast"></div>
 
 <script>
@@ -2047,28 +2035,23 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  const alias = {samples:'observe', evals:'offline', monitor:'online', experiments:'online'};
-  if (alias[v]) v = alias[v];
-  const known = ['debug','chat','overview','observe','offline','online','cases'];
-  if (known.indexOf(v) < 0) v = 'debug';
+  if (v !== 'chat') v = 'debug';
   document.body.dataset.view = v;
-  $$('#viewTabs button, #evalTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  $$('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
-  if (v !== 'online' && typeof evalClearTimer === 'function') evalClearTimer();
-  if (typeof evalOnView === 'function' && known.indexOf(v) >= 0 && v !== 'debug' && v !== 'chat') evalOnView();
 }
 function initViewTabs(){
-  $$('#viewTabs button, #evalTabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
-  const hashes = ['chat','debug','samples','cases','evals','monitor','experiments','overview','observe','offline','online'];
+  $$('#viewTabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
     const h = location.hash.slice(1);
-    if (hashes.indexOf(h) >= 0) switchView(h);
+    if (h === 'chat' || h === 'debug') switchView(h);
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
+  if (v !== 'chat') v = 'debug';
   const h = location.hash.slice(1);
-  if (hashes.indexOf(h) >= 0) v = h;
+  if (h === 'chat' || h === 'debug') v = h;
   switchView(v);
 }
 
@@ -2719,7 +2702,6 @@ function chatAssistantHtml(turn){
       (turn.traceId ? `<span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span> <button type="button" data-copy="${esc(turn.traceId)}">复制</button></span>` : '<span>traceId —</span>') +
       (turn.raw ? `<details class="raw-mini" data-fold="raw" ${chatFoldOpen(turn, 'raw', false) ? 'open' : ''} style="margin:0"><summary>原始 SSE</summary><pre>${esc(turn.raw)}</pre></details>` : '') +
       `</div>`;
-    inner += casesFeedbackHtml(turn);
   } else if (turn.traceId){
     inner += `<div class="a-foot"><span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span></span></div>`;
   }
@@ -3454,10 +3436,7 @@ async function samplesSaveFromTurn(turn){
     }
     if (js && js.sample && js.sample.id){
       turn.sampleId = js.sample.id;
-      const st = js.sample.status;
-      samplesToast('已沉淀样本 · ' + (st === 'success' ? '成功' : st === 'stopped' ? '停止' : '失败'));
       if (document.body.dataset.view === 'samples') samplesLoad(true);
-      if (typeof evalMaybeRefresh === 'function') evalMaybeRefresh();
     }
   } catch (e) {
     console.warn('样本保存异常', e);
@@ -5659,6 +5638,5 @@ initMonitor();
 initExperiments();
 initViewTabs();
 </script>
-<script src="/eval-ui.js"></script>
 </body>
 </html>

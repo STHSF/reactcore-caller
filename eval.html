@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReactCore 评测体系</title>
+<link rel="stylesheet" href="eval-ui.css">
+</head>
+<body class="eval-body" data-view="overview">
+<header class="eval-top">
+  <a class="back" href="index.html">返回调用与对话</a>
+  <h1>Agent 评测体系</h1>
+  <nav class="eval-subnav" id="evalTabs" aria-label="评测体系">
+    <button type="button" data-view="overview">总览</button>
+    <button type="button" data-view="observe">观测基建</button>
+    <button type="button" data-view="offline">离线评测 / 回测</button>
+    <button type="button" data-view="online">在线评测和在线监控</button>
+    <button type="button" data-view="cases">Case 挖掘 &amp; 归因</button>
+  </nav>
+  <div class="eval-env">
+    <label for="evalBase">BASE</label>
+    <input id="evalBase" type="text" spellcheck="false" placeholder="回测和拉轨迹用的地址">
+    <label for="evalContract">契约</label>
+    <select id="evalContract"><option value="official">正式</option><option value="compat">兼容</option></select>
+    <label for="evalAgent">agent</label>
+    <input id="evalAgent" type="text" spellcheck="false" style="min-width:120px">
+  </div>
+</header>
+<main class="eval-shell" id="overviewView"></main>
+<main class="eval-shell" id="observeView"></main>
+<main class="eval-shell" id="offlineView"></main>
+<main class="eval-shell" id="onlineView"></main>
+<main class="eval-shell" id="casesView"></main>
+<div class="eval-toast" id="evalToast"></div>
+<script src="eval-host.js"></script>
+<script src="eval-ui.js"></script>
+</body>
+</html>

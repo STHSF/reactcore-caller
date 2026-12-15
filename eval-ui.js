@@ -33,6 +33,7 @@ const evalState = {
   selectedRunId: null, compareRunId: null, runVersion: '', runTrials: '1',
   selectedCaseId: null, layerPick: '',
   ruleKeyword: '', ruleToolFail: true, ruleHits: null,
+  readOnly: false,
   busy: '', statusLine: '', timer: null,
   pContract: '', vContract: '',
 };
@@ -107,27 +108,82 @@ function ensureSelection(){
   }
 }
 
+function caseStatsFromList(cases){
+  const byPool = {good:0, bad:0, unset:0};
+  const byAsset = {golden:0, challenge:0, error:0, unset:0};
+  let pending = 0;
+  (cases || []).forEach(function(c){
+    if (c.pool === 'good' || c.pool === 'bad') byPool[c.pool]++; else byPool.unset++;
+    if (byAsset[c.asset] != null) byAsset[c.asset]++; else byAsset.unset++;
+    if ((c.status || 'pending') === 'pending') pending++;
+  });
+  return {caseCount: (cases || []).length, pendingCount: pending, byPool: byPool, byAsset: byAsset};
+}
+async function evalLoadStatic(){
+  const names = ['samples','cases','evals','monitor','experiments'];
+  const files = await Promise.all(names.map(function(n){
+    return fetch('data/' + n + '.json', {cache:'no-store'}).then(function(r){
+      if (!r.ok) throw new Error('data/' + n + '.json');
+      return r.json();
+    });
+  }));
+  return {
+    samples: files[0].samples || [],
+    cases: files[1].cases || [],
+    caseStats: caseStatsFromList(files[1].cases || []),
+    suites: files[2].suites || [],
+    runs: files[2].runs || [],
+    queries: files[3].queries || [],
+    monRuns: files[3].runs || [],
+    settings: files[3].settings || {intervalSec:0, autoEnabled:false},
+    alerts: files[3].alerts || [],
+    experiments: files[4].experiments || [],
+  };
+}
+function evalApplyStore(pack){
+  evalState.samples = pack.samples;
+  evalState.cases = pack.cases;
+  evalState.caseStats = pack.caseStats;
+  evalState.suites = pack.suites;
+  evalState.runs = pack.runs;
+  evalState.queries = pack.queries;
+  evalState.monRuns = pack.monRuns;
+  evalState.settings = pack.settings;
+  evalState.alerts = pack.alerts;
+  evalState.experiments = pack.experiments;
+  ensureSelection();
+}
 async function evalReload(){
   const gen = ++evalState.gen;
-  const results = await Promise.all([
-    evalJson('/__api__/samples'),
-    evalJson('/__api__/cases'),
-    evalJson('/__api__/evals'),
-    evalJson('/__api__/monitor'),
-    evalJson('/__api__/experiments'),
-  ]);
+  let pack = null;
+  let readOnly = false;
+  try {
+    const results = await Promise.all([
+      evalJson('/__api__/samples'),
+      evalJson('/__api__/cases'),
+      evalJson('/__api__/evals'),
+      evalJson('/__api__/monitor'),
+      evalJson('/__api__/experiments'),
+    ]);
+    pack = {
+      samples: results[0].samples || [],
+      cases: results[1].cases || [],
+      caseStats: results[1].stats || caseStatsFromList(results[1].cases || []),
+      suites: results[2].suites || [],
+      runs: results[2].runs || [],
+      queries: results[3].queries || [],
+      monRuns: results[3].runs || [],
+      settings: results[3].settings || {intervalSec:0, autoEnabled:false},
+      alerts: results[3].alerts || [],
+      experiments: results[4].experiments || [],
+    };
+  } catch (e) {
+    pack = await evalLoadStatic();
+    readOnly = true;
+  }
   if (gen !== evalState.gen) return;
-  evalState.samples = results[0].samples || [];
-  evalState.cases = results[1].cases || [];
-  evalState.caseStats = results[1].stats || null;
-  evalState.suites = results[2].suites || [];
-  evalState.runs = results[2].runs || [];
-  evalState.queries = results[3].queries || [];
-  evalState.monRuns = results[3].runs || [];
-  evalState.settings = results[3].settings || {intervalSec:0, autoEnabled:false};
-  evalState.alerts = results[3].alerts || [];
-  evalState.experiments = results[4].experiments || [];
-  ensureSelection();
+  evalState.readOnly = readOnly;
+  evalApplyStore(pack);
   if (typeof evalsState !== 'undefined'){
     evalsState.suites = evalState.suites;
     evalsState.runs = evalState.runs;
@@ -861,11 +917,14 @@ function pathsHtml(c){
 }
 
 function evalHtml(view){
-  if (view === 'overview') return renderOverview();
-  if (view === 'observe') return renderObserve();
-  if (view === 'offline') return renderOffline();
-  if (view === 'online') return renderOnline();
-  if (view === 'cases') return renderCases();
+  const banner = evalState.readOnly
+    ? '<div class="e-note warn" style="margin:12px 18px 0">当前没有评测数据接口，展示的是仓库里的示例文件，不能保存或回测。要用完整操作，请运行 python3 server.py 后打开本页。</div>'
+    : '';
+  if (view === 'overview') return banner + renderOverview();
+  if (view === 'observe') return banner + renderObserve();
+  if (view === 'offline') return banner + renderOffline();
+  if (view === 'online') return banner + renderOnline();
+  if (view === 'cases') return banner + renderCases();
   return '';
 }
 function evalRender(){
@@ -1125,6 +1184,8 @@ async function evalAct(act, btn){
   }
 }
 async function evalActInner(act, btn){
+  const localAct = {go:1,'select-sample':1,'select-span':1,'select-suite':1,'select-item':1,'select-case':1,'pick-layer':1,'add-rubric':1,'drop-rubric':1,'run-rule':1};
+  if (evalState.readOnly && !localAct[act]) throw new Error('当前以静态文件打开，只能查看。写入、回测和巡检需要 python3 server.py。');
   if (act === 'go') { switchView(btn.dataset.go); return; }
   if (act === 'select-sample') { evalState.selectedSampleId = btn.dataset.id; evalState.selectedSpan = 0; evalRender(); return; }
   if (act === 'select-span') { evalState.selectedSpan = Number(btn.dataset.i || 0); evalRender(); return; }
