@@ -712,6 +712,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .mon-alert-list{display:grid;gap:8px;margin-top:8px}
 
 </style>
+<link rel="stylesheet" href="/eval-ui.css">
 </head>
 <body data-view="debug">
 <header class="topbar">
@@ -722,11 +723,6 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   <div class="view-tabs" id="viewTabs" role="tablist">
     <button type="button" data-view="debug" class="active">接口调试</button>
     <button type="button" data-view="chat">对话 / Chatbot</button>
-    <button type="button" data-view="samples">样本沉淀</button>
-    <button type="button" data-view="cases">Case 池</button>
-    <button type="button" data-view="evals">离线评测</button>
-    <button type="button" data-view="monitor">在线监控</button>
-    <button type="button" data-view="experiments">对比实验</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -740,6 +736,14 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <input id="baseInput" type="text" spellcheck="false" placeholder="http://host:port/prefix">
   </div>
   <div class="proxy-note">浏览器只请求本机页面服务（同源），由 <b>server.py</b> 转发到 BASE，<b>无需后端开 CORS</b>；代理只监听 127.0.0.1，转发时不走系统 http_proxy。</div>
+  <nav class="eval-subnav" id="evalTabs" aria-label="评测体系">
+    <span class="lbl">评测体系</span>
+    <button type="button" data-view="overview">总览</button>
+    <button type="button" data-view="observe">1 观测基建</button>
+    <button type="button" data-view="offline">2 离线评测 / 回测</button>
+    <button type="button" data-view="online">3 在线评测和在线监控</button>
+    <button type="button" data-view="cases">4 Case 挖掘 &amp; 归因</button>
+  </nav>
 </header>
 
 <main class="layout">
@@ -850,129 +854,12 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   </section>
 </main>
 
-<main class="samples-layout" id="samplesView">
-  <section class="card samples-list-col">
-    <h2>样本沉淀 <span id="sampCountLabel" style="font-weight:500"></span></h2>
-    <div class="samp-stats" id="sampStats"></div>
-    <div class="samp-filters">
-      <div class="row">
-        <div><label for="sampFilterSession">sessionId</label><input id="sampFilterSession" type="text" spellcheck="false" placeholder="精确匹配"></div>
-        <div><label for="sampFilterAgent">agentCode</label><input id="sampFilterAgent" type="text" spellcheck="false" placeholder="精确匹配"></div>
-      </div>
-      <div class="row">
-        <div><label for="sampFilterStatus">状态</label>
-          <select id="sampFilterStatus">
-            <option value="">全部</option>
-            <option value="success">成功</option>
-            <option value="failure">失败</option>
-            <option value="stopped">停止</option>
-          </select>
-        </div>
-        <div><label for="sampFilterKeyword">关键词</label><input id="sampFilterKeyword" type="text" spellcheck="false" placeholder="问题 / 回答 / 思考 / traceId"></div>
-      </div>
-    </div>
-    <div class="samp-actions">
-      <button type="button" class="btn small" id="sampRefresh">刷新</button>
-      <button type="button" class="btn small" id="sampExport">导出 JSON</button>
-      <span class="sp"></span>
-      <span class="hint" id="sampListHint">Chatbot 每轮结束后自动保存</span>
-    </div>
-    <ul class="samp-list" id="sampList"></ul>
-  </section>
-  <section class="card samples-detail-col">
-    <h2>样本详情</h2>
-    <div class="samp-detail" id="sampDetail">
-      <div class="samp-empty">在左侧选择一条样本查看问题、回答、工具调用、思考与轨迹摘要。</div>
-    </div>
-  </section>
-</main>
+<main class="eval-shell" id="overviewView"></main>
+<main class="eval-shell" id="observeView"></main>
+<main class="eval-shell" id="offlineView"></main>
+<main class="eval-shell" id="onlineView"></main>
+<main class="eval-shell" id="casesView"></main>
 <div class="samp-toast" id="sampToast"></div>
-
-
-<main class="cases-layout" id="casesView">
-  <section class="card cases-list-col">
-    <h2>Case 池 <span id="caseCountLabel" style="font-weight:500"></span></h2>
-    <div class="case-stats" id="caseStats"></div>
-    <div class="case-filters">
-      <div class="row">
-        <div><label for="caseFilterCategory">分类</label>
-          <select id="caseFilterCategory">
-            <option value="">全部</option>
-            <option value="uncategorized">未分类</option>
-            <option value="intent">意图识别</option>
-            <option value="tool_failure">Skill/Tool 调用失败</option>
-            <option value="context">上下文管理异常</option>
-            <option value="harness">其他 Harness 异常</option>
-          </select>
-        </div>
-        <div><label for="caseFilterStatus">状态</label>
-          <select id="caseFilterStatus">
-            <option value="">全部</option>
-            <option value="pending">待归因</option>
-            <option value="attributed">已归因</option>
-            <option value="ignored">已忽略</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <div><label for="caseFilterSource">来源</label>
-          <select id="caseFilterSource">
-            <option value="">全部</option>
-            <option value="sample">样本</option>
-            <option value="feedback">反馈</option>
-          </select>
-        </div>
-        <div><label for="caseFilterKeyword">关键词</label><input id="caseFilterKeyword" type="text" spellcheck="false" placeholder="问题 / 原因 / traceId"></div>
-      </div>
-    </div>
-    <div class="case-actions">
-      <button type="button" class="btn small" id="caseRefresh">刷新</button>
-      <button type="button" class="btn small" id="caseBatchAutoBtn">批量自动建议</button>
-      <button type="button" class="btn small" id="caseBatchRefluxBtn">批量回流已归因</button>
-      <span class="sp"></span>
-      <span class="hint" id="caseListHint">来自样本加入或 Chatbot 反馈</span>
-    </div>
-    <ul class="case-list" id="caseList"></ul>
-  </section>
-  <section class="card cases-detail-col">
-    <h2>Case 详情 / 人工归因</h2>
-    <div class="case-detail" id="caseDetail">
-      <div class="samp-empty">在左侧选择一条 Case 进行归因，或从「样本沉淀」/ Chatbot 反馈加入。</div>
-    </div>
-  </section>
-</main>
-
-
-<main class="evals-layout" id="evalsView">
-  <section class="card evals-side">
-    <h2>评测集</h2>
-    <div class="samp-actions" style="border-bottom:1px solid var(--line2)">
-      <button type="button" class="btn small primary" id="evalNewSuite">＋ 新建评测集</button>
-      <button type="button" class="btn small" id="evalRefresh">刷新</button>
-      <span class="sp"></span>
-      <span class="hint" id="evalSideHint">data/evals.json</span>
-    </div>
-    <ul class="eval-suite-list" id="evalSuiteList"></ul>
-  </section>
-  <section class="card evals-main" id="evalMain">
-    <div class="eval-panel samp-empty">选择或新建一个评测集。可从 Case 池 / 样本沉淀加入条目，或手工新增。</div>
-  </section>
-</main>
-
-
-
-<main class="monitor-layout" id="monitorView">
-  <section class="card mon-card" id="monMain">
-    <div class="samp-empty">加载在线监控…</div>
-  </section>
-</main>
-
-
-<main class="experiments-layout" id="experimentsView">
-  <section class="card exp-card" id="expMain">
-    <div class="samp-empty">加载对比实验…</div>
-  </section>
-</main>
 
 <script>
 'use strict';
@@ -2160,31 +2047,28 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals' && v !== 'monitor' && v !== 'experiments') v = 'debug';
+  const alias = {samples:'observe', evals:'offline', monitor:'online', experiments:'online'};
+  if (alias[v]) v = alias[v];
+  const known = ['debug','chat','overview','observe','offline','online','cases'];
+  if (known.indexOf(v) < 0) v = 'debug';
   document.body.dataset.view = v;
-  $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  $$('#viewTabs button, #evalTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
-  if (v === 'samples'){ samplesLoad(); }
-  if (v === 'cases'){ casesLoad(); }
-  if (v === 'evals'){ evalsLoad(); }
-  if (v === 'monitor'){ monLoad(); } else if (typeof monClearTimer === 'function'){ monClearTimer(); }
-  if (v === 'experiments'){ expLoad(); }
+  if (v !== 'online' && typeof evalClearTimer === 'function') evalClearTimer();
+  if (typeof evalOnView === 'function' && known.indexOf(v) >= 0 && v !== 'debug' && v !== 'chat') evalOnView();
 }
 function initViewTabs(){
-  $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
+  $$('#viewTabs button, #evalTabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
+  const hashes = ['chat','debug','samples','cases','evals','monitor','experiments','overview','observe','offline','online'];
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals' || location.hash === '#monitor' || location.hash === '#experiments') switchView(location.hash.slice(1));
+    const h = location.hash.slice(1);
+    if (hashes.indexOf(h) >= 0) switchView(h);
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
-  if (location.hash === '#chat') v = 'chat';
-  if (location.hash === '#debug') v = 'debug';
-  if (location.hash === '#samples') v = 'samples';
-  if (location.hash === '#cases') v = 'cases';
-  if (location.hash === '#evals') v = 'evals';
-  if (location.hash === '#monitor') v = 'monitor';
-  if (location.hash === '#experiments') v = 'experiments';
+  const h = location.hash.slice(1);
+  if (hashes.indexOf(h) >= 0) v = h;
   switchView(v);
 }
 
@@ -3573,6 +3457,7 @@ async function samplesSaveFromTurn(turn){
       const st = js.sample.status;
       samplesToast('已沉淀样本 · ' + (st === 'success' ? '成功' : st === 'stopped' ? '停止' : '失败'));
       if (document.body.dataset.view === 'samples') samplesLoad(true);
+      if (typeof evalMaybeRefresh === 'function') evalMaybeRefresh();
     }
   } catch (e) {
     console.warn('样本保存异常', e);
@@ -3600,6 +3485,7 @@ async function samplesPatchTrace(turn){
       return;
     }
     if (document.body.dataset.view === 'samples') samplesLoad(true);
+    if (typeof evalMaybeRefresh === 'function') evalMaybeRefresh();
   } catch (e) {
     console.warn('样本轨迹补写异常', e);
   }
@@ -3970,6 +3856,7 @@ async function casesAddFromSample(sample, opts){
   const c = js && js.case;
   casesToast(js && js.deduped ? '该样本已在 Case 池' : '已加入 Case 池');
   if (document.body.dataset.view === 'cases') casesLoad(true);
+  if (typeof evalMaybeRefresh === 'function') evalMaybeRefresh();
   return c;
 }
 
@@ -4411,17 +4298,66 @@ const EVAL_RULES_HTML = '<div class="eval-rules"><b>判定规则（固定、可�
 function evalsToast(msg){ if (typeof samplesToast === 'function') samplesToast(msg); else console.log(msg); }
 
 function evalsJudge(item, result){
-  const reasons = []; let hasRule = false;
+  const reasons = [];
+  let hasRule = false;
+  let blockingFail = false;
   const status = result.status || '';
   const answer = result.answer || '';
   const tools = Array.isArray(result.tools) ? result.tools : [];
   const names = tools.map(t => (t && t.tool) || '').filter(Boolean);
-  if (item.expectNotFail){ hasRule = true; if (status !== 'success') reasons.push('期望不要失败，但本轮状态为 ' + (status || '未知')); }
-  if (item.expectContains){ hasRule = true; if (!answer.includes(String(item.expectContains))) reasons.push('回答未包含期望文字「' + item.expectContains + '」'); }
-  if (item.expectTools && item.expectTools.length){ hasRule = true; for (const t of item.expectTools){ if (!names.includes(t)) reasons.push('未调用期望工具：' + t); } }
-  if (!hasRule){ let reason = '未设置可判定的期望规则'; if (result.error) reason += '；调用错误：' + result.error; return { verdict: 'unknown', verdictReason: reason }; }
-  if (reasons.length) return { verdict: 'fail', verdictReason: reasons.join('；') };
-  return { verdict: 'pass', verdictReason: '全部期望规则通过' };
+  const rubricResults = [];
+  const rubrics = Array.isArray(item.rubrics) ? item.rubrics : [];
+  rubrics.forEach(rb => {
+    const gate = rb.gate || 'must';
+    const check = rb.check || 'manual';
+    let verdict = 'manual';
+    let why = '需人工确认';
+    if (check === 'not_fail'){
+      hasRule = true;
+      verdict = status === 'success' ? 'pass' : 'fail';
+      why = verdict === 'pass' ? '本轮状态为成功' : ('本轮状态为 ' + (status || '未知'));
+    } else if (check === 'contains'){
+      hasRule = true;
+      const expect = String(rb.expect || '');
+      verdict = expect && answer.includes(expect) ? 'pass' : 'fail';
+      why = verdict === 'pass' ? ('回答包含「' + expect + '」') : (expect ? ('回答未包含「' + expect + '」') : 'contains 检查没有填写期望文字');
+    } else if (check === 'absent'){
+      const expect = String(rb.expect || '');
+      if (!expect){ verdict = 'manual'; why = 'absent 检查没有填写不应出现的文字'; }
+      else {
+        hasRule = true;
+        verdict = answer.includes(expect) ? 'fail' : 'pass';
+        why = verdict === 'pass' ? ('回答未出现「' + expect + '」') : ('回答出现了不应出现的「' + expect + '」');
+      }
+    } else if (check === 'tools'){
+      hasRule = true;
+      const expect = String(rb.expect || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const miss = expect.filter(t => !names.includes(t));
+      verdict = miss.length ? 'fail' : 'pass';
+      why = verdict === 'pass' ? '期望工具均已调用' : ('未调用：' + miss.join('、'));
+    }
+    if (verdict === 'fail' && gate !== 'bonus') blockingFail = true;
+    if (verdict === 'fail') reasons.push((gate === 'veto' ? '一票否决' : (gate === 'bonus' ? '加分项' : '必过')) + '：' + (rb.text || why));
+    rubricResults.push({id: rb.id || '', text: rb.text || '', gate, check, verdict, why});
+  });
+  if (item.expectNotFail){ hasRule = true; if (status !== 'success'){ blockingFail = true; reasons.push('期望不要失败，但本轮状态为 ' + (status || '未知')); } }
+  if (item.expectContains){ hasRule = true; if (!answer.includes(String(item.expectContains))){ blockingFail = true; reasons.push('回答未包含期望文字「' + item.expectContains + '」'); } }
+  if (item.expectTools && item.expectTools.length){ hasRule = true; for (const t of item.expectTools){ if (!names.includes(t)){ blockingFail = true; reasons.push('未调用期望工具：' + t); } } }
+  let verdict = 'unknown';
+  let verdictReason = '';
+  if (!hasRule){
+    verdictReason = '未设置可自动判定的规则';
+    if (rubrics.some(r => (r.check || 'manual') === 'manual')) verdictReason += '；有待人工的 Rubric';
+    if (result.error) verdictReason += '；调用错误：' + result.error;
+  } else if (blockingFail){
+    verdict = 'fail';
+    verdictReason = reasons.join('；');
+  } else {
+    verdict = 'pass';
+    const bonusFail = rubricResults.filter(r => r.gate === 'bonus' && r.verdict === 'fail');
+    verdictReason = bonusFail.length ? ('必过与一票否决已通过；加分项未过：' + bonusFail.map(r => r.text).join('、')) : '自动规则已通过';
+  }
+  return { verdict, verdictReason, rubricResults };
 }
 function evalsVerdictLabel(v){ if (v==='pass') return '通过'; if (v==='fail') return '失败'; return '无法判定'; }
 
@@ -5723,5 +5659,6 @@ initMonitor();
 initExperiments();
 initViewTabs();
 </script>
+<script src="/eval-ui.js"></script>
 </body>
 </html>

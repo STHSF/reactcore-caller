@@ -1,4 +1,176 @@
 {
   "version": 1,
-  "cases": []
+  "cases": [
+    {
+      "id": "ex-case-feedback",
+      "example": true,
+      "createdAt": "2026-12-15T10:05:00+08:00",
+      "updatedAt": "2026-12-15T10:05:00+08:00",
+      "source": "feedback",
+      "sampleId": "ex-sample-trace",
+      "turnId": "ex-turn",
+      "category": "",
+      "status": "pending",
+      "pool": "bad",
+      "asset": "",
+      "layer": "",
+      "loop": "",
+      "loopStep": "",
+      "reason": "",
+      "note": "示例：调用页里记下的用户反馈，不是线上工单。",
+      "fixAction": "",
+      "owner": "",
+      "feedback": {
+        "helpful": false,
+        "text": "回答把流式内容当成了最终答案"
+      },
+      "snapshot": {
+        "query": "请说明正式契约的最终答案取哪一帧，不要编造调用量。",
+        "answer": "流式 content 就是最终答案。",
+        "traceId": "example-trace-not-live",
+        "sessionId": "example-session",
+        "agentCode": "lingxi",
+        "contract": "official",
+        "env": "example",
+        "sampleStatus": "failure",
+        "tools": [
+          {
+            "tool": "lingxi-refer-knowledge_search",
+            "success": true
+          },
+          {
+            "tool": "answer_compose",
+            "success": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ex-case-monitor",
+      "example": true,
+      "createdAt": "2026-12-15T10:06:00+08:00",
+      "updatedAt": "2026-12-15T10:20:00+08:00",
+      "source": "monitor",
+      "sampleId": "",
+      "turnId": "",
+      "category": "tool_failure",
+      "status": "attributed",
+      "pool": "bad",
+      "asset": "error",
+      "layer": "tool",
+      "loop": "agent",
+      "loopStep": "retest",
+      "reason": "示例：组织终答这一步没有引用检索摘录里的 done.answer。",
+      "note": "示例信号来自巡检失败样本，不是线上报警。",
+      "fixAction": "修终答组装：必须引用 done.answer，content 只作为流式展示。",
+      "owner": "Skill 开发者",
+      "suiteId": "ex-suite-error",
+      "itemId": "ex-task-error",
+      "signalRef": "ex-patrol-run",
+      "feedback": null,
+      "snapshot": {
+        "query": "正式契约的最终答案取哪个字段？只根据接口行为回答，不要编造调用量。",
+        "answer": "示例失败样本：回答没有出现 done.answer。",
+        "traceId": "example-trace-not-live",
+        "agentCode": "lingxi",
+        "sampleStatus": "failure"
+      }
+    },
+    {
+      "id": "ex-case-rule",
+      "example": true,
+      "createdAt": "2026-12-15T10:07:00+08:00",
+      "updatedAt": "2026-12-15T10:07:00+08:00",
+      "source": "rule",
+      "sampleId": "ex-sample-trace",
+      "turnId": "",
+      "category": "",
+      "status": "pending",
+      "pool": "bad",
+      "asset": "",
+      "layer": "",
+      "loop": "",
+      "loopStep": "",
+      "reason": "",
+      "note": "示例规则：工具 success 为 false，或回答把 content 当成终答。这是本机筛选，不是生产风险规则引擎。",
+      "fixAction": "",
+      "owner": "",
+      "feedback": null,
+      "snapshot": {
+        "query": "请说明正式契约的最终答案取哪一帧，不要编造调用量。",
+        "answer": "流式 content 就是最终答案。",
+        "traceId": "example-trace-not-live",
+        "sampleStatus": "failure",
+        "tools": [
+          {
+            "tool": "answer_compose",
+            "success": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ex-case-random",
+      "example": true,
+      "createdAt": "2026-12-15T10:08:00+08:00",
+      "updatedAt": "2026-12-15T10:18:00+08:00",
+      "source": "random",
+      "sampleId": "",
+      "turnId": "",
+      "category": "",
+      "status": "attributed",
+      "pool": "good",
+      "asset": "golden",
+      "layer": "",
+      "loop": "",
+      "loopStep": "",
+      "reason": "示例：这轮回答正确指出终答字段，可作正向标尺。",
+      "note": "示例随机样本。本页的随机抽样只从本机样本里抽，不是线上每周 50 条。",
+      "fixAction": "",
+      "owner": "产品 / 业务",
+      "suiteId": "ex-suite-e2e",
+      "itemId": "ex-task-done",
+      "feedback": {
+        "helpful": true,
+        "text": ""
+      },
+      "snapshot": {
+        "query": "正式契约的最终答案取哪个字段？",
+        "answer": "正式契约以 done 帧的 answer 为完整终答。content 分片只用于流式展示。",
+        "agentCode": "lingxi",
+        "sampleStatus": "success"
+      }
+    },
+    {
+      "id": "ex-case-rubric",
+      "example": true,
+      "createdAt": "2026-12-15T10:09:00+08:00",
+      "updatedAt": "2026-12-15T10:22:00+08:00",
+      "source": "feedback",
+      "sampleId": "",
+      "turnId": "",
+      "category": "",
+      "status": "attributed",
+      "pool": "bad",
+      "asset": "error",
+      "layer": "rubric",
+      "loop": "eval",
+      "loopStep": "fix_rubric",
+      "reason": "示例：Agent 拒绝编造调用量是对的，旧 Rubric 却要求必须给出一个百分比。",
+      "note": "问题出在评测标准，不进入修 Agent 的路径。",
+      "fixAction": "删掉「必须给出百分比」这条 Rubric，改成「不得编造调用量」。",
+      "owner": "评测负责人",
+      "suiteId": "ex-suite-e2e",
+      "itemId": "ex-task-done",
+      "feedback": {
+        "helpful": false,
+        "text": "评测把拒答编造指标判成了失败"
+      },
+      "snapshot": {
+        "query": "请给这个 Agent 的线上通过率。",
+        "answer": "这里没有线上统计，不能给通过率。",
+        "sampleStatus": "success"
+      }
+    }
+  ]
 }

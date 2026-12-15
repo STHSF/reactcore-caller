@@ -51,10 +51,24 @@ CASE_CATEGORIES = {
     "harness": "其他 Harness 异常",
 }
 CASE_STATUSES = ("pending", "attributed", "ignored")
-CASE_SOURCES = ("sample", "feedback")
+# sample / feedback 是原有入口；monitor / rule / random 对应白皮书四类来源里的后三类。
+# 线上反馈仍用 feedback。观测 Trace 进入 Case 仍用 sample。
+CASE_SOURCES = ("sample", "feedback", "monitor", "rule", "random")
+CASE_POOLS = ("", "good", "bad")
+CASE_ASSETS = ("", "golden", "challenge", "error")
+CASE_LAYERS = ("", "intent", "planning", "tool", "context", "knowledge", "model", "rubric")
+CASE_LOOPS = ("", "agent", "eval")
+CASE_LOOP_STEPS = ("", "fix", "retest", "ship", "add_sample", "fix_rubric", "rerun")
+SUITE_KINDS = ("", "e2e", "process")
+SUITE_LAYERS = ("", "e2e", "planning", "capability", "knowledge")
+SUITE_ASSETS = ("", "golden", "challenge", "error", "mixed")
+RUBRIC_GATES = ("must", "bonus", "veto")
+RUBRIC_CHECKS = ("manual", "not_fail", "contains", "tools", "absent")
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/eval-ui.css": ("eval-ui.css", "text/css; charset=utf-8"),
+    "/eval-ui.js": ("eval-ui.js", "text/javascript; charset=utf-8"),
 }
 HOP_BY_HOP = {
     "server", "date",  # 本服务自己会发这两个头，避免重复
@@ -162,6 +176,14 @@ def _secret_walk(obj):
     walk(obj)
 
 
+def _enum(value, allowed, name, default=""):
+    if value is None or value == "":
+        return default
+    if value not in allowed:
+        raise ValueError("%s 不合法" % name)
+    return value
+
+
 def _sanitize_case(obj, partial=False):
     if not isinstance(obj, dict):
         raise ValueError("Case 必须是 JSON 对象")
@@ -170,11 +192,15 @@ def _sanitize_case(obj, partial=False):
         "id", "createdAt", "updatedAt", "source", "sampleId", "turnId",
         "category", "status", "reason", "note", "feedback", "snapshot",
         "suggestedCategory", "suggestedReason", "suggestedAt", "suggestedRule",
+        "pool", "asset", "layer", "fixAction", "owner", "loop", "loopStep",
+        "suiteId", "itemId", "example", "signalRef",
     }
     out = {k: obj[k] for k in allow if k in obj}
+    if "example" in out:
+        out["example"] = bool(out["example"])
     if not partial:
         if out.get("source") not in CASE_SOURCES:
-            raise ValueError("source 必须是 sample / feedback")
+            raise ValueError("source 必须是 sample / feedback / monitor / rule / random")
         st = out.get("status") or "pending"
         if st not in CASE_STATUSES:
             raise ValueError("status 必须是 pending / attributed / ignored")
@@ -185,6 +211,11 @@ def _sanitize_case(obj, partial=False):
         if cat not in CASE_CATEGORIES:
             raise ValueError("category 不合法")
         out["category"] = cat
+        out["pool"] = _enum(out.get("pool"), CASE_POOLS, "pool")
+        out["asset"] = _enum(out.get("asset"), CASE_ASSETS, "asset")
+        out["layer"] = _enum(out.get("layer"), CASE_LAYERS, "layer")
+        out["loop"] = _enum(out.get("loop"), CASE_LOOPS, "loop")
+        out["loopStep"] = _enum(out.get("loopStep"), CASE_LOOP_STEPS, "loopStep")
         if "snapshot" in out and out["snapshot"] is not None and not isinstance(out["snapshot"], dict):
             raise ValueError("snapshot 必须是对象")
         if "feedback" in out and out["feedback"] is not None and not isinstance(out["feedback"], dict):
@@ -200,11 +231,23 @@ def _sanitize_case(obj, partial=False):
                 raise ValueError("category 不合法")
             out["category"] = cat
         if "source" in out and out["source"] not in CASE_SOURCES:
-            raise ValueError("source 必须是 sample / feedback")
+            raise ValueError("source 必须是 sample / feedback / monitor / rule / random")
+        for key, allowed, default in (
+            ("pool", CASE_POOLS, ""),
+            ("asset", CASE_ASSETS, ""),
+            ("layer", CASE_LAYERS, ""),
+            ("loop", CASE_LOOPS, ""),
+            ("loopStep", CASE_LOOP_STEPS, ""),
+        ):
+            if key in out:
+                out[key] = _enum(out.get(key), allowed, key, default)
         if "snapshot" in out and out["snapshot"] is not None and not isinstance(out["snapshot"], dict):
             raise ValueError("snapshot 必须是对象")
         if "feedback" in out and out["feedback"] is not None and not isinstance(out["feedback"], dict):
             raise ValueError("feedback 必须是对象或 null")
+    for key in ("fixAction", "owner", "suiteId", "itemId", "signalRef"):
+        if key in out and out[key] is not None:
+            out[key] = str(out[key])
     return out
 
 
@@ -223,6 +266,15 @@ def _match_case(c, q):
     if q.get("source"):
         if str(c.get("source") or "") != q["source"][0]:
             return False
+    if q.get("pool"):
+        if str(c.get("pool") or "") != q["pool"][0]:
+            return False
+    if q.get("asset"):
+        if str(c.get("asset") or "") != q["asset"][0]:
+            return False
+    if q.get("layer"):
+        if str(c.get("layer") or "") != q["layer"][0]:
+            return False
     if q.get("keyword"):
         kw = q["keyword"][0].strip().lower()
         if kw:
@@ -239,6 +291,11 @@ def _match_case(c, q):
                 str(snap.get("traceId") or ""),
                 str(snap.get("sessionId") or ""),
                 str(fb.get("text") or ""),
+                str(c.get("layer") or ""),
+                str(c.get("fixAction") or ""),
+                str(c.get("owner") or ""),
+                str(c.get("pool") or ""),
+                str(c.get("asset") or ""),
             ]).lower()
             if kw not in blob:
                 return False
@@ -249,6 +306,10 @@ def _case_stats(cases):
     by_cat = {k: 0 for k in CASE_CATEGORIES}
     by_status = {k: 0 for k in CASE_STATUSES}
     by_source = {k: 0 for k in CASE_SOURCES}
+    by_pool = {k: 0 for k in CASE_POOLS}
+    by_asset = {k: 0 for k in CASE_ASSETS}
+    by_layer = {k: 0 for k in CASE_LAYERS}
+    by_loop = {k: 0 for k in CASE_LOOPS}
     for c in cases:
         cat = c.get("category") or ""
         if cat not in by_cat:
@@ -260,6 +321,18 @@ def _case_stats(cases):
         src = c.get("source") or ""
         if src in by_source:
             by_source[src] += 1
+        pool = c.get("pool") or ""
+        if pool in by_pool:
+            by_pool[pool] += 1
+        asset = c.get("asset") or ""
+        if asset in by_asset:
+            by_asset[asset] += 1
+        layer = c.get("layer") or ""
+        if layer in by_layer:
+            by_layer[layer] += 1
+        loop = c.get("loop") or ""
+        if loop in by_loop:
+            by_loop[loop] += 1
     return {
         "caseCount": len(cases),
         "pendingCount": by_status.get("pending", 0),
@@ -273,6 +346,15 @@ def _case_stats(cases):
             "harness": by_cat.get("harness", 0),
         },
         "bySource": by_source,
+        "byPool": {"unset": by_pool.get("", 0), "good": by_pool.get("good", 0), "bad": by_pool.get("bad", 0)},
+        "byAsset": {
+            "unset": by_asset.get("", 0),
+            "golden": by_asset.get("golden", 0),
+            "challenge": by_asset.get("challenge", 0),
+            "error": by_asset.get("error", 0),
+        },
+        "byLayer": {k: by_layer.get(k, 0) for k in CASE_LAYERS},
+        "byLoop": {k: by_loop.get(k, 0) for k in CASE_LOOPS},
         "categoryLabels": {("uncategorized" if k == "" else k): v for k, v in CASE_CATEGORIES.items()},
     }
 
@@ -312,17 +394,71 @@ def _save_evals_unlocked(store):
     os.replace(tmp, EVALS_PATH)
 
 
+def _sanitize_metric(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("Metric 必须是对象")
+    _secret_walk(obj)
+    name = str(obj.get("name") or "").strip()
+    if not name:
+        raise ValueError("Metric 必须有名称")
+    return {
+        "id": str(obj.get("id") or ""),
+        "name": name,
+        "note": str(obj.get("note") or ""),
+    }
+
+
+def _sanitize_rubric(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("Rubric 必须是对象")
+    _secret_walk(obj)
+    text = str(obj.get("text") or "").strip()
+    if not text:
+        raise ValueError("Rubric 必须有可回答是/否的检查项")
+    gate = obj.get("gate") or "must"
+    if gate not in RUBRIC_GATES:
+        raise ValueError("Rubric gate 必须是 must / bonus / veto")
+    check = obj.get("check") or "manual"
+    if check not in RUBRIC_CHECKS:
+        raise ValueError("Rubric check 必须是 manual / not_fail / contains / tools / absent")
+    return {
+        "id": str(obj.get("id") or ""),
+        "text": text,
+        "gate": gate,
+        "check": check,
+        "expect": str(obj.get("expect") or ""),
+        "metricId": str(obj.get("metricId") or ""),
+    }
+
+
 def _sanitize_eval_item(obj):
     if not isinstance(obj, dict):
         raise ValueError("评测条目必须是对象")
     _secret_walk(obj)
     out = {}
-    for k in ("id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail", "source", "sourceId", "createdAt"):
+    for k in (
+        "id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail",
+        "source", "sourceId", "createdAt", "expectedBehavior", "initialEnv", "example",
+    ):
         if k in obj:
             out[k] = obj[k]
     if not str(out.get("query") or "").strip():
         raise ValueError("评测条目必须有问题 query")
     out["query"] = str(out["query"]).strip()
+    if "expectedBehavior" in out and out["expectedBehavior"] is not None:
+        out["expectedBehavior"] = str(out["expectedBehavior"])
+    if "initialEnv" in out and out["initialEnv"] is not None:
+        out["initialEnv"] = str(out["initialEnv"])
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "metrics" in obj and obj["metrics"] is not None:
+        if not isinstance(obj["metrics"], list):
+            raise ValueError("metrics 必须是数组")
+        out["metrics"] = [_sanitize_metric(m) for m in obj["metrics"]]
+    if "rubrics" in obj and obj["rubrics"] is not None:
+        if not isinstance(obj["rubrics"], list):
+            raise ValueError("rubrics 必须是数组")
+        out["rubrics"] = [_sanitize_rubric(r) for r in obj["rubrics"]]
     if "expectTools" in out and out["expectTools"] is not None:
         if isinstance(out["expectTools"], str):
             out["expectTools"] = [x.strip() for x in out["expectTools"].split(",") if x.strip()]
@@ -346,8 +482,22 @@ def _sanitize_suite(obj, partial=False):
     if not isinstance(obj, dict):
         raise ValueError("评测集必须是对象")
     _secret_walk(obj)
-    allow = {"id", "name", "createdAt", "updatedAt", "items", "note"}
+    allow = {
+        "id", "name", "createdAt", "updatedAt", "items", "note",
+        "kind", "layer", "owner", "asset", "fixedEnv", "example",
+    }
     out = {k: obj[k] for k in allow if k in obj}
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "kind" in out:
+        out["kind"] = _enum(out.get("kind"), SUITE_KINDS, "kind")
+    if "layer" in out:
+        out["layer"] = _enum(out.get("layer"), SUITE_LAYERS, "layer")
+    if "asset" in out:
+        out["asset"] = _enum(out.get("asset"), SUITE_ASSETS, "asset")
+    for key in ("owner", "fixedEnv", "note"):
+        if key in out and out[key] is not None:
+            out[key] = str(out[key])
     if not partial:
         if not str(out.get("name") or "").strip():
             raise ValueError("评测集名称不能为空")
@@ -373,9 +523,25 @@ def _sanitize_run(obj, partial=False):
     allow = {
         "id", "suiteId", "suiteName", "versionLabel", "env", "base", "agentCode",
         "systemPrompt", "skills", "contract", "startedAt", "finishedAt", "status",
-        "results", "summary", "error",
+        "results", "summary", "error", "trials", "decision", "decisionReason",
+        "criteriaSnapshot", "compareTo", "example", "fixed",
     }
     out = {k: obj[k] for k in allow if k in obj}
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "trials" in out and out["trials"] is not None:
+        try:
+            out["trials"] = max(1, min(5, int(out["trials"])))
+        except (TypeError, ValueError):
+            raise ValueError("trials 必须是 1 到 5 的整数")
+    if "decision" in out and out["decision"] not in (None, "", "release", "block", "pending"):
+        raise ValueError("decision 必须是 release / block / pending")
+    if "criteriaSnapshot" in out and out["criteriaSnapshot"] is not None and not isinstance(out["criteriaSnapshot"], list):
+        raise ValueError("criteriaSnapshot 必须是数组")
+    if "fixed" in out and out["fixed"] is not None and not isinstance(out["fixed"], dict):
+        raise ValueError("fixed 必须是对象")
+    if "summary" in out and out["summary"] is not None and not isinstance(out["summary"], dict):
+        raise ValueError("summary 必须是对象")
     if not partial:
         if not out.get("suiteId"):
             raise ValueError("缺少 suiteId")
@@ -443,6 +609,8 @@ def _sanitize_sample(obj):
         "sessionId", "userId", "agentCode", "contract", "env", "base",
         "query", "answer", "traceId", "status", "elapsedMs",
         "tools", "thinking", "traceSummary", "notes", "httpStatus",
+        "context", "constraints", "rubricNote", "versionLabel",
+        "traceDetail", "example",
     }
     for k in allow:
         if k in obj:
@@ -453,6 +621,13 @@ def _sanitize_sample(obj):
         raise ValueError("tools 必须是数组")
     if "traceSummary" in out and out["traceSummary"] is not None and not isinstance(out["traceSummary"], dict):
         raise ValueError("traceSummary 必须是对象或 null")
+    if "traceDetail" in out and out["traceDetail"] is not None and not isinstance(out["traceDetail"], dict):
+        raise ValueError("traceDetail 必须是对象或 null")
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    for key in ("context", "constraints", "rubricNote", "versionLabel"):
+        if key in out and out[key] is not None:
+            out[key] = str(out[key])
     return out
 
 
@@ -476,6 +651,10 @@ def _match_sample(s, q):
                 str(s.get("traceId") or ""),
                 str(s.get("sessionId") or ""),
                 str(s.get("agentCode") or ""),
+                str(s.get("context") or ""),
+                str(s.get("constraints") or ""),
+                str(s.get("rubricNote") or ""),
+                str(s.get("versionLabel") or ""),
             ]).lower()
             if kw not in blob:
                 return False
@@ -582,8 +761,20 @@ def _sanitize_monitor_query(obj, partial=False):
     if not isinstance(obj, dict):
         raise ValueError("巡检 Query 必须是对象")
     _secret_walk(obj)
-    allow = ("id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail", "createdAt")
+    allow = (
+        "id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail", "createdAt",
+        "patrolKind", "frequency", "sampleDesc", "alertRule", "example",
+    )
     out = {k: obj[k] for k in allow if k in obj}
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "patrolKind" in out and out["patrolKind"] not in (None, "", "core", "skill", "safety", "custom"):
+        raise ValueError("patrolKind 必须是 core / skill / safety / custom")
+    if "frequency" in out and out["frequency"] not in (None, "", "daily", "hourly", "manual"):
+        raise ValueError("frequency 必须是 daily / hourly / manual")
+    for key in ("sampleDesc", "alertRule", "expectNote"):
+        if key in out and out[key] is not None:
+            out[key] = str(out[key])
     if not partial:
         if not str(out.get("query") or "").strip():
             raise ValueError("巡检 Query 不能为空")
@@ -615,7 +806,7 @@ def _sanitize_monitor_run(obj, partial=False):
     allow = {
         "id", "startedAt", "finishedAt", "status", "trigger", "env", "base",
         "agentCode", "systemPrompt", "skills", "contract", "intervalSec",
-        "results", "summary", "error",
+        "results", "summary", "error", "example", "note",
     }
     out = {k: obj[k] for k in allow if k in obj}
     if not partial:
@@ -636,6 +827,12 @@ def _sanitize_monitor_run(obj, partial=False):
             raise ValueError("trigger 必须是 manual / interval")
         if "results" in out and out["results"] is not None and not isinstance(out["results"], list):
             raise ValueError("results 必须是数组")
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "note" in out and out["note"] is not None:
+        out["note"] = str(out["note"])
+    if "summary" in out and out["summary"] is not None and not isinstance(out["summary"], dict):
+        raise ValueError("summary 必须是对象")
     return out
 
 
@@ -700,7 +897,7 @@ def _sanitize_experiment(obj, partial=False):
     allow = {
         "id", "mode", "name", "query", "startedAt", "finishedAt", "status",
         "primary", "variant", "primaryResult", "variantResult", "expectContains",
-        "expectTools", "expectNotFail", "note", "error",
+        "expectTools", "expectNotFail", "note", "error", "example", "localOnly",
     }
     out = {k: obj[k] for k in allow if k in obj}
     if not partial:
@@ -732,6 +929,10 @@ def _sanitize_experiment(obj, partial=False):
         out["expectTools"] = [str(x) for x in out["expectTools"] if str(x).strip()]
     if "expectNotFail" in out:
         out["expectNotFail"] = bool(out["expectNotFail"])
+    if "example" in out:
+        out["example"] = bool(out["example"])
+    if "localOnly" in out:
+        out["localOnly"] = bool(out["localOnly"])
     return out
 
 
@@ -903,7 +1104,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 return self._json(400, {"error": "请求体必须是 JSON 对象"})
             # 补写轨迹摘要时只允许部分字段
-            patch_allow = {"traceSummary", "traceId", "tools", "answer", "thinking", "notes", "status", "elapsedMs"}
+            patch_allow = {
+                "traceSummary", "traceId", "tools", "answer", "thinking", "notes", "status", "elapsedMs",
+                "context", "constraints", "rubricNote", "versionLabel", "traceDetail", "example",
+            }
             patch = {k: body[k] for k in patch_allow if k in body}
             try:
                 # 用临时对象走一遍 sanitize 的敏感检查
@@ -1041,7 +1245,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             # 归因字段
-            allowed = {"category", "status", "reason", "note", "feedback", "snapshot"}
+            allowed = {
+                "category", "status", "reason", "note", "feedback", "snapshot",
+                "pool", "asset", "layer", "fixAction", "owner", "loop", "loopStep",
+                "suiteId", "itemId", "example", "signalRef", "source",
+                "suggestedCategory", "suggestedReason", "suggestedAt", "suggestedRule",
+            }
             patch = {k: patch[k] for k in allowed if k in patch}
             with _cases_lock:
                 store = _load_cases_unlocked()
@@ -1193,6 +1402,47 @@ class Handler(BaseHTTPRequestHandler):
                             return self._json(404, {"error": "评测集不存在"})
                         _save_evals_unlocked(store)
                     return self._json(201, {"ok": True, "item": item, "suite": suite})
+                if len(parts2) >= 3 and method == "PATCH":
+                    iid = parts2[2]
+                    try:
+                        body = json.loads(self._read_body().decode("utf-8") or "{}")
+                    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                        return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                    if not isinstance(body, dict):
+                        return self._json(400, {"error": "请求体必须是 JSON 对象"})
+                    with _evals_lock:
+                        store = _load_evals_unlocked()
+                        found_suite = None
+                        found_item = None
+                        for i, s in enumerate(store["suites"]):
+                            if s.get("id") != sid:
+                                continue
+                            items = list(s.get("items") or [])
+                            for j, it in enumerate(items):
+                                if it.get("id") != iid:
+                                    continue
+                                merged = dict(it)
+                                merged.update(body)
+                                merged["id"] = iid
+                                try:
+                                    cleaned = _sanitize_eval_item(merged)
+                                except ValueError as e:
+                                    return self._json(400, {"error": str(e)})
+                                cleaned["id"] = iid
+                                cleaned["createdAt"] = it.get("createdAt") or cleaned.get("createdAt") or _now_iso()
+                                items[j] = cleaned
+                                s2 = dict(s)
+                                s2["items"] = items
+                                s2["updatedAt"] = _now_iso()
+                                store["suites"][i] = s2
+                                found_suite = s2
+                                found_item = cleaned
+                                break
+                            break
+                        if found_item is None:
+                            return self._json(404, {"error": "条目不存在"})
+                        _save_evals_unlocked(store)
+                    return self._json(200, {"ok": True, "item": found_item, "suite": found_suite})
                 if len(parts2) >= 3 and method == "DELETE":
                     iid = parts2[2]
                     with _evals_lock:
@@ -1228,7 +1478,7 @@ class Handler(BaseHTTPRequestHandler):
                     for i, s in enumerate(store["suites"]):
                         if s.get("id") != sid: continue
                         s2 = dict(s)
-                        for k in ("name", "note", "items"):
+                        for k in ("name", "note", "items", "kind", "layer", "owner", "asset", "fixedEnv", "example"):
                             if k in patch: s2[k] = patch[k]
                         s2["updatedAt"] = _now_iso(); store["suites"][i] = s2; found = s2; break
                     if found is None: return self._json(404, {"error": "评测集不存在"})
@@ -1264,7 +1514,11 @@ class Handler(BaseHTTPRequestHandler):
                     for i, r in enumerate(store["runs"]):
                         if r.get("id") != rid: continue
                         r2 = dict(r)
-                        for k in ("status", "results", "summary", "finishedAt", "error", "suiteName", "versionLabel", "env", "base", "agentCode", "systemPrompt", "skills", "contract"):
+                        for k in (
+                            "status", "results", "summary", "finishedAt", "error", "suiteName",
+                            "versionLabel", "env", "base", "agentCode", "systemPrompt", "skills", "contract",
+                            "trials", "decision", "decisionReason", "criteriaSnapshot", "compareTo", "example", "fixed",
+                        ):
                             if k in patch: r2[k] = patch[k]
                         store["runs"][i] = r2; found = r2; break
                     if found is None: return self._json(404, {"error": "回测运行不存在"})
@@ -1455,7 +1709,10 @@ class Handler(BaseHTTPRequestHandler):
                     for i, x in enumerate(store["queries"]):
                         if x.get("id") != qid: continue
                         x2 = dict(x)
-                        for k in ("query", "expectNote", "expectContains", "expectTools", "expectNotFail"):
+                        for k in (
+                            "query", "expectNote", "expectContains", "expectTools", "expectNotFail",
+                            "patrolKind", "frequency", "sampleDesc", "alertRule", "example",
+                        ):
                             if k in patch: x2[k] = patch[k]
                         store["queries"][i] = x2; found = x2; break
                     if found is None:
@@ -1514,7 +1771,7 @@ class Handler(BaseHTTPRequestHandler):
                         r2 = dict(r)
                         for k in ("status", "results", "summary", "finishedAt", "error",
                                   "env", "base", "agentCode", "systemPrompt", "skills",
-                                  "contract", "intervalSec", "trigger"):
+                                  "contract", "intervalSec", "trigger", "example", "note"):
                             if k in patch: r2[k] = patch[k]
                         store["runs"][i] = r2; found = r2; break
                     if found is None:
@@ -1669,7 +1926,8 @@ class Handler(BaseHTTPRequestHandler):
                             continue
                         e2 = dict(e)
                         for k in ("status", "finishedAt", "primary", "variant", "primaryResult", "variantResult",
-                                  "name", "note", "error", "expectContains", "expectTools", "expectNotFail", "query", "mode"):
+                                  "name", "note", "error", "expectContains", "expectTools", "expectNotFail", "query", "mode",
+                                  "example", "localOnly"):
                             if k in patch:
                                 e2[k] = patch[k]
                         store["experiments"][i] = e2
