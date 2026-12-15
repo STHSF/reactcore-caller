@@ -1,0 +1,69 @@
+# Publish the agent-eval tree to GitHub Pages.
+# main keeps the frozen caller; this workflow only checks out agent-eval.
+name: Deploy static content to Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout agent-eval
+        uses: actions/checkout@v4
+        with:
+          ref: agent-eval
+          path: agent-eval
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static site
+        run: |
+          mkdir -p site
+          tar \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='__pycache__' \
+            --exclude='screenshots' \
+            --exclude='node_modules' \
+            --exclude='.cursor' \
+            --exclude='*.png' \
+            --exclude='*.jpg' \
+            --exclude='*.jpeg' \
+            --exclude='*.webp' \
+            --exclude='*.gif' \
+            --exclude='*.mp4' \
+            --exclude='verify*.py' \
+            --exclude='verify*.sh' \
+            --exclude='*screenshot*' \
+            -C agent-eval -cf - . | tar -C site -xf -
+          touch site/.nojekyll
+          test -f site/index.html
+          find site -type f | sort
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
