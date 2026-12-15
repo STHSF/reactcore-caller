@@ -1,0 +1,7 @@
+{
+  "_mock说明": "文档只在接口一览写了 GET /internal/agents（编码+展示名，需数据源否则 503），正文没有请求参数和响应样例。agentCode 与 name 是 mock 按「编码+展示名」演示的字段，不代表真实契约。",
+  "agents": [
+    {"agentCode": "lingxi", "name": "灵犀"},
+    {"agentCode": "lingxi-guard", "name": "灵犀（红线）"}
+  ]
+}

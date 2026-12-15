@@ -3,7 +3,7 @@
 """
 ReactCore 本地 mock 服务（仅 Python 标准库）。
 
-按《ReactCore接口文档》里的样例报文回放 8 个接口，用于在连不上测试环境时
+按《ReactCore接口文档》里的样例报文回放 11 个接口，用于在连不上测试环境时
 演示 / 验证「ReactCore 可视化调用页面」。只监听 127.0.0.1。
 
 用法：
@@ -20,10 +20,18 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
     mock 对话轮次产生的 traceId -> 200（按该轮请求与回放的工具生成，字段与文档成功结构一致）；
     其余 -> 404（Spring 默认错误体）。
     查询参数 extras：默认 keep 保留 messages 内部扩展字段 name/is_error/image_count；extras=drop 只输出 OpenAI 标准字段。
+    查询参数 full：默认 false，响应与不带该参数时一致（不含 rounds，也不含已删除的 messagesFull）。
+    full=true 追加 rounds[]，并为 modelCalls 补 tools 快照与 metadata。mockScenario=fullfail 时多一条 metadata.success=false 的模型调用。
     轨迹查询参数（仅 mock）：?mockTrace404=1 总是 404；?mockTrace503=1 返回 503（未配置数据源）；
     ?mockTraceLate=1 模拟落库延迟：同一 traceId 前 2 次查询返回 404，之后返回 200。
+  - SFT：GET /api/agent/trace/{traceId}/sft 返回 text/plain JSONL，带 Content-Disposition。
+    文档样例 traceId 回放 mock-data/sft_doc.jsonl；对话轮次 traceId 按该轮 messages 生成。
+    无轨迹 404；?mockScenario=503 为 503 空体；?mockScenario=503json 回放文档里那份带 message 的 503（与「空体」表述不一致，仅供对照）。
+    metadata.success=false 的模型调用不写入 JSONL。extras 只剥离 messages 内扩展字段，保留 __meta__。
   - 会话目录 GET /internal/sessions：默认返回文档样例；?mockScenario=empty 空数据；?mockScenario=503 未配置数据源。
     支持 userId 过滤与 limit 钳制到 1~200。
+  - GET /internal/agents：文档正文没有响应样例。默认返回按「编码+展示名」编写的 mock 目录；?mockScenario=503 返回 503。
+  - POST/GET /internal/feedback：文档正文没有字段说明。GET 返回 mock 占位条目；POST 把 JSON 对象记在内存里。?mockScenario=503 返回 503。
   - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
   - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
   - 工具场景（仅 mock，用于演示 toolCalls 与工具卡片的对应）：请求体 "mockTools" 或 query 中写 [mock:xxx]：
@@ -321,7 +329,7 @@ def chat_trace_body(trace_id, rec):
         tools = {(t.get("tool_use_id") or t.get("tool_user_id") or ("item%d" % i)): {k: v for k, v in t.items() if k not in ("tool_use_id", "tool_user_id")}
                  for i, t in enumerate(tools)}
     tool_list = list(tools.values()) if isinstance(tools, dict) else list(tools)
-    return {
+    out = {
         "traceId": trace_id,
         "session_id": session,
         "user_id": body.get("userId"),
@@ -345,6 +353,26 @@ def chat_trace_body(trace_id, rec):
         "modelCalls": mock_model_calls(trace_id, 2 if tool_list else 1),
         "toolCalls": tools,
     }
+    prof = body.get("profile") if isinstance(body.get("profile"), dict) else {}
+    hm = str(prof.get("historyMode") or "").strip()
+    if hm:
+        out["profile"] = {"historyMode": hm}
+        out["state"]["conversation.historyMode"] = hm
+        out["state"]["conversation.chainTurns"] = 1 if hm.lower() == "full" else 0
+    if "historyTurns" in prof:
+        out["state"]["conversation.historyTurns"] = prof.get("historyTurns")
+    if reply and not rec["guard"] and not rec["error"] and not rec["cancelled"]:
+        tool_name = "skill_load"
+        if tool_list and isinstance(tool_list[0], dict) and tool_list[0].get("tool"):
+            tool_name = tool_list[0]["tool"]
+        out["refer"] = ("[START_REFERENCE]\n[1] %s·沸点\n【mock】标准大气压下水的沸点为 100℃。\n[END_REFERENCE]"
+                        % tool_name)
+        out["referList"] = [{
+            "index": 1,
+            "title": "%s·沸点" % tool_name,
+            "content": "【mock】标准大气压下水的沸点为 100℃。",
+        }]
+    return out
 
 
 def mock_messages(query, reply, tools, agent):
@@ -413,16 +441,228 @@ def apply_trace_extras(data, extras):
     if not isinstance(data, dict):
         return data
     out = json.loads(json.dumps(data))  # deep copy via JSON
+    return _strip_trace_extras(out, extras)
+
+
+def _strip_message(msg):
+    if not isinstance(msg, dict):
+        return msg
+    return {k: v for k, v in msg.items() if k not in TRACE_EXTRAS_DROP_KEYS}
+
+
+def _strip_trace_extras(out, extras):
     mode = (extras or "keep").strip().lower() or "keep"
-    if mode == "drop" and isinstance(out.get("messages"), list):
-        cleaned = []
-        for m in out["messages"]:
-            if isinstance(m, dict):
-                cleaned.append({k: v for k, v in m.items() if k not in TRACE_EXTRAS_DROP_KEYS})
-            else:
-                cleaned.append(m)
-        out["messages"] = cleaned
+    if mode != "drop" or not isinstance(out, dict):
+        return out
+    if isinstance(out.get("messages"), list):
+        out["messages"] = [_strip_message(m) for m in out["messages"]]
+    if isinstance(out.get("rounds"), list):
+        for rd in out["rounds"]:
+            if isinstance(rd, dict) and isinstance(rd.get("messages"), list):
+                rd["messages"] = [_strip_message(m) for m in rd["messages"]]
     return out
+
+
+def _tools_snapshot(trace):
+    names = []
+    for t in trace.get("toolCalls") or []:
+        if isinstance(t, dict) and t.get("tool") and t["tool"] not in names:
+            names.append(t["tool"])
+    if not names:
+        names = ["lingxi-data-finance_query"]
+    return [{"type": "function", "function": {"name": n, "parameters": {}}} for n in names]
+
+
+def _incremental_messages(messages):
+    """rounds[].messages：从最后一条 user 起截尾，并去掉末尾悬空的 tool_calls assistant。"""
+    if not isinstance(messages, list):
+        return []
+    start = 0
+    for i, m in enumerate(messages):
+        if isinstance(m, dict) and m.get("role") == "user":
+            start = i
+    tail = list(messages[start:])
+    while tail:
+        last = tail[-1]
+        if isinstance(last, dict) and last.get("role") == "assistant" and last.get("tool_calls"):
+            tail.pop()
+            continue
+        break
+    return tail
+
+
+def _enrich_full(out, with_failed):
+    tools = _tools_snapshot(out)
+    mcs = []
+    for mc in out.get("modelCalls") or []:
+        if not isinstance(mc, dict):
+            mcs.append(mc)
+            continue
+        step = dict(mc)
+        step.setdefault("tools", tools)
+        if not isinstance(step.get("metadata"), dict):
+            step["metadata"] = {"success": True, "error": None}
+        mcs.append(step)
+    if with_failed:
+        base = dict(mcs[-1]) if mcs else {
+            "trace_id": out.get("traceId"), "turn": 1, "model": "step1d-prod",
+            "start_time": "...", "end_time": "...",
+        }
+        base["metadata"] = {"success": False, "error": "mock：上游超时，SFT 导出会过滤此行"}
+        base["reasoning_content"] = "【mock】失败重试，不应进入微调样本"
+        mcs.append(base)
+    out["modelCalls"] = mcs
+    out["rounds"] = [{
+        "traceId": out.get("traceId"),
+        "turnNo": 1,
+        "messages": _incremental_messages(out.get("messages")),
+        "modelCalls": mcs,
+    }]
+    out.pop("messagesFull", None)
+
+
+def apply_trace_view(data, extras, full=False, with_failed=False):
+    """不带 full 时去掉 rounds / messagesFull；full=true 追加微调全量视图。"""
+    if not isinstance(data, dict):
+        return data
+    out = json.loads(json.dumps(data))
+    out.pop("messagesFull", None)
+    if full:
+        _enrich_full(out, with_failed)
+    else:
+        out.pop("rounds", None)
+    return _strip_trace_extras(out, extras)
+
+
+def _sft_rows_from_trace(trace):
+    """按落库链切到每个完成体 assistant；metadata.success=false 的模型调用不产出行。"""
+    messages = trace.get("messages") if isinstance(trace.get("messages"), list) else []
+    calls = trace.get("modelCalls") if isinstance(trace.get("modelCalls"), list) else []
+    assistants = [i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "assistant"]
+    rows = []
+    step = 0
+    for idx, mc in enumerate(calls):
+        meta = mc.get("metadata") if isinstance(mc, dict) else None
+        if isinstance(meta, dict) and meta.get("success") is False:
+            continue
+        step += 1
+        if idx < len(assistants):
+            prefix = messages[:assistants[idx] + 1]
+        else:
+            prefix = list(messages)
+        turn_no = 1
+        tools = None
+        if isinstance(mc, dict):
+            if isinstance(mc.get("turn"), int):
+                turn_no = mc["turn"]
+            if mc.get("tools"):
+                tools = mc["tools"]
+        row = {
+            "messages": prefix,
+            "__meta__": {
+                "traceId": trace.get("traceId"),
+                "turnNo": turn_no,
+                "step": step,
+                "prefixSource": "run-chain",
+            },
+        }
+        if tools:
+            row["tools"] = tools
+        rows.append(row)
+    if not rows and messages:
+        rows.append({
+            "messages": messages,
+            "__meta__": {
+                "traceId": trace.get("traceId"),
+                "turnNo": 1,
+                "step": 1,
+                "prefixSource": "run-chain",
+            },
+        })
+    return rows
+
+
+def _jsonl(rows):
+    return "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows)
+
+
+def load_sft_doc(trace_id, extras):
+    try:
+        with open(os.path.join(MOCK_DATA_DIR, "sft_doc.jsonl"), encoding="utf-8") as f:
+            raw = f.read()
+    except Exception:
+        raw = ""
+    raw = raw.replace("{{TRACE_ID}}", trace_id)
+    rows = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except Exception:
+            continue
+    if (extras or "keep").strip().lower() == "drop":
+        for row in rows:
+            if isinstance(row.get("messages"), list):
+                row["messages"] = [_strip_message(m) for m in row["messages"]]
+    return _jsonl(rows)
+
+
+FEEDBACK_ITEMS = []
+FEEDBACK_LOCK = threading.Lock()
+
+
+def _feedback_seed():
+    return {
+        "id": "fb-mock-1",
+        "traceId": TRACE_OK_ID,
+        "vote": "up",
+        "issue": "",
+        "_mock说明": "文档只在接口一览写了赞/踩/问题，没有字段样例。vote=up 表示赞、down 表示踩，issue 表示问题文本，均为 mock 占位。",
+    }
+
+
+def feedback_get():
+    with FEEDBACK_LOCK:
+        items = [_feedback_seed()] + list(FEEDBACK_ITEMS)
+    return {
+        "_mock说明": "文档正文没有 /internal/feedback 的响应样例。items 是 mock 演示，不代表真实契约。",
+        "items": items,
+    }
+
+
+def feedback_post(body):
+    if not isinstance(body, dict):
+        return 400, {"message": "请求体需为 JSON 对象（mock；文档未规定字段）"}
+    item = dict(body)
+    item.pop("_mock说明", None)
+    if not item.get("id"):
+        item["id"] = "fb-" + uuid.uuid4().hex[:8]
+    with FEEDBACK_LOCK:
+        FEEDBACK_ITEMS.append(item)
+    return 200, {
+        "_mock说明": "文档未给出写入后的响应字段。ok / item 仅为 mock 演示。",
+        "ok": True,
+        "item": item,
+    }
+
+
+def agents_body(scenario):
+    sc = (scenario or "").strip().lower()
+    if sc == "503":
+        data = load_mock_file("agents_503.json")
+        return 503, (data if isinstance(data, dict) else {"message": "agent 目录查询未启用：未配置数据源"})
+    data = load_mock_file("agents_200.json")
+    if isinstance(data, dict):
+        return 200, data
+    return 200, {
+        "_mock说明": "文档未给出响应样例。以下按「编码+展示名」由 mock 编写。",
+        "agents": [
+            {"agentCode": "lingxi", "name": "灵犀"},
+            {"agentCode": "lingxi-guard", "name": "灵犀（红线）"},
+        ],
+    }
 
 
 def sessions_catalog():
@@ -713,20 +953,30 @@ class Handler(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         path = u.path
         qs = parse_qs(u.query)
+        if path.startswith("/api/agent/trace/") and path.rstrip("/").endswith("/sft"):
+            tid = unquote(path[len("/api/agent/trace/"):])
+            if tid.endswith("/sft"):
+                tid = tid[:-len("/sft")].rstrip("/")
+            return self._send_sft(path, tid, qs)
         if path.startswith("/api/agent/trace/"):
             tid = unquote(path[len("/api/agent/trace/"):])
             dbg = picked_scenario(None, qs)
             extras = (qs.get("extras") or ["keep"])[0]
+            full = str((qs.get("full") or ["false"])[0]).strip().lower() in ("1", "true", "yes")
+            if dbg in ("full", "fullfail"):
+                full = True
             def send_trace(body):
-                return self._send(200, apply_trace_extras(body, extras))
+                return self._send(200, apply_trace_view(body, extras, full, with_failed=(dbg == "fullfail")))
             if dbg == "doc200":
                 return send_trace(trace_ok_doc())
-            if dbg == "doc200filled":
+            if dbg in ("doc200filled",):
                 return send_trace(trace_ok_filled())
             if dbg == "404":
                 return self._send(404, spring_404(path))
             if dbg == "503":
                 return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
+            if dbg in ("full", "fullfail"):
+                return send_trace(trace_ok_doc())
             if tid == TRACE_OK_ID:
                 return send_trace(trace_ok_doc())
             if qs.get("mockTrace503", ["0"])[0] == "1":
@@ -743,6 +993,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, spring_404(path))
             sys.stderr.write("[mock] trace %s -> 200 (lookup %d)\n" % (tid, lookups))
             return send_trace(tbody)
+        if path == "/internal/agents":
+            status, body = agents_body(picked_scenario(None, qs))
+            return self._send(status, body)
+        if path == "/internal/feedback":
+            dbg = picked_scenario(None, qs)
+            if dbg == "503":
+                data = load_mock_file("feedback_503.json")
+                return self._send(503, data if isinstance(data, dict) else {"message": "反馈查询未启用：未配置数据源"})
+            return self._send(200, feedback_get())
         if path == "/internal/sessions":
             dbg = picked_scenario(None, qs)
             user_id = (qs.get("userId") or [""])[0]
@@ -767,10 +1026,59 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"mock": "ReactCore", "hint": "请通过页面或代理访问各接口"}, ctype="application/json;charset=UTF-8")
         return self._send(404, spring_404(path))
 
+    def _send_sft(self, path, tid, qs):
+        dbg = picked_scenario(None, qs)
+        extras = (qs.get("extras") or ["keep"])[0]
+        if dbg == "503":
+            return self._send(503, b"", ctype="text/plain;charset=UTF-8")
+        if dbg == "503json":
+            return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
+        if dbg == "404" or not tid:
+            return self._send(404, spring_404(path))
+        use_doc = dbg in ("", "doc", "keep", "drop") and (tid == TRACE_OK_ID or dbg == "doc")
+        if use_doc:
+            text = load_sft_doc(tid, extras)
+            if not text.strip():
+                return self._send(404, spring_404(path))
+            return self._send_sft_body(tid, text)
+        body = None
+        if dbg == "doc200filled":
+            body = trace_ok_filled()
+        elif tid == TRACE_OK_ID or dbg in ("full", "fullfail", "doc200"):
+            body = trace_ok_doc()
+        else:
+            with CHAT_TRACES_LOCK:
+                rec = CHAT_TRACES.get(tid)
+            if rec is not None:
+                body = chat_trace_body(tid, rec)
+        if body is None:
+            return self._send(404, spring_404(path))
+        viewed = apply_trace_view(body, extras, full=True, with_failed=(dbg == "fullfail"))
+        rows = _sft_rows_from_trace(viewed)
+        if not rows:
+            return self._send(404, spring_404(path))
+        return self._send_sft_body(tid, _jsonl(rows))
+
+    def _send_sft_body(self, tid, text):
+        safe = "".join(ch for ch in tid if ch.isalnum() or ch in "-_") or "trace"
+        return self._send(200, text, ctype="text/plain;charset=UTF-8", extra={
+            "Content-Disposition": 'attachment; filename="sft-%s.jsonl"' % safe,
+        })
+
     def do_POST(self):
         u = urlsplit(self.path)
         path = u.path
         qs = parse_qs(u.query)
+        if path == "/internal/feedback":
+            dbg = picked_scenario(None, qs)
+            if dbg == "503":
+                data = load_mock_file("feedback_503.json")
+                return self._send(503, data if isinstance(data, dict) else {"message": "反馈查询未启用：未配置数据源"})
+            body = self._json_body()
+            if body is None:
+                return self._send(400, {"message": "请求体不是合法 JSON（mock；文档未规定字段）"})
+            status, payload = feedback_post(body)
+            return self._send(status, payload)
         if path == "/api/agent/chat":
             body = self._json_body()
             if body is None:

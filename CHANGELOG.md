@@ -4,6 +4,7 @@
 
 - 按《Agent 评测全览》重做评测信息架构：总览里的双环，以及观测基建、离线评测 / 回测、在线评测和在线监控、Case 挖掘与归因
 - 评测体系改到独立页面 eval.html，调用页只保留接口调试和对话
+- 调用页按新接口文档对齐 11 个接口：补上微调样本 /sft、agent 目录、调试台反馈；正式契约可填 profile（thinking / historyMode / historyTurns 等）；轨迹支持 full 与 referList
 
 ## v1.1.0
 
