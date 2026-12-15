@@ -208,23 +208,33 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 body[data-view="debug"] .chat-layout,
 body[data-view="debug"] .samples-layout,
 body[data-view="debug"] .cases-layout,
-body[data-view="debug"] .evals-layout{display:none}
+body[data-view="debug"] .evals-layout,
+body[data-view="debug"] .monitor-layout{display:none}
 body[data-view="chat"] .layout,
 body[data-view="chat"] .samples-layout,
 body[data-view="chat"] .cases-layout,
-body[data-view="chat"] .evals-layout{display:none}
+body[data-view="chat"] .evals-layout,
+body[data-view="chat"] .monitor-layout{display:none}
 body[data-view="samples"] .layout,
 body[data-view="samples"] .chat-layout,
 body[data-view="samples"] .cases-layout,
-body[data-view="samples"] .evals-layout{display:none}
+body[data-view="samples"] .evals-layout,
+body[data-view="samples"] .monitor-layout{display:none}
 body[data-view="cases"] .layout,
 body[data-view="cases"] .chat-layout,
 body[data-view="cases"] .samples-layout,
-body[data-view="cases"] .evals-layout{display:none}
+body[data-view="cases"] .evals-layout,
+body[data-view="cases"] .monitor-layout{display:none}
 body[data-view="evals"] .layout,
 body[data-view="evals"] .chat-layout,
 body[data-view="evals"] .samples-layout,
-body[data-view="evals"] .cases-layout{display:none}
+body[data-view="evals"] .cases-layout,
+body[data-view="evals"] .monitor-layout{display:none}
+body[data-view="monitor"] .layout,
+body[data-view="monitor"] .chat-layout,
+body[data-view="monitor"] .samples-layout,
+body[data-view="monitor"] .cases-layout,
+body[data-view="monitor"] .evals-layout{display:none}
 
 /* ======================= Chatbot ======================= */
 .chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
@@ -232,8 +242,9 @@ body[data-view="chat"]{height:100vh;overflow:hidden}
 body[data-view="samples"]{height:100vh;overflow:hidden}
 body[data-view="cases"]{height:100vh;overflow:hidden}
 body[data-view="evals"]{height:100vh;overflow:hidden}
+body[data-view="monitor"]{height:100vh;overflow:hidden}
 @media (max-width:900px){
-  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"]{height:auto;overflow:auto}
+  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"],body[data-view="monitor"]{height:auto;overflow:auto}
 }
 @media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
 @media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
@@ -641,6 +652,38 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .eval-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .eval-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
 
+
+/* ======================= 在线监控 ======================= */
+.monitor-layout{display:grid;grid-template-columns:1fr;gap:14px;padding:14px;flex:1;min-height:0}
+.monitor-layout .mon-card{max-height:calc(100vh - 88px);overflow:auto}
+.mon-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:10px 0}
+.mon-stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.mon-stat .n{font-size:20px;font-weight:700}
+.mon-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
+.mon-bars{display:grid;gap:6px;margin:8px 0 14px}
+.mon-bar-row{display:grid;grid-template-columns:110px 1fr 64px;gap:8px;align-items:center;font-size:12px}
+.mon-bar-track{height:10px;background:#eef1f6;border-radius:999px;overflow:hidden}
+.mon-bar-fill{height:100%;background:var(--brand);border-radius:999px}
+.mon-bar-fill.warn{background:#f59e0b}
+.mon-bar-fill.bad{background:var(--err)}
+.mon-rules{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#475569;line-height:1.55;margin:10px 0}
+.mon-alert{border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px}
+.mon-alert.ok{background:var(--ok-bg);border:1px solid #86efac;color:var(--ok)}
+.mon-alert.bad{background:var(--err-bg);border:1px solid #f1b4b4;color:var(--err)}
+.mon-alert.na{background:#f7f9fc;border:1px solid var(--line2);color:var(--muted)}
+.mon-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
+.mon-sec h3{margin:0 0 10px;font-size:15px}
+.mon-form{display:grid;gap:8px;margin-bottom:12px}
+.mon-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mon-form label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.mon-form input,.mon-form select,.mon-form textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
+.mon-form textarea{min-height:52px;resize:vertical}
+.mon-items{display:grid;gap:8px}
+.mon-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
+.mon-item .q{font-weight:600;margin-bottom:4px}
+.mon-item .meta{font-size:12px;color:var(--muted)}
+.mon-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+
 </style>
 </head>
 <body data-view="debug">
@@ -655,6 +698,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
     <button type="button" data-view="samples">样本沉淀</button>
     <button type="button" data-view="cases">Case 池</button>
     <button type="button" data-view="evals">离线评测</button>
+    <button type="button" data-view="monitor">在线监控</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -885,6 +929,13 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   </section>
 </main>
 
+
+
+<main class="monitor-layout" id="monitorView">
+  <section class="card mon-card" id="monMain">
+    <div class="samp-empty">加载在线监控…</div>
+  </section>
+</main>
 
 <script>
 'use strict';
@@ -2072,7 +2123,7 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
 function switchView(v){
-  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals') v = 'debug';
+  if (v !== 'chat' && v !== 'samples' && v !== 'cases' && v !== 'evals' && v !== 'monitor') v = 'debug';
   document.body.dataset.view = v;
   $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
@@ -2080,11 +2131,12 @@ function switchView(v){
   if (v === 'samples'){ samplesLoad(); }
   if (v === 'cases'){ casesLoad(); }
   if (v === 'evals'){ evalsLoad(); }
+  if (v === 'monitor'){ monLoad(); } else if (typeof monClearTimer === 'function'){ monClearTimer(); }
 }
 function initViewTabs(){
   $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals') switchView(location.hash.slice(1));
+    if (location.hash === '#chat' || location.hash === '#debug' || location.hash === '#samples' || location.hash === '#cases' || location.hash === '#evals' || location.hash === '#monitor') switchView(location.hash.slice(1));
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
@@ -2093,6 +2145,7 @@ function initViewTabs(){
   if (location.hash === '#samples') v = 'samples';
   if (location.hash === '#cases') v = 'cases';
   if (location.hash === '#evals') v = 'evals';
+  if (location.hash === '#monitor') v = 'monitor';
   switchView(v);
 }
 
@@ -4730,12 +4783,506 @@ function initEvals(){
 }
 
 
+/* monitor ui part1 */
+const MONITOR_ANOMALY_HTML = '<div class="mon-rules"><b>异常波动判定规则</b>（可解释、非模型裁判）：'
+  + '<br>· 将样本按保存时间分成「最近 24 小时」与「此前 24 小时～7 天」两段；'
+  + '<br>· 两段各自至少 5 条样本，否则显示「样本不足」，不告警；'
+  + '<br>· 最近失败率（failure+stopped）/总数 比基线高出 ≥20 个百分点 → 失败率异常；'
+  + '<br>· 最近平均耗时 ≥ 基线平均耗时 × 1.5（且基线平均 &gt; 0）→ 耗时异常；'
+  + '<br>· 最近有 token 的样本 ≥3 且基线 ≥3，且最近平均合计 token ≥ 基线 × 1.5 → Token 异常；'
+  + '<br>· 不做推送告警；仅页面展示。</div>';
+
+const MONITOR_PERIOD_HTML = '<div class="mon-rules"><b>周期检查实际行为</b>：仅在本页面打开且停留在「在线监控」标签时，按设定间隔用浏览器定时器自动发起巡检。'
+  + '关闭标签页、切换到其他标签、或关闭自动巡检后都会停止。没有服务端后台定时任务。间隔须 ≥30 秒才会启用。</div>';
+
+const monState = {
+  queries: [], runs: [], settings: { intervalSec: 0, autoEnabled: false },
+  samples: [], sampleStats: null,
+  selectedRunId: null, loading: false, running: false,
+  timerId: null, trendGrain: 'day',
+};
+
+function monToast(msg){ if (typeof samplesToast === 'function') samplesToast(msg); else console.log(msg); }
+
+async function monApi(path, opts){
+  opts = opts || {};
+  const resp = await fetch('/__api__/monitor' + path, Object.assign({ cache: 'no-store' }, opts));
+  const js = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+  return js;
+}
+
+function monParseTs(s){
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : null;
+}
+
+function monBucketKey(ts, grain){
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  if (grain === 'hour'){
+    const h = String(d.getHours()).padStart(2,'0');
+    return y + '-' + m + '-' + day + ' ' + h + ':00';
+  }
+  return y + '-' + m + '-' + day;
+}
+
+function monAggFromSamples(samples){
+  const n = samples.length;
+  let success=0, failure=0, stopped=0, toolOk=0, toolFail=0;
+  let prompt=0, completion=0, tokenN=0, elapsedSum=0, elapsedN=0;
+  for (const s of samples){
+    if (s.status === 'success') success++;
+    else if (s.status === 'failure') failure++;
+    else if (s.status === 'stopped') stopped++;
+    for (const t of (s.tools || [])){
+      if (!t || typeof t !== 'object') continue;
+      if (t.success === true) toolOk++;
+      else if (t.success === false) toolFail++;
+    }
+    const ts = s.traceSummary;
+    if (ts && typeof ts === 'object' && (ts.prompt_tokens != null || ts.completion_tokens != null)){
+      tokenN++;
+      prompt += Number(ts.prompt_tokens || 0) || 0;
+      completion += Number(ts.completion_tokens || 0) || 0;
+    }
+    if (s.elapsedMs != null && Number.isFinite(Number(s.elapsedMs))){
+      elapsedSum += Number(s.elapsedMs); elapsedN++;
+    }
+  }
+  const toolTotal = toolOk + toolFail;
+  return {
+    sampleCount: n, successCount: success, failureCount: failure, stoppedCount: stopped,
+    toolSuccessCount: toolOk, toolFailureCount: toolFail,
+    toolSuccessRate: toolTotal ? toolOk / toolTotal : null,
+    toolFailureRate: toolTotal ? toolFail / toolTotal : null,
+    promptTokensSum: prompt, completionTokensSum: completion, tokenSampleCount: tokenN,
+    avgElapsedMs: elapsedN ? Math.round(elapsedSum / elapsedN) : null,
+    failRate: n ? (failure + stopped) / n : null,
+  };
+}
+function monBuildTrend(samples, grain){
+  const map = {};
+  for (const s of samples){
+    const ts = monParseTs(s.savedAt || s.updatedAt);
+    if (ts == null) continue;
+    const k = monBucketKey(ts, grain);
+    if (!map[k]) map[k] = { key:k, n:0, fail:0, prompt:0, completion:0, tokenN:0, elapsedSum:0, elapsedN:0 };
+    const b = map[k];
+    b.n++;
+    if (s.status === 'failure' || s.status === 'stopped') b.fail++;
+    const tr = s.traceSummary;
+    if (tr && typeof tr === 'object' && (tr.prompt_tokens != null || tr.completion_tokens != null)){
+      b.tokenN++;
+      b.prompt += Number(tr.prompt_tokens || 0) || 0;
+      b.completion += Number(tr.completion_tokens || 0) || 0;
+    }
+    if (s.elapsedMs != null && Number.isFinite(Number(s.elapsedMs))){
+      b.elapsedSum += Number(s.elapsedMs); b.elapsedN++;
+    }
+  }
+  return Object.keys(map).sort().map(k => {
+    const b = map[k];
+    return {
+      key: k, n: b.n,
+      successRate: b.n ? (b.n - b.fail) / b.n : null,
+      failRate: b.n ? b.fail / b.n : null,
+      tokens: b.prompt + b.completion,
+      tokenN: b.tokenN,
+      avgElapsedMs: b.elapsedN ? Math.round(b.elapsedSum / b.elapsedN) : null,
+    };
+  });
+}
+
+function monDetectAnomalies(samples){
+  const now = Date.now();
+  const h24 = 24 * 3600 * 1000;
+  const recent = [], base = [];
+  for (const s of samples){
+    const ts = monParseTs(s.savedAt || s.updatedAt);
+    if (ts == null) continue;
+    const age = now - ts;
+    if (age <= h24) recent.push(s);
+    else if (age <= 7 * h24) base.push(s);
+  }
+  const MIN = 5;
+  if (recent.length < MIN || base.length < MIN){
+    return { ok: true, insufficient: true, messages: ['样本不足（最近24h 与此前基线各需至少 5 条，才做异常判断）'], recent: recent.length, base: base.length };
+  }
+  const ra = monAggFromSamples(recent);
+  const ba = monAggFromSamples(base);
+  const msgs = [];
+  if (ra.failRate != null && ba.failRate != null && (ra.failRate - ba.failRate) >= 0.20){
+    msgs.push('失败率异常：最近 ' + Math.round(ra.failRate*100) + '%，基线 ' + Math.round(ba.failRate*100) + '%（高出 ≥20 个百分点）');
+  }
+  if (ra.avgElapsedMs != null && ba.avgElapsedMs != null && ba.avgElapsedMs > 0 && ra.avgElapsedMs >= ba.avgElapsedMs * 1.5){
+    msgs.push('耗时异常：最近平均 ' + ra.avgElapsedMs + ' ms，基线 ' + ba.avgElapsedMs + ' ms（≥1.5 倍）');
+  }
+  const rTokN = ra.tokenSampleCount, bTokN = ba.tokenSampleCount;
+  if (rTokN >= 3 && bTokN >= 3){
+    const rAvg = (ra.promptTokensSum + ra.completionTokensSum) / rTokN;
+    const bAvg = (ba.promptTokensSum + ba.completionTokensSum) / bTokN;
+    if (bAvg > 0 && rAvg >= bAvg * 1.5){
+      msgs.push('Token 异常：最近平均合计 ' + Math.round(rAvg) + '，基线 ' + Math.round(bAvg) + '（≥1.5 倍；计入有轨迹样本）');
+    }
+  }
+  return { ok: msgs.length === 0, insufficient: false, messages: msgs.length ? msgs : ['未发现异常波动'], recent: recent.length, base: base.length, ra, ba };
+}
+
+function monBarRows(trend, field){
+  if (!trend.length) return '<div class="muted small">暂无趋势数据</div>';
+  let max = 0;
+  for (const r of trend){
+    const v = field === 'tokens' ? (r.tokens || 0) : (field === 'failRate' ? (r.failRate || 0) : (r.successRate || 0));
+    if (v > max) max = v;
+  }
+  if (max <= 0) max = 1;
+  return '<div class="mon-bars">' + trend.slice(-14).map(r => {
+    let v, label, cls = '';
+    if (field === 'tokens'){ v = r.tokens || 0; label = String(v); }
+    else if (field === 'failRate'){ v = r.failRate || 0; label = Math.round(v*100) + '%'; if (v >= 0.3) cls=' bad'; else if (v >= 0.15) cls=' warn'; }
+    else { v = r.successRate || 0; label = Math.round(v*100) + '%'; }
+    const pct = Math.max(2, Math.round((v / max) * 100));
+    return '<div class="mon-bar-row"><div class="mono">' + esc(r.key) + '</div><div class="mon-bar-track"><div class="mon-bar-fill' + cls + '" style="width:' + pct + '%"></div></div><div>' + esc(label) + ' · n=' + r.n + '</div></div>';
+  }).join('') + '</div>';
+}
+
+async function monLoadSamples(){
+  try {
+    const resp = await fetch('/__api__/samples', { cache: 'no-store' });
+    const js = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
+    monState.samples = Array.isArray(js.samples) ? js.samples : [];
+    monState.sampleStats = js.stats || monAggFromSamples(monState.samples);
+  } catch (e) {
+    monToast('加载样本失败：' + e.message);
+    monState.samples = [];
+    monState.sampleStats = null;
+  }
+}
+
+async function monLoad(){
+  if (monState.loading) return;
+  monState.loading = true;
+  try {
+    await monLoadSamples();
+    const mon = await monApi('');
+    monState.queries = Array.isArray(mon.queries) ? mon.queries : [];
+    monState.runs = Array.isArray(mon.runs) ? mon.runs : [];
+    monState.settings = mon.settings || { intervalSec: 0, autoEnabled: false };
+    if (!monState.runs.some(r => r.id === monState.selectedRunId)) {
+      monState.selectedRunId = monState.runs[0] ? monState.runs[0].id : null;
+    }
+    monRender();
+    monSyncTimer();
+  } catch (e) {
+    monToast('加载监控失败：' + e.message);
+  } finally {
+    monState.loading = false;
+  }
+}
+function monRender(){
+  const box = document.getElementById('monMain'); if (!box) return;
+  const agg = monAggFromSamples(monState.samples);
+  const trend = monBuildTrend(monState.samples, monState.trendGrain);
+  const anom = monDetectAnomalies(monState.samples);
+  const parts = [];
+  parts.push('<div class="eval-panel">');
+  parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
+  parts.push('<h3 style="margin:0">在线监控</h3>');
+  parts.push('<button type="button" class="btn small" id="monRefresh">刷新</button>');
+  parts.push('<span class="hint">data/monitor.json · 样本来自 data/samples.json</span></div>');
+  parts.push('<p class="muted small" style="margin:0 0 8px">基于已沉淀样本做汇总与趋势；巡检用固定 Query 调用当前对话接口。不做 AB、影子、告警推送、自动归因。</p>');
+  parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>样本汇总</h3>');
+  parts.push('<div class="mon-stats">');
+  parts.push('<div class="mon-stat"><div class="n">' + agg.sampleCount + '</div><div class="l">样本数</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + agg.successCount + '</div><div class="l">成功</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + agg.failureCount + '</div><div class="l">失败</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + agg.stoppedCount + '</div><div class="l">停止</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + (agg.toolSuccessRate == null ? '—' : (Math.round(agg.toolSuccessRate*100) + '%')) + '</div><div class="l">Skill/Tool 成功率（' + agg.toolSuccessCount + '/' + (agg.toolSuccessCount+agg.toolFailureCount) + '）</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + (agg.toolFailureRate == null ? '—' : (Math.round(agg.toolFailureRate*100) + '%')) + '</div><div class="l">Skill/Tool 失败率</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + (agg.promptTokensSum + agg.completionTokensSum) + '</div><div class="l">Token 合计 · prompt ' + agg.promptTokensSum + ' + completion ' + agg.completionTokensSum + '（' + agg.tokenSampleCount + ' 条有轨迹）</div></div>');
+  parts.push('<div class="mon-stat"><div class="n">' + (agg.avgElapsedMs == null ? '—' : agg.avgElapsedMs) + '</div><div class="l">平均耗时 ms</div></div>');
+  parts.push('</div></div>');
+  parts.push('<div class="mon-sec"><h3>趋势（按' + (monState.trendGrain === 'hour' ? '小时' : '天') + '）</h3>');
+  parts.push('<div class="mon-runbar"><button type="button" class="btn small' + (monState.trendGrain==='day'?' primary':'') + '" id="monGrainDay">按天</button>');
+  parts.push('<button type="button" class="btn small' + (monState.trendGrain==='hour'?' primary':'') + '" id="monGrainHour">按小时</button></div>');
+  parts.push('<div class="muted small">成功率</div>'); parts.push(monBarRows(trend, 'successRate'));
+  parts.push('<div class="muted small">失败率</div>'); parts.push(monBarRows(trend, 'failRate'));
+  parts.push('<div class="muted small">Token 合计（仅有轨迹的样本计入该桶）</div>'); parts.push(monBarRows(trend, 'tokens'));
+  parts.push('</div>');
+  parts.push('<div class="mon-sec"><h3>异常波动</h3>');
+  parts.push(MONITOR_ANOMALY_HTML);
+  if (anom.insufficient) parts.push('<div class="mon-alert na">' + esc(anom.messages[0]) + '（最近 ' + anom.recent + ' / 基线 ' + anom.base + '）</div>');
+  else if (anom.ok) parts.push('<div class="mon-alert ok">' + esc(anom.messages[0]) + '（最近 ' + anom.recent + ' / 基线 ' + anom.base + '）</div>');
+  else parts.push('<div class="mon-alert bad">' + anom.messages.map(m => esc(m)).join('<br>') + '</div>');
+  parts.push('</div>');
+  parts.push('<div class="mon-sec"><h3>固定 Query 巡检</h3>');
+  parts.push('<div class="eval-rules"><b>判定规则</b>：复用离线评测 —— 期望不要失败 / 期望包含文字 / 期望调用的工具；未设规则 → 无法判定。</div>');
+  parts.push('<div class="mon-form">');
+  parts.push('<div><label>新增巡检问题</label><textarea id="monNewQuery" placeholder="固定 Query"></textarea></div>');
+  parts.push('<div class="row"><div><label>期望包含文字</label><input id="monNewContains" placeholder="可选"></div>');
+  parts.push('<div><label>期望工具（逗号分隔）</label><input id="monNewTools" placeholder="如 skill_load"></div></div>');
+  parts.push('<div class="row"><div><label>期望说明</label><input id="monNewNote" placeholder="可选"></div>');
+  parts.push('<div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="monNewNotFail" checked> 期望不要失败</label></div></div>');
+  parts.push('<button type="button" class="btn small primary" id="monAddQuery">添加固定 Query</button></div>');
+  if (!monState.queries.length) parts.push('<div class="muted small">暂无固定 Query。</div>');
+  else {
+    parts.push('<div class="mon-items">');
+    for (const q of monState.queries){
+      parts.push('<div class="mon-item"><div class="q">' + esc(q.query || '') + '</div><div class="meta">');
+      if (q.expectNotFail) parts.push('勿失败');
+      if (q.expectContains) parts.push(' · 含「' + esc(q.expectContains) + '」');
+      if (q.expectTools && q.expectTools.length) parts.push(' · 工具 ' + esc(q.expectTools.join(',')));
+      parts.push('</div><div style="margin-top:6px"><button type="button" class="btn small danger" data-mon-del-q="' + esc(q.id) + '">删除</button></div></div>');
+    }
+    parts.push('</div>');
+  }
+  parts.push('<div class="mon-runbar" style="margin-top:12px">');
+  parts.push('<button type="button" class="btn primary" id="monRunNow"' + (monState.running ? ' disabled' : '') + '>' + (monState.running ? '巡检中…' : '立即巡检') + '</button>');
+  parts.push('<label class="muted small" style="display:flex;gap:6px;align-items:center">间隔秒 <input id="monIntervalSec" type="number" min="0" step="1" style="width:88px" value="' + esc(String(monState.settings.intervalSec || 0)) + '"></label>');
+  parts.push('<label class="muted small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="monAutoEnabled"' + (monState.settings.autoEnabled ? ' checked' : '') + '> 页面打开时自动巡检</label>');
+  parts.push('<button type="button" class="btn small" id="monSaveSettings">保存周期设置</button></div>');
+  parts.push(MONITOR_PERIOD_HTML);
+  parts.push('</div>');
+  parts.push('<div class="mon-sec"><h3>巡检历史与分数趋势</h3>');
+  const doneRuns = monState.runs.filter(r => r.status === 'done' || (r.summary && r.summary.total));
+  if (!doneRuns.length) parts.push('<div class="muted small">尚无巡检记录。点「立即巡检」开始。</div>');
+  else {
+    const scoreTrend = doneRuns.slice().reverse().map(r => {
+      const sum = r.summary || {};
+      const total = sum.total || (r.results || []).length || 1;
+      const pass = sum.pass || 0;
+      return { key: (r.startedAt || r.id || '').slice(0, 16), n: total, successRate: pass / total, failRate: (sum.fail || 0) / total, tokens: 0 };
+    });
+    parts.push('<div class="muted small">通过率（分数）趋势</div>');
+    parts.push(monBarRows(scoreTrend, 'successRate'));
+    parts.push('<div class="mon-items" style="margin-top:10px">');
+    for (const r of monState.runs.slice(0, 20)){
+      const sum = r.summary || {};
+      const active = r.id === monState.selectedRunId ? ' style="border-color:var(--brand)"' : '';
+      parts.push('<div class="mon-item"' + active + ' data-mon-run="' + esc(r.id) + '" style="cursor:pointer">');
+      parts.push('<div class="q">' + esc(r.startedAt || r.id) + ' <span class="meta">' + esc(r.status || '') + ' · ' + esc(r.trigger || '') + '</span></div>');
+      parts.push('<div class="meta">通过 ' + (sum.pass||0) + ' / 失败 ' + (sum.fail||0) + ' / 无法判定 ' + (sum.unknown||0) + ' · 共 ' + (sum.total || (r.results||[]).length) + '</div>');
+      parts.push('<div class="meta">' + esc(r.env || '') + ' · ' + esc(r.base || '') + ' · ' + esc(r.contract || '') + '</div></div>');
+    }
+    parts.push('</div>');
+    const sel = monState.runs.find(r => r.id === monState.selectedRunId) || monState.runs[0];
+    if (sel){
+      parts.push('<h3 style="margin-top:14px">本次详情 / 失败样本</h3>');
+      const fails = (sel.results || []).filter(x => x.verdict === 'fail' || x.status === 'failure' || x.status === 'error');
+      if (!fails.length) parts.push('<div class="muted small">本轮无失败样本。</div>');
+      parts.push('<div class="mon-items">');
+      for (const one of (sel.results || [])){
+        parts.push('<div class="mon-item"><div class="q"><span class="eval-badge ' + esc(one.verdict||'') + '">' + esc(typeof evalsVerdictLabel === 'function' ? evalsVerdictLabel(one.verdict) : (one.verdict||'')) + '</span> ' + esc((one.query||'').slice(0,120)) + '</div>');
+        parts.push('<div class="meta">' + esc(one.verdictReason || '') + '</div>');
+        parts.push('<div class="meta">状态 ' + esc(one.status||'') + ' · ' + esc(String(one.elapsedMs||0)) + ' ms' + (one.traceId ? (' · ' + esc(one.traceId)) : '') + '</div>');
+        if (one.answer) parts.push('<div class="block" style="margin-top:6px">' + esc(String(one.answer).slice(0,400)) + '</div>');
+        if (one.error) parts.push('<div class="chat-err" style="margin-top:6px">' + esc(one.error) + '</div>');
+        if (one.verdict === 'fail' || one.status === 'failure' || one.status === 'error'){
+          parts.push('<div style="margin-top:6px"><button type="button" class="btn small" data-mon-case="' + esc(sel.id) + '|' + esc(one.queryId || one.itemId || '') + '">加入 Case 池</button></div>');
+        }
+        parts.push('</div>');
+      }
+      parts.push('</div>');
+    }
+  }
+  parts.push('</div></div>');
+  box.innerHTML = parts.join('');
+  monBind();
+}
+function monBind(){
+  const ref = document.getElementById('monRefresh'); if (ref) ref.onclick = () => monLoad();
+  const gd = document.getElementById('monGrainDay'); if (gd) gd.onclick = () => { monState.trendGrain = 'day'; monRender(); };
+  const gh = document.getElementById('monGrainHour'); if (gh) gh.onclick = () => { monState.trendGrain = 'hour'; monRender(); };
+  const add = document.getElementById('monAddQuery');
+  if (add) add.onclick = async () => {
+    const query = (document.getElementById('monNewQuery').value || '').trim();
+    if (!query) { monToast('请填写问题'); return; }
+    try {
+      await monApi('/queries', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          query,
+          expectContains: (document.getElementById('monNewContains').value || '').trim(),
+          expectTools: (typeof evalsParseToolsInput === 'function') ? evalsParseToolsInput(document.getElementById('monNewTools').value || '') : [],
+          expectNote: (document.getElementById('monNewNote').value || '').trim(),
+          expectNotFail: !!(document.getElementById('monNewNotFail') && document.getElementById('monNewNotFail').checked),
+        })
+      });
+      monToast('已添加固定 Query'); await monLoad();
+    } catch (e) { monToast('添加失败：' + e.message); }
+  };
+  document.querySelectorAll('[data-mon-del-q]').forEach(btn => btn.onclick = async () => {
+    if (!confirm('删除该固定 Query？')) return;
+    try { await monApi('/queries/' + encodeURIComponent(btn.getAttribute('data-mon-del-q')), { method:'DELETE' }); await monLoad(); }
+    catch (e) { monToast('删除失败：' + e.message); }
+  });
+  const run = document.getElementById('monRunNow'); if (run) run.onclick = () => monStartRun('manual');
+  const save = document.getElementById('monSaveSettings');
+  if (save) save.onclick = async () => {
+    const intervalSec = Math.max(0, parseInt(document.getElementById('monIntervalSec').value || '0', 10) || 0);
+    const autoEnabled = !!(document.getElementById('monAutoEnabled') && document.getElementById('monAutoEnabled').checked);
+    try {
+      const js = await monApi('/settings', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ intervalSec, autoEnabled }) });
+      monState.settings = js.settings || { intervalSec, autoEnabled };
+      monToast('已保存周期设置');
+      monSyncTimer();
+      monRender();
+    } catch (e) { monToast('保存失败：' + e.message); }
+  };
+  document.querySelectorAll('[data-mon-run]').forEach(el => el.onclick = () => { monState.selectedRunId = el.getAttribute('data-mon-run'); monRender(); });
+  document.querySelectorAll('[data-mon-case]').forEach(btn => btn.onclick = () => monAddFailToCase(btn.getAttribute('data-mon-case')));
+}
+
+async function monAddFailToCase(key){
+  const parts = String(key || '').split('|');
+  const runId = parts[0];
+  const qid = parts[1] || '';
+  const run = monState.runs.find(r => r.id === runId);
+  if (!run) { monToast('找不到巡检运行'); return; }
+  const one = (run.results || []).find(x => (x.queryId || x.itemId || '') === qid) || (run.results || []).find(x => x.verdict === 'fail');
+  if (!one) { monToast('找不到失败样本'); return; }
+  try {
+    if (typeof casesCreate !== 'function') throw new Error('Case 接口不可用');
+    const payload = {
+      source: 'sample',
+      sampleId: '',
+      turnId: '',
+      category: '',
+      status: 'pending',
+      reason: '巡检失败：' + (one.verdictReason || one.error || one.status || ''),
+      note: '来自在线监控巡检 ' + (run.startedAt || run.id),
+      feedback: null,
+      snapshot: {
+        query: one.query || '',
+        answer: one.answer || '',
+        traceId: one.traceId || '',
+        sessionId: '',
+        status: one.status || '',
+        tools: one.tools || [],
+        elapsedMs: one.elapsedMs || null,
+        agentCode: run.agentCode || '',
+        env: run.env || '',
+        base: run.base || '',
+      },
+    };
+    await casesCreate(payload);
+    monToast('已加入 Case 池');
+  } catch (e) { monToast('加入 Case 失败：' + e.message); }
+}
+
+async function monStartRun(trigger){
+  if (monState.running) { monToast('已有巡检在进行'); return; }
+  if (!monState.queries.length) { monToast('请先添加固定 Query'); return; }
+  if (typeof evalsReplayOne !== 'function' || typeof evalsJudge !== 'function'){
+    monToast('缺少评测回放函数'); return;
+  }
+  const contract = (chat && chat.cfg && chat.cfg.contract) || 'official';
+  const meta = {
+    trigger: trigger === 'interval' ? 'interval' : 'manual',
+    env: state.env || '',
+    base: baseClean(),
+    agentCode: (chat && chat.cfg && chat.cfg.agentCode) || '',
+    systemPrompt: (chat && chat.cfg && chat.cfg.systemPrompt) || '',
+    skills: (chat && chat.cfg && chat.cfg.skills) || '',
+    contract,
+    intervalSec: monState.settings.intervalSec || 0,
+    status: 'running',
+    results: [],
+  };
+  monState.running = true;
+  monRender();
+  let run;
+  try {
+    const created = await monApi('/runs', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(meta) });
+    run = created.run;
+    monState.selectedRunId = run.id;
+  } catch (e) {
+    monState.running = false;
+    monToast('创建巡检失败：' + e.message);
+    monRender();
+    return;
+  }
+  const results = [];
+  const versionMeta = { runId: run.id, contract, base: meta.base, agentCode: meta.agentCode };
+  const items = monState.queries.slice();
+  try {
+    for (let i = 0; i < items.length; i++){
+      const q = items[i];
+      monToast('巡检中 ' + (i+1) + '/' + items.length);
+      const item = {
+        id: q.id,
+        query: q.query,
+        expectContains: q.expectContains || '',
+        expectTools: q.expectTools || [],
+        expectNotFail: !!q.expectNotFail,
+      };
+      const one = await evalsReplayOne(item, versionMeta);
+      one.queryId = q.id;
+      results.push(one);
+      try {
+        await monApi('/runs/' + encodeURIComponent(run.id), {
+          method:'PATCH', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ results, status: 'running' })
+        });
+      } catch (e) { console.warn(e); }
+      monState.runs = monState.runs.map(r => r.id === run.id ? Object.assign({}, r, { results }) : r);
+      if (!monState.runs.some(r => r.id === run.id)) monState.runs.unshift(Object.assign({}, run, { results }));
+      monRender();
+    }
+  } catch (e) {
+    monToast('巡检中断：' + (e.message || e));
+  }
+  const summary = {
+    total: results.length,
+    pass: results.filter(r => r.verdict === 'pass').length,
+    fail: results.filter(r => r.verdict === 'fail').length,
+    unknown: results.filter(r => r.verdict === 'unknown').length,
+  };
+  summary.score = summary.total ? summary.pass / summary.total : 0;
+  try {
+    await monApi('/runs/' + encodeURIComponent(run.id), {
+      method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ results, summary, status: 'done', finishedAt: new Date().toISOString() })
+    });
+  } catch (e) { monToast('保存巡检结果失败：' + e.message); }
+  monState.running = false;
+  monToast('巡检完成：通过 ' + summary.pass + ' / 失败 ' + summary.fail + ' / 无法判定 ' + summary.unknown);
+  await monLoad();
+}
+
+function monClearTimer(){
+  if (monState.timerId){ clearInterval(monState.timerId); monState.timerId = null; }
+}
+
+function monSyncTimer(){
+  monClearTimer();
+  const onMonitor = document.body && document.body.dataset.view === 'monitor';
+  const sec = Number(monState.settings.intervalSec || 0);
+  if (!onMonitor || !monState.settings.autoEnabled || !(sec >= 30)) return;
+  monState.timerId = setInterval(() => {
+    if (document.body.dataset.view !== 'monitor') { monClearTimer(); return; }
+    if (monState.running) return;
+    monStartRun('interval');
+  }, sec * 1000);
+}
+
+function initMonitor(){
+  /* bindings happen in monRender */
+}
+
+
 initTop();
 renderAll();
 initChat();
 initSamples();
 initCases();
 initEvals();
+initMonitor();
 initViewTabs();
 </script>
 </body>

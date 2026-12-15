@@ -35,10 +35,12 @@ DATA_DIR = os.path.join(ROOT, "data")
 SAMPLES_PATH = os.path.join(DATA_DIR, "samples.json")
 CASES_PATH = os.path.join(DATA_DIR, "cases.json")
 EVALS_PATH = os.path.join(DATA_DIR, "evals.json")
+MONITOR_PATH = os.path.join(DATA_DIR, "monitor.json")
 PROXY_PREFIX = "/__proxy__"
 SAMPLES_API = "/__api__/samples"
 CASES_API = "/__api__/cases"
 EVALS_API = "/__api__/evals"
+MONITOR_API = "/__api__/monitor"
 CASE_CATEGORIES = {
     "": "未分类",
     "intent": "意图识别",
@@ -63,6 +65,7 @@ DROP_REQ = HOP_BY_HOP | {"accept-encoding", "x-upstream-base", "origin", "refere
 _samples_lock = threading.Lock()
 _cases_lock = threading.Lock()
 _evals_lock = threading.Lock()
+_monitor_lock = threading.Lock()
 
 
 def _ensure_data_dir():
@@ -517,6 +520,136 @@ def _stats(samples):
         "promptTokensSum": prompt_tokens,
         "completionTokensSum": completion_tokens,
         "tokenSampleCount": token_samples,
+    }
+
+
+def _empty_monitor_store():
+    return {
+        "version": 1,
+        "queries": [],
+        "runs": [],
+        "settings": {"intervalSec": 0, "autoEnabled": False},
+    }
+
+
+def _load_monitor_unlocked():
+    _ensure_data_dir()
+    if not os.path.exists(MONITOR_PATH):
+        return _empty_monitor_store()
+    try:
+        with open(MONITOR_PATH, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return _empty_monitor_store()
+        obj = json.loads(raw)
+        if not isinstance(obj, dict):
+            return _empty_monitor_store()
+        queries = obj.get("queries") if isinstance(obj.get("queries"), list) else []
+        runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
+        settings = obj.get("settings") if isinstance(obj.get("settings"), dict) else {}
+        out = _empty_monitor_store()
+        out["version"] = int(obj.get("version") or 1)
+        out["queries"] = queries
+        out["runs"] = runs
+        out["settings"] = {
+            "intervalSec": int(settings.get("intervalSec") or 0),
+            "autoEnabled": bool(settings.get("autoEnabled")),
+        }
+        return out
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return _empty_monitor_store()
+
+
+def _save_monitor_unlocked(store):
+    _ensure_data_dir()
+    tmp = MONITOR_PATH + ".tmp"
+    data = json.dumps(store, ensure_ascii=False, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, MONITOR_PATH)
+
+
+def _sanitize_monitor_query(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("巡检 Query 必须是对象")
+    _secret_walk(obj)
+    allow = ("id", "query", "expectNote", "expectContains", "expectTools", "expectNotFail", "createdAt")
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        if not str(out.get("query") or "").strip():
+            raise ValueError("巡检 Query 不能为空")
+        out["query"] = str(out["query"]).strip()
+    else:
+        if "query" in out:
+            if not str(out.get("query") or "").strip():
+                raise ValueError("巡检 Query 不能为空")
+            out["query"] = str(out["query"]).strip()
+    if "expectTools" in out and out["expectTools"] is not None:
+        if isinstance(out["expectTools"], str):
+            out["expectTools"] = [x.strip() for x in out["expectTools"].split(",") if x.strip()]
+        if not isinstance(out["expectTools"], list):
+            raise ValueError("expectTools 必须是数组")
+        out["expectTools"] = [str(x) for x in out["expectTools"] if str(x).strip()]
+    if "expectNotFail" in out:
+        out["expectNotFail"] = bool(out["expectNotFail"])
+    if "expectContains" in out and out["expectContains"] is not None:
+        out["expectContains"] = str(out["expectContains"])
+    if "expectNote" in out and out["expectNote"] is not None:
+        out["expectNote"] = str(out["expectNote"])
+    return out
+
+
+def _sanitize_monitor_run(obj, partial=False):
+    if not isinstance(obj, dict):
+        raise ValueError("巡检运行必须是对象")
+    _secret_walk(obj)
+    allow = {
+        "id", "startedAt", "finishedAt", "status", "trigger", "env", "base",
+        "agentCode", "systemPrompt", "skills", "contract", "intervalSec",
+        "results", "summary", "error",
+    }
+    out = {k: obj[k] for k in allow if k in obj}
+    if not partial:
+        st = out.get("status") or "running"
+        if st not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        out["status"] = st
+        tr = out.get("trigger") or "manual"
+        if tr not in ("manual", "interval"):
+            raise ValueError("trigger 必须是 manual / interval")
+        out["trigger"] = tr
+        if "results" in out and out["results"] is not None and not isinstance(out["results"], list):
+            raise ValueError("results 必须是数组")
+    else:
+        if "status" in out and out["status"] not in ("running", "done", "error"):
+            raise ValueError("status 必须是 running / done / error")
+        if "trigger" in out and out["trigger"] not in ("manual", "interval"):
+            raise ValueError("trigger 必须是 manual / interval")
+        if "results" in out and out["results"] is not None and not isinstance(out["results"], list):
+            raise ValueError("results 必须是数组")
+    return out
+
+
+def _sanitize_monitor_settings(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("settings 必须是对象")
+    out = {}
+    if "intervalSec" in obj:
+        try:
+            out["intervalSec"] = max(0, int(obj.get("intervalSec") or 0))
+        except (TypeError, ValueError):
+            raise ValueError("intervalSec 必须是整数秒")
+    if "autoEnabled" in obj:
+        out["autoEnabled"] = bool(obj.get("autoEnabled"))
+    return out
+
+
+def _monitor_stats(store):
+    return {
+        "queryCount": len(store.get("queries") or []),
+        "runCount": len(store.get("runs") or []),
     }
 
 
@@ -1121,6 +1254,180 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+
+    def _monitor_api(self):
+        parts = urlsplit(self.path)
+        path = parts.path
+        method = self.command
+
+        if path.rstrip("/") == MONITOR_API:
+            if method in ("GET", "HEAD"):
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    queries = list(store["queries"])
+                    runs = sorted(store["runs"], key=lambda r: r.get("startedAt") or "", reverse=True)
+                    settings = store.get("settings") or {"intervalSec": 0, "autoEnabled": False}
+                    stats = _monitor_stats(store)
+                return self._json(200, {
+                    "queries": queries,
+                    "runs": runs,
+                    "settings": settings,
+                    "stats": stats,
+                })
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.rstrip("/") == MONITOR_API + "/settings":
+            if method == "PATCH":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    patch = _sanitize_monitor_settings(body)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    st = dict(store.get("settings") or {})
+                    st.update(patch)
+                    store["settings"] = {
+                        "intervalSec": int(st.get("intervalSec") or 0),
+                        "autoEnabled": bool(st.get("autoEnabled")),
+                    }
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "settings": store["settings"]})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.rstrip("/") == MONITOR_API + "/queries":
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    q = _sanitize_monitor_query(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not q.get("id"):
+                    q["id"] = "mq-" + uuid.uuid4().hex[:12]
+                q["createdAt"] = q.get("createdAt") or _now_iso()
+                if "expectNotFail" not in q:
+                    q["expectNotFail"] = True
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    store["queries"].append(q)
+                    _save_monitor_unlocked(store)
+                return self._json(201, {"ok": True, "query": q})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.startswith(MONITOR_API + "/queries/"):
+            qid = unquote(path[len(MONITOR_API + "/queries/"):]).strip("/")
+            if not qid or "/" in qid:
+                return self._json(404, {"error": "not found"})
+            if method == "DELETE":
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    before = len(store["queries"])
+                    store["queries"] = [x for x in store["queries"] if x.get("id") != qid]
+                    if len(store["queries"]) == before:
+                        return self._json(404, {"error": "巡检 Query 不存在"})
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "id": qid})
+            if method == "PATCH":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    patch = _sanitize_monitor_query(body, partial=True)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    found = None
+                    for i, x in enumerate(store["queries"]):
+                        if x.get("id") != qid: continue
+                        x2 = dict(x)
+                        for k in ("query", "expectNote", "expectContains", "expectTools", "expectNotFail"):
+                            if k in patch: x2[k] = patch[k]
+                        store["queries"][i] = x2; found = x2; break
+                    if found is None:
+                        return self._json(404, {"error": "巡检 Query 不存在"})
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "query": found})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.rstrip("/") == MONITOR_API + "/runs":
+            if method == "POST":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    run = _sanitize_monitor_run(body, partial=False)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                if not run.get("id"):
+                    run["id"] = "mr-" + uuid.uuid4().hex[:12]
+                run["startedAt"] = run.get("startedAt") or _now_iso()
+                if "results" not in run:
+                    run["results"] = []
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    store["runs"].append(run)
+                    store["runs"] = sorted(store["runs"], key=lambda r: r.get("startedAt") or "")[-100:]
+                    _save_monitor_unlocked(store)
+                return self._json(201, {"ok": True, "run": run})
+            return self._json(405, {"error": "method not allowed"})
+
+        if path.startswith(MONITOR_API + "/runs/"):
+            rid = unquote(path[len(MONITOR_API + "/runs/"):]).strip("/")
+            if not rid or "/" in rid:
+                return self._json(404, {"error": "not found"})
+            if method in ("GET", "HEAD"):
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    for r in store["runs"]:
+                        if r.get("id") == rid: return self._json(200, r)
+                return self._json(404, {"error": "巡检运行不存在"})
+            if method == "PATCH":
+                try:
+                    body = json.loads(self._read_body().decode("utf-8") or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    return self._json(400, {"error": "请求体不是合法 JSON：%s" % e})
+                try:
+                    patch = _sanitize_monitor_run(body, partial=True)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    found = None
+                    for i, r in enumerate(store["runs"]):
+                        if r.get("id") != rid: continue
+                        r2 = dict(r)
+                        for k in ("status", "results", "summary", "finishedAt", "error",
+                                  "env", "base", "agentCode", "systemPrompt", "skills",
+                                  "contract", "intervalSec", "trigger"):
+                            if k in patch: r2[k] = patch[k]
+                        store["runs"][i] = r2; found = r2; break
+                    if found is None:
+                        return self._json(404, {"error": "巡检运行不存在"})
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "run": found})
+            if method == "DELETE":
+                with _monitor_lock:
+                    store = _load_monitor_unlocked()
+                    before = len(store["runs"])
+                    store["runs"] = [r for r in store["runs"] if r.get("id") != rid]
+                    if len(store["runs"]) == before:
+                        return self._json(404, {"error": "巡检运行不存在"})
+                    _save_monitor_unlocked(store)
+                return self._json(200, {"ok": True, "id": rid})
+            return self._json(405, {"error": "method not allowed"})
+
+        return self._json(404, {"error": "not found"})
+
+
     # ------------------------------------------------------------ dispatch
     def _dispatch(self):
         path = urlsplit(self.path).path
@@ -1132,6 +1439,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._cases_api()
         if path.startswith(EVALS_API):
             return self._evals_api()
+        if path.startswith(MONITOR_API):
+            return self._monitor_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})
@@ -1173,6 +1482,9 @@ def main():
     if not os.path.exists(EVALS_PATH):
         with _evals_lock:
             _save_evals_unlocked(_empty_evals_store())
+    if not os.path.exists(MONITOR_PATH):
+        with _monitor_lock:
+            _save_monitor_unlocked(_empty_monitor_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
@@ -1180,6 +1492,7 @@ def main():
     print("样本沉淀数据文件：%s" % SAMPLES_PATH, flush=True)
     print("Case 池数据文件：%s" % CASES_PATH, flush=True)
     print("离线评测数据文件：%s" % EVALS_PATH, flush=True)
+    print("在线监控数据文件：%s" % MONITOR_PATH, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

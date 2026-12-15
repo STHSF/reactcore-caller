@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "queries": [],
+  "runs": [],
+  "settings": {
+    "intervalSec": 0,
+    "autoEnabled": false
+  }
+}
