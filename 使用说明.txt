@@ -2,7 +2,7 @@ ReactCore 可视化调用页面 —— 使用说明
 ======================================================================
 
 一、这是什么
-  一个用来「调用」ReactCore（znkf-agent-template）7 个接口的网页：
+  一个用来「调用」ReactCore（znkf-agent-template）7 个接口的网页，并带一个 Chatbot 对话界面：
   左侧选接口 → 中间填参数（已预填接口文档里的样例值）→ 点「调用」→ 右侧实时展示响应。
   页面由本目录下的 server.py 提供，server.py 同时充当本机转发代理。
 
@@ -39,7 +39,7 @@ ReactCore 可视化调用页面 —— 使用说明
   代理转发时不使用系统的 http_proxy 环境变量（等同 curl 加 --noproxy '*'），
   避免本机代理导致内网请求 502。
 
-五、页面功能
+五、页面功能（「接口调试」标签；「对话 / Chatbot」标签见第九节）
   左侧「接口一览」共 7 个接口：
     1. POST /api/agent/chat          正式契约（SSE）
     2. POST /api/agent/chat/compat   兼容契约（SSE）
@@ -103,3 +103,50 @@ ReactCore 可视化调用页面 —— 使用说明
   server.py        本机页面服务 + 转发代理（仅 127.0.0.1）
   mock_server.py   本地 mock（仅 127.0.0.1）
   使用说明.txt     本文件
+
+九、对话 / Chatbot 界面
+  页面顶部有两个标签：「接口调试」（原来的 7 个接口调试页）和「对话 / Chatbot」。
+  点「对话 / Chatbot」进入对话界面；也可以直接打开 http://127.0.0.1:8788/#chat 。
+  两个界面共用顶部的「环境 / BASE」选择和本机代理。
+
+  1) 怎么用
+     - 在底部输入框输入问题，Enter 发送，Shift+Enter 换行。
+     - 生成过程中，「发送」按钮变成「■ 停止生成」：用本轮 traceId 调用
+       POST {BASE}/api/agent/chat/cancel，然后中止浏览器读取。
+       204 只表示「已接受取消」，不保证所有工作已退出。
+     - 右上角「＋ 新对话」：清空消息并生成新的 sessionId。
+     - 同一段对话里每一轮都带同一个 sessionId，因此可以多轮对话。
+
+  2) 左侧「对话设置」（点标题可折叠）
+     - 接口契约：正式契约 POST {BASE}/api/agent/chat（默认）/ 兼容契约 POST {BASE}/api/agent/chat/compat
+     - sessionId（预填文档样例 deploy-check-1，可点「换一个」重新生成）、userId（ops）
+     - agentCode / agentId：lingxi 或 lingxi-guard（lingxi-guard 会按红线拒答通识类问题，属预期）
+     - systemPrompt（可选）、skills（可选，逗号分隔或 JSON 数组）
+     - 兼容契约另有 channel（handover）和 extend（{"max_rounds":3}）
+     - 兼容契约的请求体没有顶层 sessionId，页面会把 sessionId 放进 extend.sessionId；
+       填了 skills / systemPrompt 时分别放进 extend.skills / extend.systemPrompt。
+     - 选中「本地 mock」时，会出现 mock 演示选项：慢速回放（便于点停止）、正式契约最后一帧改为 error。
+
+  3) 每轮回复里展示什么
+     - 进度：progress 帧显示为一条小状态行（工具运行中时显示「正在调用工具 …」）。
+     - 思考过程：紫色折叠块。正式契约来自 thinking 帧的 text（按到达顺序拼接）；
+       兼容契约来自 data 以 "thinking:" 开头的 message。
+       流式输出且尚未开始回答时默认展开；开始回答或本轮结束后自动收起，可手动展开/收起。
+     - 工具调用：卡片，按到达顺序插在思考 / 回答之间。正式契约的 tool_start 与 tool_end
+       按 toolUseId 配对，显示工具名、step、状态（运行中 / 完成 / 失败 / 未结束）和耗时
+       （页面按 tool_start 到 tool_end 的时间计算；若帧里带 durationMs 等字段则用帧里的值）。
+       展开卡片可看 toolUseId、输入、输出：接口文档里的工具帧只含 tool / step / toolUseId / success，
+       若后端额外返回 input / arguments、output / result 等字段会显示出来，否则提示「未携带」。
+       兼容契约的接口文档中没有工具调用帧，所以兼容契约下一般不会出现工具卡片。
+     - 回答：流式阶段先显示 content 分片（兼容契约为无前缀的裸文本答案分片，多条 data: 行按换行连接）。
+     - 最终输出：正式契约以 done 帧的 answer 为准，替换流式分片；
+       兼容契约以 finish: 信封的 data.data.readMessage 为准。
+       execution_terminal 只是控制事件，不会拼进答案；outcome 不是 SUCCEEDED 且没有 finish 时显示为错误。
+       最终输出按 Markdown 渲染（标题、列表、代码块、加粗、引用、表格等），内置渲染，不加载任何远程脚本，HTML 会被转义。
+     - 错误：error 帧的 message、HTTP 非 2xx、代理连不上 BASE（502/504）、网络失败，都会显示在回复气泡里。
+     - 每轮回复下方显示状态、耗时、帧数、traceId（点击可复制）和「原始 SSE」。
+
+  4) 本地 mock 与对话
+     - python3 server.py --mock 后，在顶部「环境」选「本地 mock」，即可在对话界面演示。
+     - mock 每一轮生成新的 traceId；收到的对话请求体会打印在终端（[mock] chat ... / [mock] compat ...），
+       可核对每轮的 sessionId。mock 本身不保存会话历史，所以第二轮回答内容与第一轮相同。

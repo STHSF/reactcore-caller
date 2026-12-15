@@ -19,6 +19,9 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
   - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构）；其余 -> 404（Spring 默认错误体）。
   - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
   - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
+  - 每一轮对话生成新的 traceId（accepted.traceId / 兼容契约帧 id），便于区分多轮；
+    收到的对话请求体会打印到 stderr（[mock] chat ... / [mock] compat ...），便于核对 sessionId 等多轮参数。
+  - 工具帧只含文档样例中的字段（tool / step / toolUseId / success），不额外编造 input / output。
 """
 import argparse
 import json
@@ -43,6 +46,15 @@ REFUSAL_ANSWER = ("这个问题超出了证券金融咨询的范围，我这边�
                   "灵犀专注于国泰海通证券的行情查询、个股/基金/行业分析、业务规则与投教等服务，"
                   "如果您有相关金融问题，欢迎随时向我提问。\n\n"
                   "**您想了解一下大盘最新行情走势吗？**")
+
+
+CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+def new_trace_id():
+    """生成 ULID 样式的 26 位 traceId（仅 mock 用）。"""
+    import random
+    return "".join(random.choice(CROCKFORD) for _ in range(26))
 
 
 def j(obj):
@@ -278,14 +290,18 @@ class Handler(BaseHTTPRequestHandler):
             if not str(body.get("query") or "").strip():
                 return self._send(400, {"message": "query 必填（mock）"})
             guard = body.get("agentCode") == "lingxi-guard"
-            return self._stream(official_frames(OFFICIAL_TRACE, guard, bool(body.get("mockError"))),
-                                OFFICIAL_TRACE, slow=bool(body.get("mockSlow")))
+            trace_id = new_trace_id()
+            sys.stderr.write("[mock] chat %s\n" % json.dumps(body, ensure_ascii=False))
+            return self._stream(official_frames(trace_id, guard, bool(body.get("mockError"))),
+                                trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/compat":
             body = self._json_body()
             if body is None:
                 return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
             guard = body.get("agentId") == "lingxi-guard"
-            return self._stream(compat_frames(COMPAT_TRACE, guard), COMPAT_TRACE, slow=bool(body.get("mockSlow")))
+            trace_id = new_trace_id()
+            sys.stderr.write("[mock] compat %s\n" % json.dumps(body, ensure_ascii=False))
+            return self._stream(compat_frames(trace_id, guard), trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/cancel":
             body = self._json_body() or {}
             tid = str(body.get("traceId") or "").strip()

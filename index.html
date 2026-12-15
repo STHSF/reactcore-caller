@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReactCore 可视化调用</title>
+<title>ReactCore 可视化调用 · 对话</title>
 <style>
 :root{
   --bg:#f3f5f9; --panel:#fff; --line:#e3e7ee; --line2:#eef1f6;
@@ -20,7 +20,8 @@ code,.mono{font-family:var(--mono)}
 
 /* ---------- 顶栏 ---------- */
 .topbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
-.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px;flex:none}
+.brand h1,.brand small{white-space:nowrap}
 .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2f5bea,#6d8bff);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
 .brand h1{font-size:16px;margin:0;font-weight:650}
 .brand small{display:block;color:var(--muted);font-size:12px;font-weight:400}
@@ -177,13 +178,159 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .hdr-list{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
 .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;align-items:start}
 .small{font-size:12px}
+
+/* ======================= 视图切换（接口调试 / 对话） ======================= */
+.view-tabs{display:inline-flex;flex:none;background:#eef1f6;border-radius:9px;padding:3px;gap:2px}
+.view-tabs button{border:none;background:transparent;padding:6px 14px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
+.view-tabs button:hover{color:var(--text)}
+.view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+body[data-view="debug"] .chat-layout{display:none}
+body[data-view="chat"] .layout{display:none}
+
+/* ======================= Chatbot ======================= */
+.chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
+body[data-view="chat"]{height:100vh;overflow:hidden}
+@media (max-width:900px){body[data-view="chat"]{height:auto;overflow:auto}}
+@media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
+@media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
+.chat-side{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
+.chat-side .card{flex:none}
+.chat-side-body{padding:12px 14px}
+.chat-side .field{margin-bottom:10px}
+.chat-side .field > label{font-size:12.5px}
+.chat-side-hd{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line2);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer;user-select:none}
+.chat-side-hd .chev{transition:transform .15s}
+.chat-settings.collapsed .chat-side-body{display:none}
+.chat-settings.collapsed .chat-side-hd{border-bottom:none}
+.chat-settings.collapsed .chev{transform:rotate(-90deg)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#eef1f6;border-radius:8px;padding:3px}
+.seg button{border:none;background:transparent;border-radius:6px;padding:5px 6px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted)}
+.seg button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.seg-hint{font-size:11.5px;color:var(--muted);margin-top:4px;word-break:break-all}
+.sess-info{font-size:12.5px;display:grid;gap:6px}
+.sess-info .r{display:flex;justify-content:space-between;gap:8px}
+.sess-info .r span:first-child{color:var(--muted)}
+.sess-info .r span:last-child{font-family:var(--mono);font-size:12px;text-align:right;word-break:break-all}
+.chat-legend{font-size:12px;color:var(--muted);line-height:1.7}
+.chat-legend b{color:var(--text)}
+.chat-mock{font-size:12.5px;color:var(--muted)}
+.chat-mock label{display:block;margin-top:4px}
+
+.chat-col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.chat-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line2)}
+.chat-head .t{font-weight:650;font-size:15px}
+.chat-head .sp{flex:1}
+.chat-head .meta{font-size:12px;color:var(--muted)}
+.chat-head .meta code{font-size:12px}
+.chat-msgs{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:16px;background:linear-gradient(#fbfcfe,#f7f9fc);min-height:0}
+.chat-empty{margin:auto;text-align:center;color:var(--muted);max-width:560px;padding:20px}
+.chat-empty .big{width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,#2f5bea,#6d8bff);color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px;margin:0 auto 12px}
+.chat-empty h3{margin:0 0 6px;color:var(--text);font-size:17px}
+.chat-empty p{margin:0 0 14px;font-size:13px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;color:#334155}
+.chip:hover{border-color:#c7d4ff;background:var(--brand-bg);color:var(--brand)}
+
+.msg{display:flex;gap:10px;max-width:920px;width:100%;margin:0 auto}
+.msg.user{flex-direction:row-reverse}
+.avatar{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+.msg.user .avatar{background:#64748b}
+.msg.assistant .avatar{background:linear-gradient(135deg,#2f5bea,#6d8bff)}
+.bubble{min-width:0;border-radius:12px;padding:10px 14px}
+.msg.user .bubble{background:var(--brand);color:#fff;max-width:78%;white-space:pre-wrap;word-break:break-word;border-top-right-radius:4px}
+.msg.assistant .bubble{background:#fff;border:1px solid var(--line);flex:1;border-top-left-radius:4px;padding:10px 14px 8px}
+.a-head{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.a-head .who{font-weight:650;color:var(--text)}
+.a-head .ct{font-family:var(--mono);font-size:11px;background:#f1f5f9;border-radius:4px;padding:0 5px}
+
+.think{border:1px solid #e6defc;background:#faf8ff;border-radius:8px;margin:6px 0}
+.think > summary{cursor:pointer;list-style:none;padding:5px 10px;font-size:12.5px;color:var(--think);font-weight:600;display:flex;align-items:center;gap:6px}
+.think > summary::-webkit-details-marker{display:none}
+.think > summary::before{content:"▸";font-size:11px}
+.think[open] > summary::before{content:"▾"}
+.think > summary .cnt{font-weight:400;color:#8b7bb8}
+.think .tb{padding:2px 12px 8px 26px;color:#4c1d95;font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+.think.live > summary .dot{width:6px;height:6px;border-radius:50%;background:var(--think);animation:blink 1s infinite}
+
+.tool-card{border:1px solid #cdeaf2;background:#f6fcfe;border-radius:8px;margin:6px 0;overflow:hidden}
+.tool-card > summary{cursor:pointer;list-style:none;padding:6px 10px;display:flex;align-items:center;gap:8px;font-size:12.5px;flex-wrap:wrap}
+.tool-card > summary::-webkit-details-marker{display:none}
+.tool-card > summary::before{content:"▸";font-size:11px;color:var(--muted)}
+.tool-card[open] > summary::before{content:"▾"}
+.tool-card .ico{color:var(--tool)}
+.tool-card .nm{font-family:var(--mono);font-weight:700;color:#0c4a5e}
+.tool-card .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px}
+.tool-card .st.run{background:#fff5e6;color:var(--warn)}
+.tool-card .st.ok{background:var(--ok-bg);color:var(--ok)}
+.tool-card .st.bad{background:var(--err-bg);color:var(--err)}
+.tool-card .st.stop{background:#eef1f5;color:#475569}
+.tool-card .dur{color:var(--muted);font-size:11.5px;margin-left:auto}
+.tool-card .tbody{border-top:1px solid #dcf1f6;padding:8px 10px;display:grid;gap:6px;font-size:12px}
+.tool-card .tbody .k{color:var(--muted);font-size:11.5px;margin-bottom:2px}
+.tool-card .tbody pre{margin:0;background:#fff;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto}
+.spin{display:inline-block;width:10px;height:10px;border:2px solid #f3d6a6;border-top-color:var(--warn);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.status-line{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin:6px 0}
+.status-line .spin{border-color:#c7d4ff;border-top-color:var(--brand)}
+.typing{display:inline-flex;gap:3px;align-items:center}
+.typing i{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+
+.ans{margin:6px 0 2px;word-break:break-word}
+.ans.streaming{white-space:pre-wrap}
+.ans .cursor{display:inline-block;width:7px;height:15px;background:var(--brand);vertical-align:-2px;margin-left:2px;animation:blink 1s infinite}
+.md p{margin:0 0 8px}
+.md p:last-child{margin-bottom:0}
+.md h1,.md h2,.md h3,.md h4{margin:10px 0 6px;line-height:1.35}
+.md h1{font-size:19px}.md h2{font-size:17px}.md h3{font-size:15.5px}.md h4{font-size:14.5px}
+.md ul,.md ol{margin:4px 0 8px;padding-left:22px}
+.md li{margin:2px 0}
+.md code{font-family:var(--mono);font-size:12.5px;background:#f1f5f9;border-radius:4px;padding:1px 5px}
+.md pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:9px 12px;overflow:auto;margin:6px 0 8px}
+.md pre code{background:transparent;color:inherit;padding:0;font-size:12.5px}
+.md blockquote{margin:6px 0;padding:2px 10px;border-left:3px solid #cbd5e1;color:#475569}
+.md table{border-collapse:collapse;margin:6px 0 8px;font-size:13px}
+.md th,.md td{border:1px solid var(--line);padding:4px 8px}
+.md th{background:#f8fafc}
+.md hr{border:none;border-top:1px solid var(--line);margin:8px 0}
+.md a{color:var(--brand)}
+.ans-src{font-size:11.5px;color:#94a3b8;margin-top:4px}
+
+.chat-err{border:1px solid #f3bcbc;background:var(--err-bg);color:var(--err);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.chat-note{border:1px solid #f5d9a8;background:var(--warn-bg);color:#7c3d05;border-radius:8px;padding:7px 10px;margin:6px 0;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
+.a-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line2);font-size:11.5px;color:#94a3b8}
+.a-foot .tid{font-family:var(--mono);cursor:pointer;color:#64748b}
+.a-foot .tid:hover{color:var(--brand)}
+.a-foot button{border:none;background:transparent;color:#64748b;cursor:pointer;font-size:11.5px;padding:0}
+.a-foot button:hover{color:var(--brand)}
+.a-foot .st-ok{color:var(--ok)}.a-foot .st-stop{color:var(--warn)}.a-foot .st-err{color:var(--err)}
+.raw-mini{margin-top:6px}
+.raw-mini summary{cursor:pointer;font-size:11.5px;color:#94a3b8}
+.raw-mini pre{background:#0f172a;color:#e2e8f0;border-radius:6px;padding:8px;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;margin:4px 0 0}
+
+.composer{border-top:1px solid var(--line2);padding:10px 16px 12px;background:#fff}
+.composer-box{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px;background:#fff}
+.composer-box:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px #e3eaff}
+.composer textarea{flex:1;border:none;outline:none;resize:none;min-height:24px;max-height:180px;padding:3px 0;line-height:1.5;background:transparent}
+.composer .send{border:none;background:var(--brand);color:#fff;border-radius:9px;padding:7px 16px;font-weight:600;cursor:pointer}
+.composer .send:hover{background:var(--brand-d)}
+.composer .send:disabled{opacity:.45;cursor:not-allowed}
+.composer .stop{border:1px solid #f1b4b4;background:#fff;color:var(--err);border-radius:9px;padding:7px 14px;font-weight:600;cursor:pointer}
+.composer .stop:hover{background:var(--err-bg)}
+.composer-hint{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:#94a3b8;margin-top:6px;flex-wrap:wrap}
+
 </style>
 </head>
-<body>
+<body data-view="debug">
 <header class="topbar">
   <div class="brand">
     <div class="logo">RC</div>
     <h1>ReactCore 可视化调用<small>znkf-agent-template · 填写参数 → 调用 → 实时查看响应</small></h1>
+  </div>
+  <div class="view-tabs" id="viewTabs" role="tablist">
+    <button type="button" data-view="debug" class="active">接口调试</button>
+    <button type="button" data-view="chat">对话 / Chatbot</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -226,6 +373,77 @@ details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
   <section class="card resp-col" id="respCard">
     <div class="resp-status" id="respStatus"></div>
     <div class="resp-body" id="respBody"></div>
+  </section>
+</main>
+
+<main class="chat-layout" id="chatView">
+  <aside class="chat-side">
+    <div class="card chat-settings" id="chatSettings">
+      <div class="chat-side-hd" id="chatSettingsHd"><span>对话设置</span><span class="chev">▾</span></div>
+      <div class="chat-side-body">
+        <div class="field">
+          <label>接口契约</label>
+          <div class="seg" id="chatContract">
+            <button type="button" data-c="official">正式契约</button>
+            <button type="button" data-c="compat">兼容契约</button>
+          </div>
+          <div class="seg-hint" id="chatContractHint"></div>
+        </div>
+        <div class="field">
+          <label><span class="k">sessionId</span><span class="opt">多轮会话，整段对话保持不变</span></label>
+          <div class="inline"><input type="text" id="chatSessionId" spellcheck="false"><button type="button" class="btn small" id="chatRegenSession" title="生成新的 sessionId">换一个</button></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label><span class="k">userId</span></label><input type="text" id="chatUserId" spellcheck="false"></div>
+          <div class="field"><label id="chatAgentLabel"><span class="k">agentCode</span></label>
+            <select id="chatAgent"><option value="lingxi">lingxi</option><option value="lingxi-guard">lingxi-guard</option></select>
+          </div>
+        </div>
+        <div class="field" id="chatChannelField"><label><span class="k">channel</span><span class="opt">兼容契约</span></label><input type="text" id="chatChannel" spellcheck="false"></div>
+        <div class="field"><label><span class="k">systemPrompt</span><span class="opt">可选，显式优先</span></label><textarea id="chatSystem" rows="2" placeholder="留空则使用 agent 配置的系统提示词"></textarea></div>
+        <div class="field"><label><span class="k">skills</span><span class="opt">可选，逗号分隔或 JSON 数组</span></label><input type="text" id="chatSkills" spellcheck="false" placeholder="例如 skill_a, skill_b"></div>
+        <div class="field" id="chatExtendField"><label><span class="k">extend</span><span class="opt">兼容契约，JSON 对象</span></label><textarea id="chatExtend" rows="2" spellcheck="false"></textarea></div>
+        <div class="chat-mock" id="chatMockOpts" hidden>
+          <div>本地 mock 演示选项</div>
+          <label><input type="checkbox" id="chatMockSlow"> 慢速回放（便于点「停止生成」）</label>
+          <label><input type="checkbox" id="chatMockError"> 正式契约最后一帧改为 error</label>
+        </div>
+        <div class="hint muted small" id="chatSettingsNote" style="margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>当前会话</h2>
+      <div class="chat-side-body sess-info" id="chatSessInfo"></div>
+    </div>
+
+    <div class="card">
+      <h2>展示说明</h2>
+      <div class="chat-side-body chat-legend">
+        <b>思考</b>：正式契约 <code>thinking</code> 帧 / 兼容契约 <code>thinking:</code> 前缀，流式时展开，开始回答后自动收起（可手动展开）。<br>
+        <b>工具调用</b>：<code>tool_start</code> / <code>tool_end</code> 按 <code>toolUseId</code> 配对，显示状态与耗时。<br>
+        <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。
+      </div>
+    </div>
+  </aside>
+
+  <section class="card chat-col">
+    <div class="chat-head">
+      <span class="t">灵犀对话</span>
+      <span class="pill" id="chatContractPill"></span>
+      <span class="meta" id="chatBaseMeta"></span>
+      <span class="sp"></span>
+      <button type="button" class="btn small" id="chatNew">＋ 新对话</button>
+    </div>
+    <div class="chat-msgs" id="chatMsgs"></div>
+    <div class="composer">
+      <div class="composer-box">
+        <textarea id="chatInput" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+        <button type="button" class="stop" id="chatStop" hidden>■ 停止生成</button>
+        <button type="button" class="send" id="chatSend">发送</button>
+      </div>
+      <div class="composer-hint"><span id="chatComposerHint"></span><span>「停止生成」调用 POST /api/agent/chat/cancel（204 仅表示已接受取消）</span></div>
+    </div>
   </section>
 </main>
 
@@ -1230,8 +1448,640 @@ function persistBase(){ try { localStorage.setItem('reactcore.base', state.base)
 
 function renderAll(){ renderEpList(); renderForm(); renderResp(); }
 
+/* =====================================================================
+ * 视图切换：接口调试 / 对话（Chatbot）
+ * ===================================================================== */
+function switchView(v){
+  v = v === 'chat' ? 'chat' : 'debug';
+  document.body.dataset.view = v;
+  $$('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  try { localStorage.setItem('reactcore.view', v); } catch(e){}
+  if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
+}
+function initViewTabs(){
+  $$('.view-tabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#chat' || location.hash === '#debug') switchView(location.hash.slice(1));
+  });
+  let v = 'debug';
+  try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
+  if (location.hash === '#chat') v = 'chat';
+  if (location.hash === '#debug') v = 'debug';
+  switchView(v);
+}
+
+/* =====================================================================
+ * Chatbot：状态
+ * ===================================================================== */
+function newSessionId(){
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return 'chat-' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '-' + Math.random().toString(36).slice(2, 6);
+}
+const chat = {
+  cfg: {
+    contract: 'official',          // official | compat
+    sessionId: 'deploy-check-1',   // 文档样例
+    userId: 'ops',
+    agentCode: 'lingxi',
+    channel: 'handover',
+    systemPrompt: '',
+    skills: '',
+    extend: '{"max_rounds":3}',
+    mockSlow: false,
+    mockError: false,
+  },
+  msgs: [],          // {role:'user', text} | {role:'assistant', turn}
+  busy: false,
+  current: null,     // 正在生成的 assistant turn
+  turns: 0,
+  stick: true,
+  renderQueued: false,
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
+  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false});
+} catch(e){}
+function chatSaveCfg(){ try { localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg)); } catch(e){} }
+
+/* =====================================================================
+ * Chatbot：Markdown（内置、无远程脚本，先转义 HTML）
+ * ===================================================================== */
+function mdInline(s){
+  let t = esc(s);
+  const codes = [];
+  t = t.replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  t = t.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/__([^_\n]+?)__/g, '<strong>$1</strong>');
+  t = t.replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>');
+  t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  t = t.replace(/\u0000(\d+)\u0000/g, (m, i) => '<code>' + codes[+i] + '</code>');
+  return t;
+}
+function renderMd(src){
+  const lines = String(src ?? '').replace(/\r\n?/g, '\n').split('\n');
+  let html = '', i = 0;
+  const isTableSep = s => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(s);
+  const splitRow = s => s.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+  while (i < lines.length){
+    const line = lines[i];
+    if (/^\s*```/.test(line)){
+      const buf = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])){ buf.push(lines[i]); i++; }
+      i++;
+      html += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
+      continue;
+    }
+    if (!line.trim()){ i++; continue; }
+    const h = line.match(/^\s{0,3}(#{1,4})\s+(.*)$/);
+    if (h){ html += `<h${h[1].length}>${mdInline(h[2].replace(/\s+#+\s*$/, ''))}</h${h[1].length}>`; i++; continue; }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)){ html += '<hr>'; i++; continue; }
+    if (/^\s*>/.test(line)){
+      const buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])){ buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      html += '<blockquote>' + renderMd(buf.join('\n')) + '</blockquote>';
+      continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i+1])){
+      const head = splitRow(line); i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()){ rows.push(splitRow(lines[i])); i++; }
+      html += '<table><thead><tr>' + head.map(c => '<th>' + mdInline(c) + '</th>').join('') + '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + r.map(c => '<td>' + mdInline(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+      continue;
+    }
+    const ul = /^\s*[-*+]\s+/, ol = /^\s*\d+[.)]\s+/;
+    if (ul.test(line) || ol.test(line)){
+      const ordered = ol.test(line), re = ordered ? ol : ul;
+      html += ordered ? '<ol>' : '<ul>';
+      while (i < lines.length && re.test(lines[i])){
+        let item = lines[i].replace(re, ''); i++;
+        // 续行（缩进）并入同一项
+        while (i < lines.length && lines[i].trim() && /^\s{2,}/.test(lines[i]) && !ul.test(lines[i]) && !ol.test(lines[i])){ item += '\n' + lines[i].trim(); i++; }
+        html += '<li>' + mdInline(item).replace(/\n/g, '<br>') + '</li>';
+      }
+      html += ordered ? '</ol>' : '</ul>';
+      continue;
+    }
+    const para = [line]; i++;
+    while (i < lines.length && lines[i].trim() && !/^\s*```/.test(lines[i]) && !/^\s{0,3}#{1,4}\s+/.test(lines[i]) &&
+           !ul.test(lines[i]) && !ol.test(lines[i]) && !/^\s*>/.test(lines[i])){ para.push(lines[i]); i++; }
+    html += '<p>' + para.map(mdInline).join('<br>') + '</p>';
+  }
+  return html;
+}
+
+/* =====================================================================
+ * Chatbot：一轮对话的数据模型
+ * blocks 按到达顺序排列：thinking（连续分片合并）/ tool / content（连续分片合并）
+ * ===================================================================== */
+function chatNewTurn(contract, query, reqBody){
+  return {
+    id: 't' + (++chat.turns) + '-' + Math.random().toString(36).slice(2, 6),
+    contract, query, reqBody,
+    phase: 'connecting',      // connecting | streaming | done | stopped | error
+    httpStatus: null, traceId: '',
+    blocks: [], tools: {},
+    progress: '', progressList: [],
+    finalAnswer: null,        // 正式契约 done.answer / 兼容契约 finish 信封 readMessage
+    finalSource: '',
+    errorMsg: null,           // 业务 / HTTP / 网络错误
+    notes: [],                // 提示（已停止、未收到终帧等）
+    terminal: null, finishError: null,
+    cancelInfo: null, stopRequested: false,
+    controller: null, base: '',
+    t0: performance.now(), startedAt: Date.now(), elapsed: 0,
+    frameCount: 0, raw: '',
+    fold: {},                 // 用户手动展开/收起：key -> bool
+  };
+}
+function chatLastBlock(turn, type){
+  const b = turn.blocks[turn.blocks.length - 1];
+  return b && b.type === type ? b : null;
+}
+function chatAddThinking(turn, text){
+  const b = chatLastBlock(turn, 'thinking');
+  if (b) b.text += text; else turn.blocks.push({type:'thinking', text, key: 'th' + turn.blocks.length});
+}
+function chatAddContent(turn, text){
+  const b = chatLastBlock(turn, 'content');
+  if (b) b.text += text; else turn.blocks.push({type:'content', text});
+}
+function chatToolKey(p){ return p.toolUseId || `${p.tool}#${p.step}`; }
+function chatPick(p, keys){ for (const k of keys) if (p && p[k] !== undefined && p[k] !== null) return p[k]; return undefined; }
+
+function chatOnOfficialFrame(turn, f){
+  const p = tryJson(f.data);
+  const ev = f.event || 'message';
+  if (ev === 'accepted'){
+    turn.traceId = (p && p.traceId) || '';
+  } else if (ev === 'progress'){
+    const t = p && p.text !== undefined ? p.text : f.data;
+    turn.progress = t; turn.progressList.push(t);
+  } else if (ev === 'thinking'){
+    chatAddThinking(turn, p && p.text !== undefined ? String(p.text) : f.data);
+  } else if (ev === 'content'){
+    chatAddContent(turn, p && p.text !== undefined ? String(p.text) : f.data);
+  } else if (ev === 'tool_start' || ev === 'tool_end'){
+    const q = p || {};
+    const key = chatToolKey(q);
+    let tool = turn.tools[key];
+    if (!tool){
+      tool = {key, toolUseId: q.toolUseId, tool: q.tool, step: q.step, done: false, success: undefined,
+              input: undefined, output: undefined, durationMs: undefined, tStart: null, tEnd: null};
+      turn.tools[key] = tool;
+      turn.blocks.push({type:'tool', tool});
+    }
+    if (q.tool) tool.tool = q.tool;
+    if (q.step !== undefined) tool.step = q.step;
+    const inp = chatPick(q, ['input', 'arguments', 'args', 'params', 'toolInput']);
+    const out = chatPick(q, ['output', 'result', 'observation', 'toolOutput']);
+    const dur = chatPick(q, ['durationMs', 'duration_ms', 'elapsedMs', 'duration']);
+    if (inp !== undefined) tool.input = inp;
+    if (out !== undefined) tool.output = out;
+    if (dur !== undefined) tool.durationMs = dur;
+    if (ev === 'tool_start'){ tool.tStart = performance.now(); }
+    else { tool.done = true; tool.success = q.success; tool.tEnd = performance.now(); }
+  } else if (ev === 'done'){
+    // 最终答案以 done.answer 为准（不是 content 分片拼接）
+    turn.finalAnswer = p && p.answer !== undefined ? String(p.answer ?? '') : f.data;
+    turn.finalSource = 'done.answer';
+  } else if (ev === 'error'){
+    turn.errorMsg = p && p.message !== undefined ? String(p.message) : f.data;
+  }
+}
+
+function chatOnCompatFrame(turn, f){
+  if (f.id && !turn.traceId) turn.traceId = f.id;   // 兼容契约：帧 id 即 traceId
+  if (f.event === 'execution_terminal'){
+    // 控制事件，绝不拼进答案
+    turn.terminal = tryJson(f.data) || {raw: f.data};
+    return;
+  }
+  if (f.event === 'tool_start' || f.event === 'tool_end'){ chatOnOfficialFrame(turn, f); return; }
+  const d = f.data;
+  if (d.startsWith('progress:')){
+    const t = d.slice('progress:'.length).replace(/^ /, '');
+    turn.progress = t; turn.progressList.push(t);
+  } else if (d.startsWith('thinking:')){
+    chatAddThinking(turn, d.slice('thinking:'.length).replace(/^ /, ''));
+  } else if (d.startsWith('finish:')){
+    const js = d.slice('finish:'.length).trim();
+    const env = tryJson(js);
+    if (env === undefined){ turn.finishError = 'finish 信封不是合法 JSON'; return; }
+    const rm = env && env.data && env.data.data ? env.data.data.readMessage : undefined;
+    if (rm === undefined || rm === null){ turn.finishError = 'finish 信封中没有 data.data.readMessage'; return; }
+    turn.finalAnswer = String(rm);
+    turn.finalSource = 'finish.data.data.readMessage';
+  } else {
+    // 无前缀裸文本 = 答案分片（同一事件多条 data: 行已按 \n 连接），仅用于流式展示
+    chatAddContent(turn, d);
+  }
+}
+
+/* =====================================================================
+ * Chatbot：请求
+ * ===================================================================== */
+function chatBuildBody(query){
+  const c = chat.cfg;
+  if (c.contract === 'official'){
+    const b = {query};
+    if (c.sessionId.trim()) b.sessionId = c.sessionId.trim();
+    if (c.userId.trim()) b.userId = c.userId.trim();
+    if (c.agentCode) b.agentCode = c.agentCode;
+    if (c.systemPrompt.trim()) b.systemPrompt = c.systemPrompt;
+    const sk = parseSkills(c.skills); if (sk !== undefined) b.skills = sk;
+    if (state.env === 'mock' && c.mockSlow) b.mockSlow = true;
+    if (state.env === 'mock' && c.mockError) b.mockError = true;
+    return {path: '/api/agent/chat', body: b};
+  }
+  const ext = parseObj(c.extend, 'extend');
+  const extend = ext === undefined ? {} : Object.assign({}, ext);
+  // 兼容契约请求体没有顶层 sessionId：把会话的 sessionId 放进 extend（业务自由袋），便于后端按会话关联多轮
+  if (c.sessionId.trim() && extend.sessionId === undefined) extend.sessionId = c.sessionId.trim();
+  const sk = parseSkills(c.skills); if (sk !== undefined && extend.skills === undefined) extend.skills = sk;
+  if (c.systemPrompt.trim() && extend.systemPrompt === undefined) extend.systemPrompt = c.systemPrompt;
+  const b = {agentId: c.agentCode, userId: c.userId.trim(), channel: c.channel.trim(), inputs: [{type:'text', text: query}], extend};
+  if (state.env === 'mock' && c.mockSlow) b.mockSlow = true;
+  return {path: '/api/agent/chat/compat', body: b};
+}
+
+async function chatSend(){
+  if (chat.busy) return;
+  const input = $('#chatInput');
+  const query = input.value.trim();
+  if (!query) return;
+  let req;
+  try { req = chatBuildBody(query); }
+  catch(e){ alert('对话设置有误：' + e.message); return; }
+  input.value = ''; chatAutoSize();
+
+  const turn = chatNewTurn(chat.cfg.contract, query, req.body);
+  turn.base = baseClean();
+  turn.controller = new AbortController();
+  chat.msgs.push({role:'user', text: query});
+  chat.msgs.push({role:'assistant', turn});
+  chat.busy = true; chat.current = turn; chat.stick = true;
+  chatRenderAll();
+
+  let resp;
+  try {
+    ({resp} = await proxyFetch('POST', req.path, {body: JSON.stringify(req.body), headers: {'Content-Type':'application/json', 'Accept':'text/event-stream'}, signal: turn.controller.signal}));
+  } catch (e) {
+    if (turn.stopRequested) chatFinishTurn(turn, 'stopped');
+    else { turn.errorMsg = '网络请求失败：' + e.message + '（页面是否通过 python3 server.py 打开？）'; chatFinishTurn(turn, 'error'); }
+    return;
+  }
+  turn.httpStatus = resp.status;
+  const ctype = resp.headers.get('content-type') || '';
+  if (resp.status < 200 || resp.status >= 300 || !/text\/event-stream/i.test(ctype)){
+    const txt = await resp.text().catch(()=> '');
+    if (resp.status < 200 || resp.status >= 300){
+      const js = tryJson(txt);
+      if (js && js.proxyError) turn.errorMsg = `无法访问后端（本机代理返回 HTTP ${resp.status}）：${js.message}`;
+      else turn.errorMsg = `HTTP ${resp.status} ${resp.statusText || ''}`.trim() + (txt ? '\n' + txt.slice(0, 2000) : '');
+    } else {
+      turn.errorMsg = `响应不是 SSE（Content-Type: ${ctype || '无'}）` + (txt ? '\n' + txt.slice(0, 2000) : '');
+    }
+    chatFinishTurn(turn, 'error');
+    return;
+  }
+  turn.phase = 'streaming';
+  chatScheduleRender();
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder('utf-8');
+  const parser = new SseParser(f => {
+    turn.frameCount++;
+    if (turn.contract === 'official') chatOnOfficialFrame(turn, f); else chatOnCompatFrame(turn, f);
+    chatScheduleRender();
+  });
+  let readErr = null, aborted = false;
+  try {
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      const chunk = dec.decode(value, {stream: true});
+      turn.raw += chunk;
+      parser.feed(chunk);
+    }
+    const tail = dec.decode();
+    if (tail){ turn.raw += tail; parser.feed(tail); }
+    parser.end();
+  } catch (e) {
+    if (e.name === 'AbortError') aborted = true; else readErr = e;
+  }
+  if (turn.stopRequested){ chatFinishTurn(turn, 'stopped'); return; }
+  if (readErr){ turn.errorMsg = '读取响应流失败：' + readErr.message; chatFinishTurn(turn, 'error'); return; }
+  if (aborted){ chatFinishTurn(turn, 'stopped'); return; }
+  if (turn.errorMsg !== null){ chatFinishTurn(turn, 'error'); return; }
+  if (turn.contract === 'compat' && turn.terminal && turn.terminal.outcome && turn.terminal.outcome !== 'SUCCEEDED' && turn.finalAnswer === null){
+    turn.errorMsg = `执行失败：execution_terminal outcome=${turn.terminal.outcome}${turn.terminal.reasonCode ? '，reasonCode=' + turn.terminal.reasonCode : ''}`;
+    chatFinishTurn(turn, 'error'); return;
+  }
+  if (turn.finalAnswer === null){
+    if (turn.finishError) turn.notes.push(turn.finishError + '，下方显示的是流式分片，不是最终答案。');
+    else turn.notes.push(turn.contract === 'official'
+      ? '流已结束，但没有收到 done 帧；下方显示的是 content 分片，不是最终答案。'
+      : '流已结束，但没有收到 finish 信封；下方显示的是答案分片，不是最终答案。');
+  }
+  chatFinishTurn(turn, 'done');
+}
+
+function chatFinishTurn(turn, phase){
+  turn.phase = phase;
+  turn.elapsed = performance.now() - turn.t0;
+  for (const t of Object.values(turn.tools)) if (!t.done) t.interrupted = true;
+  if (chat.current === turn){ chat.busy = false; chat.current = null; }
+  chatRenderAll();
+  if (document.body.dataset.view === 'chat') $('#chatInput').focus();
+}
+
+async function chatStop(){
+  const turn = chat.current;
+  if (!turn || turn.stopRequested) return;
+  turn.stopRequested = true;
+  const tid = turn.traceId;
+  turn.cancelInfo = {pending: true};
+  chatRenderAll();
+  if (tid){
+    try {
+      const {resp} = await proxyFetch('POST', '/api/agent/chat/cancel', {body: JSON.stringify({traceId: tid}), headers: {'Content-Type':'application/json'}});
+      await resp.text().catch(()=> '');
+      turn.cancelInfo = {status: resp.status};
+    } catch (e) { turn.cancelInfo = {error: e.message}; }
+  } else {
+    turn.cancelInfo = {error: '尚未收到 traceId，只中止了浏览器读取'};
+  }
+  try { turn.controller.abort(); } catch(e){}
+  // 若请求尚未返回，abort 会让 fetch 抛错，由 chatSend 收尾
+}
+
+function chatCancelText(turn){
+  const c = turn.cancelInfo;
+  if (!c) return '';
+  if (c.pending) return '正在调用取消接口…';
+  if (c.error) return '取消：' + c.error;
+  if (c.status === 204) return '取消接口返回 204：已接受取消（仅表示接受，不保证所有工作已退出）';
+  return `取消接口返回 HTTP ${c.status}：${cancelMeaning(c.status)}`;
+}
+
+async function chatNewConversation(force){
+  if (chat.msgs.length && !force && !confirm('开始新对话？当前对话内容会清空，并生成新的 sessionId。')) return;
+  if (chat.current) await chatStop();
+  chat.msgs = [];
+  chat.cfg.sessionId = newSessionId();
+  chatSaveCfg();
+  $('#chatSessionId').value = chat.cfg.sessionId;
+  chatRenderAll();
+  $('#chatInput').focus();
+}
+
+/* =====================================================================
+ * Chatbot：渲染
+ * ===================================================================== */
+function chatScheduleRender(){
+  if (chat.renderQueued) return;
+  chat.renderQueued = true;
+  setTimeout(() => { chat.renderQueued = false; chatRenderMsgs(); }, 50);
+}
+function chatRenderAll(){ chatRenderHead(); chatRenderSide(); chatRenderMsgs(); chatRenderComposer(); }
+
+function chatRenderHead(){
+  const c = chat.cfg.contract;
+  const pill = $('#chatContractPill');
+  pill.textContent = c === 'official' ? '正式契约 · POST /api/agent/chat' : '兼容契约 · POST /api/agent/chat/compat';
+  $('#chatBaseMeta').innerHTML = 'BASE <code>' + esc(baseClean()) + '</code>';
+}
+function chatRenderSide(){
+  const c = chat.cfg;
+  $$('#chatContract button').forEach(b => b.classList.toggle('active', b.dataset.c === c.contract));
+  $('#chatContractHint').textContent = c.contract === 'official'
+    ? 'POST {BASE}/api/agent/chat，最终答案取 done.answer'
+    : 'POST {BASE}/api/agent/chat/compat，最终答案取 finish 信封 readMessage';
+  $('#chatAgentLabel').innerHTML = `<span class="k">${c.contract === 'official' ? 'agentCode' : 'agentId'}</span>`;
+  $('#chatChannelField').hidden = c.contract !== 'compat';
+  $('#chatExtendField').hidden = c.contract !== 'compat';
+  $('#chatMockOpts').hidden = state.env !== 'mock';
+  $('#chatSettingsNote').textContent = c.contract === 'compat'
+    ? '兼容契约请求体没有顶层 sessionId：sessionId 会放进 extend.sessionId；skills / systemPrompt 若填写则放进 extend.skills / extend.systemPrompt。'
+    : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。';
+  const users = chat.msgs.filter(m => m.role === 'user').length;
+  const last = [...chat.msgs].reverse().find(m => m.role === 'assistant');
+  $('#chatSessInfo').innerHTML =
+    `<div class="r"><span>sessionId</span><span>${esc(c.sessionId || '（空）')}</span></div>` +
+    `<div class="r"><span>已发送</span><span>${users} 轮</span></div>` +
+    `<div class="r"><span>最近 traceId</span><span>${esc(last && last.turn.traceId || '—')}</span></div>` +
+    `<div class="r"><span>状态</span><span>${chat.busy ? '生成中…' : '空闲'}</span></div>`;
+}
+function chatRenderComposer(){
+  $('#chatStop').hidden = !chat.busy;
+  $('#chatSend').hidden = chat.busy;
+  $('#chatSend').disabled = chat.busy;
+  $('#chatComposerHint').textContent = chat.busy ? '正在生成…可点「停止生成」' : `本轮将使用 ${chat.cfg.contract === 'official' ? '正式契约' : '兼容契约'} · agent ${chat.cfg.agentCode}`;
+}
+
+function chatTurnHasAnswerStarted(turn){
+  return turn.finalAnswer !== null || turn.blocks.some(b => b.type === 'content');
+}
+function chatFoldOpen(turn, key, dflt){
+  return turn.fold[key] !== undefined ? turn.fold[key] : dflt;
+}
+
+function chatToolHtml(turn, tool, streaming){
+  const key = 'tool:' + tool.key;
+  let st, stCls;
+  if (!tool.done && tool.interrupted){ st = '未结束'; stCls = 'stop'; }
+  else if (!tool.done){ st = '<span class="spin"></span> 运行中'; stCls = 'run'; }
+  else if (tool.success === false){ st = '✕ 失败'; stCls = 'bad'; }
+  else if (tool.success === true){ st = '✓ 完成'; stCls = 'ok'; }
+  else { st = '已结束'; stCls = 'ok'; }
+  let dur = '';
+  if (tool.durationMs !== undefined) dur = fmtMs(Number(tool.durationMs) || 0);
+  else if (tool.tStart !== null && tool.tEnd !== null) dur = fmtMs(Math.round(tool.tEnd - tool.tStart));
+  else if (tool.tStart !== null && !tool.done && streaming) dur = fmtMs(Math.round(performance.now() - tool.tStart));
+  const fmt = v => typeof v === 'string' ? (tryJson(v) !== undefined && /^\s*[\[{]/.test(v) ? pretty(v) : v) : pretty(v);
+  let body = `<div><div class="k">toolUseId</div><div class="mono">${esc(tool.toolUseId ?? '—')}${tool.step !== undefined ? '　step ' + esc(tool.step) : ''}</div></div>`;
+  body += `<div><div class="k">输入</div>` + (tool.input !== undefined ? `<pre>${esc(fmt(tool.input))}</pre>` : `<div class="muted">工具帧未携带输入参数</div>`) + `</div>`;
+  let outHtml;
+  if (tool.output !== undefined) outHtml = `<pre>${esc(fmt(tool.output))}</pre>`;
+  else if (!tool.done) outHtml = `<div class="muted">${tool.interrupted ? '未收到 tool_end' : '等待 tool_end…'}</div>`;
+  else outHtml = `<div>${tool.success === false ? '<span class="bad-t">success: false</span>' : (tool.success === true ? '<span class="ok-t">success: true</span>' : '已结束')}<span class="muted">（工具帧未携带输出内容，可在「接口调试 → 完整轨迹」按 traceId 查看 toolCalls）</span></div>`;
+  body += `<div><div class="k">输出 / 结果</div>${outHtml}</div>`;
+  const open = chatFoldOpen(turn, key, false);
+  return `<details class="tool-card" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(tool.tool ?? '')}</span><span class="st ${stCls}">${st}</span>${dur ? `<span class="dur">耗时 ${esc(dur)}</span>` : ''}</summary><div class="tbody">${body}</div></details>`;
+}
+
+function chatThinkHtml(turn, b, idx, streaming){
+  // 默认：流式中且回答尚未开始 → 展开；开始回答后 / 结束后 → 收起。用户手动操作优先。
+  const dflt = streaming && !chatTurnHasAnswerStarted(turn);
+  const open = chatFoldOpen(turn, b.key, dflt);
+  const live = streaming && !chatTurnHasAnswerStarted(turn);
+  return `<details class="think ${live ? 'live' : ''}" data-fold="${esc(b.key)}" ${open ? 'open' : ''}><summary>${live ? '<span class="dot"></span>' : ''}思考过程<span class="cnt">${b.text.length} 字</span></summary><div class="tb">${esc(b.text)}</div></details>`;
+}
+
+function chatStreamedText(turn){
+  return turn.blocks.filter(b => b.type === 'content').map(b => b.text).join('');
+}
+
+function chatAssistantHtml(turn){
+  const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
+  let inner = '';
+  inner += `<div class="a-head"><span class="who">灵犀</span><span class="ct">${turn.contract === 'official' ? '正式契约' : '兼容契约'}</span><span>${esc((turn.reqBody && (turn.reqBody.agentCode || turn.reqBody.agentId)) || '')}</span></div>`;
+
+  const contentBlocks = turn.blocks.filter(b => b.type === 'content');
+  const lastContent = contentBlocks[contentBlocks.length - 1];
+  for (const b of turn.blocks){
+    if (b.type === 'thinking') inner += chatThinkHtml(turn, b, 0, streaming);
+    else if (b.type === 'tool') inner += chatToolHtml(turn, b.tool, streaming);
+    else if (b.type === 'content'){
+      if (turn.finalAnswer !== null){
+        // 最终答案只渲染一次，放在最后一个 content 分片的位置
+        if (b === lastContent) inner += `<div class="ans md">${renderMd(turn.finalAnswer)}</div>`;
+      } else if (streaming){
+        inner += `<div class="ans streaming">${esc(b.text)}${b === lastContent ? '<span class="cursor"></span>' : ''}</div>`;
+      } else {
+        inner += `<div class="ans streaming muted">${esc(b.text)}</div>`;
+      }
+    }
+  }
+  // 没有 content 分片但有最终答案（例如直接 done）
+  if (turn.finalAnswer !== null && !contentBlocks.length) inner += `<div class="ans md">${renderMd(turn.finalAnswer)}</div>`;
+  if (turn.finalAnswer !== null){
+    inner += `<div class="ans-src">最终输出 · 来源：${esc(turn.finalSource)}</div>`;
+  }
+  if (turn.contract === 'compat' && !streaming && turn.frameCount > 0 && !turn.blocks.some(b => b.type === 'tool')){
+    inner += `<div class="ans-src">兼容契约按前缀区分 progress: / thinking: / 答案分片 / finish:，接口文档中没有工具调用帧，因此本轮没有工具卡片。</div>`;
+  }
+
+  if (streaming){
+    let txt;
+    if (turn.stopRequested) txt = chatCancelText(turn) || '正在停止…';
+    else if (turn.phase === 'connecting') txt = '正在连接…';
+    else if (turn.blocks.some(b => b.type === 'tool' && !b.tool.done)) txt = '正在调用工具 ' + turn.blocks.filter(b => b.type === 'tool' && !b.tool.done).map(b => b.tool.tool || '').join('、') + '…';
+    else if (turn.progress && !chatTurnHasAnswerStarted(turn)) txt = turn.progress;
+    else if (!turn.blocks.length) txt = turn.traceId ? '已受理，等待输出…' : '等待输出…';
+    else txt = '';
+    if (txt) inner += `<div class="status-line"><span class="spin"></span><span>${esc(txt)}</span></div>`;
+    else if (!chatTurnHasAnswerStarted(turn) || turn.blocks.some(b => b.type === 'tool' && !b.tool.done))
+      inner += `<div class="status-line"><span class="typing"><i></i><i></i><i></i></span>${turn.progress ? '<span>' + esc(turn.progress) + '</span>' : ''}</div>`;
+  }
+
+  if (turn.errorMsg !== null) inner += `<div class="chat-err"><b>出错了：</b>${esc(turn.errorMsg)}</div>`;
+  if (turn.phase === 'stopped'){
+    inner += `<div class="chat-note">已停止生成。${esc(chatCancelText(turn))}${turn.finalAnswer === null && chatStreamedText(turn) ? '\n上方为停止前已收到的内容，不是最终答案。' : ''}</div>`;
+  }
+  for (const n of turn.notes) inner += `<div class="chat-note">${esc(n)}</div>`;
+  if (turn.contract === 'compat' && turn.terminal && !streaming){
+    const t = turn.terminal;
+    if (t.outcome && t.outcome !== 'SUCCEEDED' && turn.errorMsg === null)
+      inner += `<div class="chat-note">execution_terminal：outcome=${esc(t.outcome)}${t.reasonCode ? '，reasonCode=' + esc(t.reasonCode) : ''}（控制事件，未拼进答案）</div>`;
+  }
+  if (!streaming && turn.finalAnswer === '' ) inner += `<div class="muted small">（最终答案为空）</div>`;
+
+  // 底部：状态 / 耗时 / traceId
+  if (!streaming){
+    let st = '';
+    if (turn.phase === 'done' && turn.finalAnswer !== null) st = '<span class="st-ok">● 已完成</span>';
+    else if (turn.phase === 'done') st = '<span class="st-stop">● 已结束（无最终答案帧）</span>';
+    else if (turn.phase === 'stopped') st = '<span class="st-stop">● 已停止</span>';
+    else if (turn.phase === 'error') st = '<span class="st-err">● 出错</span>';
+    const nTools = turn.blocks.filter(b => b.type === 'tool').length;
+    inner += `<div class="a-foot">${st}<span>${esc(fmtMs(Math.round(turn.elapsed)))}</span><span>${turn.frameCount} 帧</span>` +
+      (nTools ? `<span>工具 ${nTools} 次</span>` : '') +
+      (turn.traceId ? `<span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span> <button type="button" data-copy="${esc(turn.traceId)}">复制</button></span>` : '<span>traceId —</span>') +
+      (turn.raw ? `<details class="raw-mini" data-fold="raw" ${chatFoldOpen(turn, 'raw', false) ? 'open' : ''} style="margin:0"><summary>原始 SSE</summary><pre>${esc(turn.raw)}</pre></details>` : '') +
+      `</div>`;
+  } else if (turn.traceId){
+    inner += `<div class="a-foot"><span>traceId <span class="tid" data-copy="${esc(turn.traceId)}" title="点击复制">${esc(turn.traceId)}</span></span></div>`;
+  }
+  return `<div class="msg assistant" data-turn="${esc(turn.id)}"><div class="avatar">灵犀</div><div class="bubble">${inner}</div></div>`;
+}
+
+function chatRenderMsgs(){
+  const box = $('#chatMsgs');
+  const stick = chat.stick;
+  // 记录已渲染 details 的状态无必要：open 由 turn.fold / 默认规则决定
+  let html = '';
+  if (!chat.msgs.length){
+    html = `<div class="chat-empty"><div class="big">灵犀</div><h3>和灵犀对话</h3>
+      <p>后端使用接口文档中的对话接口（正式契约 <code>/api/agent/chat</code> 或兼容契约 <code>/api/agent/chat/compat</code>）。<br>每轮回复会展示思考过程、工具调用和最终输出。</p>
+      <div class="chips"><button type="button" class="chip" data-q="${esc(SAMPLE.query)}">${esc(SAMPLE.query)}</button><button type="button" class="chip" data-q="帮我看看今天大盘的行情走势">帮我看看今天大盘的行情走势</button></div></div>`;
+  } else {
+    for (const m of chat.msgs){
+      if (m.role === 'user') html += `<div class="msg user"><div class="avatar">我</div><div class="bubble">${esc(m.text)}</div></div>`;
+      else html += chatAssistantHtml(m.turn);
+    }
+  }
+  box.innerHTML = html;
+  // details 手动展开/收起记录（toggle 不冒泡，用捕获）
+  $$('details[data-fold]', box).forEach(d => {
+    d.addEventListener('toggle', () => {
+      const turnEl = d.closest('[data-turn]');
+      const m = chat.msgs.find(x => x.role === 'assistant' && x.turn.id === turnEl.dataset.turn);
+      if (!m) return;
+      const turn = m.turn, key = d.dataset.fold;
+      const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
+      let dflt = false;
+      if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
+      if (d.open !== chatFoldOpen(turn, key, dflt)) turn.fold[key] = d.open;
+    });
+  });
+  $$('[data-copy]', box).forEach(b => b.onclick = () => copyText(b.dataset.copy, b.tagName === 'BUTTON' ? b : null));
+  $$('.chip', box).forEach(b => b.onclick = () => { $('#chatInput').value = b.dataset.q; chatAutoSize(); $('#chatInput').focus(); });
+  // 思考框内部滚动到底
+  $$('.think[open] .tb', box).forEach(tb => { tb.scrollTop = tb.scrollHeight; });
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+function chatScrollBottom(force){ const box = $('#chatMsgs'); if (force || chat.stick) box.scrollTop = box.scrollHeight; }
+function chatAutoSize(){ const t = $('#chatInput'); t.style.height = 'auto'; t.style.height = Math.min(180, t.scrollHeight) + 'px'; }
+
+/* =====================================================================
+ * Chatbot：事件绑定
+ * ===================================================================== */
+function initChat(){
+  const c = chat.cfg;
+  $('#chatSessionId').value = c.sessionId;
+  $('#chatUserId').value = c.userId;
+  $('#chatAgent').value = c.agentCode;
+  $('#chatChannel').value = c.channel;
+  $('#chatSystem').value = c.systemPrompt;
+  $('#chatSkills').value = c.skills;
+  $('#chatExtend').value = c.extend;
+  const bind = (sel, key, ev = 'input') => { $(sel)['on' + ev] = e => { c[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; chatSaveCfg(); chatRenderSide(); chatRenderComposer(); }; };
+  bind('#chatSessionId', 'sessionId');
+  bind('#chatUserId', 'userId');
+  bind('#chatAgent', 'agentCode', 'change');
+  bind('#chatChannel', 'channel');
+  bind('#chatSystem', 'systemPrompt');
+  bind('#chatSkills', 'skills');
+  bind('#chatExtend', 'extend');
+  bind('#chatMockSlow', 'mockSlow', 'change');
+  bind('#chatMockError', 'mockError', 'change');
+  $$('#chatContract button').forEach(b => b.onclick = () => { c.contract = b.dataset.c; chatSaveCfg(); chatRenderHead(); chatRenderSide(); chatRenderComposer(); });
+  $('#chatSettingsHd').onclick = () => $('#chatSettings').classList.toggle('collapsed');
+  $('#chatRegenSession').onclick = () => { c.sessionId = newSessionId(); $('#chatSessionId').value = c.sessionId; chatSaveCfg(); chatRenderSide(); };
+  $('#chatNew').onclick = () => chatNewConversation(false);
+  $('#chatSend').onclick = () => chatSend();
+  $('#chatStop').onclick = () => chatStop();
+  const input = $('#chatInput');
+  input.addEventListener('input', chatAutoSize);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); chatSend(); }
+  });
+  $('#chatMsgs').addEventListener('scroll', () => {
+    const box = $('#chatMsgs');
+    chat.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  });
+  // 环境切换时刷新 mock 选项与 BASE 显示
+  $('#envSel').addEventListener('change', () => { chatRenderHead(); chatRenderSide(); });
+  $('#baseInput').addEventListener('input', () => { chatRenderHead(); chatRenderSide(); });
+  chatRenderAll();
+}
+
 initTop();
 renderAll();
+initChat();
+initViewTabs();
 </script>
 </body>
 </html>
