@@ -23,6 +23,9 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
     ?mockTraceLate=1 模拟落库延迟：同一 traceId 前 2 次查询返回 404，之后返回 200。
   - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
   - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
+  - 工具场景（仅 mock，用于演示 toolCalls 与工具卡片的对应）：请求体 "mockTools" 或 query 中写 [mock:xxx]：
+      twice = 正式契约同一工具 skill_load 调用两次（step 1、2）；two = 两个不同工具；
+      extra = 轨迹 toolCalls 多一条没有对应流式工具卡片的记录；tools = 兼容契约轨迹带 toolCalls（兼容契约本身没有工具帧）。
   - 每一轮对话生成新的 traceId（accepted.traceId / 兼容契约帧 id），便于区分多轮；
     收到的对话请求体会打印到 stderr（[mock] chat ... / [mock] compat ...），便于核对 sessionId 等多轮参数。
   - 工具帧只含文档样例中的字段（tool / step / toolUseId / success），不额外编造 input / output。
@@ -65,7 +68,33 @@ def j(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
-def official_frames(trace_id, guard, error):
+MOCK_SCENARIOS = ("twice", "two", "extra", "tools")
+
+
+def mock_scenario(body):
+    """仅 mock：请求体 mockTools 或 query 中的 [mock:xxx] 选择工具场景。
+    twice = 同一工具调用两次；two = 两个不同工具；extra = 轨迹里多一条没有对应流式工具卡片的 toolCall；
+    tools = 兼容契约轨迹中带 toolCalls。"""
+    sc = str((body or {}).get("mockTools") or "")
+    if sc in MOCK_SCENARIOS:
+        return sc
+    text = json.dumps(body or {}, ensure_ascii=False)
+    for k in MOCK_SCENARIOS:
+        if "[mock:%s]" % k in text:
+            return k
+    return ""
+
+
+def tool_pair(tool, step, call_id, n):
+    return [
+        (0.7 if n == 0 else 0.4, "id:%d\nevent:tool_start\ndata:%s\n\n" % (124 + 10 * n, j(
+            {"tool": tool, "step": step, "toolUseId": call_id}))),
+        (0.9, "id:%d\nevent:tool_end\ndata:%s\n\n" % (126 + 10 * n, j(
+            {"tool": tool, "success": True, "step": step, "toolUseId": call_id}))),
+    ]
+
+
+def official_frames(trace_id, guard, error, scenario=""):
     """返回 [(延迟秒, 原始帧文本)]，帧文本含结尾空行。"""
     frames = [
         (0.1, "event:accepted\ndata:%s\n\n" % j({"traceId": trace_id})),
@@ -78,11 +107,12 @@ def official_frames(trace_id, guard, error):
         # 拒答样例（lingxi-guard 触发红线，done 帧）
         frames.append((0.6, "id:55\nevent:done\ndata:%s\n\n" % j({"answer": REFUSAL_ANSWER})))
         return frames
+    frames += tool_pair("skill_load", 1, "call_62fcdf2862c64305b56f05f6", 0)
+    if scenario == "twice":
+        frames += tool_pair("skill_load", 2, "call_7a1d0c9e5b3f4e2a8d6c1b0f", 1)
+    elif scenario == "two":
+        frames += tool_pair("lingxi-refer-knowledge_search", 2, "call_3e9b8a7c6d5e4f3a2b1c0d9e", 1)
     frames += [
-        (0.7, "id:124\nevent:tool_start\ndata:%s\n\n" % j(
-            {"tool": "skill_load", "step": 1, "toolUseId": "call_62fcdf2862c64305b56f05f6"})),
-        (0.9, "id:126\nevent:tool_end\ndata:%s\n\n" % j(
-            {"tool": "skill_load", "success": True, "step": 1, "toolUseId": "call_62fcdf2862c64305b56f05f6"})),
         # content 分片的 id 故意小于 tool 帧、且 done 的 id 为 55（与文档样例一致：id 是帧序，可能不按到达顺序递增）
         (0.5, "id:40\nevent:content\ndata:%s\n\n" % j({"text": "水在标准大气压下"})),
         (0.4, "id:41\nevent:content\ndata:%s\n\n" % j({"text": "的沸点是100摄氏度。"})),
@@ -131,10 +161,10 @@ CHAT_TRACES = {}
 CHAT_TRACES_LOCK = threading.Lock()
 
 
-def remember_chat_trace(trace_id, contract, body, guard, error=False):
+def remember_chat_trace(trace_id, contract, body, guard, error=False, scenario=""):
     with CHAT_TRACES_LOCK:
         CHAT_TRACES[trace_id] = {"contract": contract, "body": body, "guard": guard, "error": error,
-                                 "tools": [], "cancelled": False, "lookups": 0}
+                                 "tools": [], "cancelled": False, "lookups": 0, "scenario": scenario}
 
 
 def chat_trace_body(trace_id, rec):
@@ -164,6 +194,14 @@ def chat_trace_body(trace_id, rec):
     else:
         end_reason = "FINISHED"
     tools = list(rec["tools"])
+    sc = rec.get("scenario") or ""
+    if rec["contract"] == "compat":
+        # 兼容契约没有工具帧；场景 tools 时轨迹里仍给出 toolCalls（仅文档字段）
+        if sc == "tools" and not rec["guard"]:
+            tools = [{"trace_id": trace_id, "turn": 1, "tool": "skill_load", "success": True},
+                     {"trace_id": trace_id, "turn": 2, "tool": "lingxi-refer-knowledge_search", "success": True}]
+    elif sc == "extra" and tools:
+        tools.append({"trace_id": trace_id, "turn": 2, "tool": "lingxi-data-quote_query", "success": False})
     return {
         "traceId": trace_id,
         "session_id": session,
@@ -390,9 +428,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"message": "query 必填（mock）"})
             guard = body.get("agentCode") == "lingxi-guard"
             trace_id = new_trace_id()
-            remember_chat_trace(trace_id, "official", body, guard, bool(body.get("mockError")))
+            scenario = mock_scenario(body)
+            remember_chat_trace(trace_id, "official", body, guard, bool(body.get("mockError")), scenario)
             sys.stderr.write("[mock] chat %s\n" % json.dumps(body, ensure_ascii=False))
-            return self._stream(official_frames(trace_id, guard, bool(body.get("mockError"))),
+            return self._stream(official_frames(trace_id, guard, bool(body.get("mockError")), scenario),
                                 trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/compat":
             body = self._json_body()
@@ -400,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
             guard = body.get("agentId") == "lingxi-guard"
             trace_id = new_trace_id()
-            remember_chat_trace(trace_id, "compat", body, guard)
+            remember_chat_trace(trace_id, "compat", body, guard, scenario=mock_scenario(body))
             sys.stderr.write("[mock] compat %s\n" % json.dumps(body, ensure_ascii=False))
             return self._stream(compat_frames(trace_id, guard), trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/cancel":

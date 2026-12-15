@@ -368,6 +368,47 @@ details.trace-full[open] > summary::before{content:"▾ "}
 .trace-mismatch{border:1px solid #f5d9a8;background:var(--warn-bg);color:#7c3d05;border-radius:7px;padding:6px 9px;font-size:12px}
 .trace-sub{font-size:11.5px;color:#94a3b8}
 
+
+/* ---------- Chatbot：轨迹执行结果放在对应工具卡片下方 ---------- */
+.tool-wrap{border:1px solid #cdeaf2;background:#f6fcfe;border-radius:8px;margin:6px 0;overflow:hidden}
+.tool-wrap > details.tool-card{border:none;border-radius:0;margin:0;background:transparent}
+.tool-trace{border-top:1px dashed #cdeaf2;padding:6px 10px 7px 26px;font-size:12px;background:#fbfdff}
+.tool-trace.wait,.tool-trace.none{color:var(--muted)}
+.tool-trace.warn{color:var(--warn)}
+.tool-trace.err{color:var(--err)}
+.tool-trace .spin{border-color:#c7d4ff;border-top-color:var(--brand);margin-right:4px}
+.tool-trace .tr-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.tool-trace .tr-t{font-weight:700;color:#0c4a5e}
+.tool-trace .tr-src{color:var(--muted);font-size:11.5px}
+.tool-trace .tr-how{color:#94a3b8;font-size:11px}
+.tool-trace .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;margin-left:auto}
+.tool-trace .st.ok{background:var(--ok-bg);color:var(--ok)}
+.tool-trace .st.bad{background:var(--err-bg);color:var(--err)}
+.tool-trace .st.na{background:#eef1f5;color:#475569}
+.tool-trace .tr-out{border:1px solid #bfe3c8;background:#f3fbf5;border-radius:6px;padding:5px 8px;margin:3px 0 5px}
+.tool-trace .tr-in{border:1px solid var(--line2);background:#fff;border-radius:6px;padding:5px 8px;margin:3px 0 5px}
+.tool-trace .tr-out .k,.tool-trace .tr-in .k{color:var(--muted);font-size:11.5px;margin-bottom:2px}
+.tool-trace pre{margin:0;background:#fff;border:1px solid var(--line2);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+.tc-fields.flat{border-top:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px}
+.tc-fields.flat .tc-row{grid-template-columns:auto minmax(0,1fr);gap:6px}
+.tc-fields.flat .tc-row .v{font-family:var(--mono);font-size:11.5px}
+.tool-trace .tr-note{color:#94a3b8;font-size:11px;margin-top:3px}
+.trace-only-hd{font-size:12px;color:var(--muted);margin:8px 0 2px}
+details.tool-card.trace-only{margin:4px 0;border-style:dashed}
+details.tool-card.trace-only .kv2{color:var(--muted);font-size:11.5px}
+details.tool-card.trace-only .st.na{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;background:#eef1f5;color:#475569;margin-left:auto}
+details.tool-card.trace-only .tool-trace{padding-left:26px}
+.trace-compact{margin:8px 0 2px;font-size:12px}
+.trace-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted)}
+.trace-bar .tt{font-weight:700;color:#475569}
+.trace-bar .tid{font-family:var(--mono);font-size:11.5px;cursor:pointer}
+.trace-bar .sp{flex:1}
+.trace-bar button{border:1px solid #d6dce6;background:#fff;color:#475569;border-radius:6px;padding:1px 8px;font-size:11.5px;cursor:pointer}
+.trace-bar button:hover{background:#f1f5f9}
+.trace-bar button:disabled{opacity:.5;cursor:default}
+.trace-bar .trace-status{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trace-compact details.trace-full{margin-top:5px}
+
 </style>
 </head>
 <body data-view="debug">
@@ -1941,7 +1982,7 @@ function chatFoldOpen(turn, key, dflt){
   return turn.fold[key] !== undefined ? turn.fold[key] : dflt;
 }
 
-function chatToolHtml(turn, tool, streaming){
+function chatToolHtml(turn, tool, streaming, match){
   const key = 'tool:' + tool.key;
   let st, stCls;
   if (!tool.done && tool.interrupted){ st = '未结束'; stCls = 'stop'; }
@@ -1959,10 +2000,11 @@ function chatToolHtml(turn, tool, streaming){
   let outHtml;
   if (tool.output !== undefined) outHtml = `<pre>${esc(fmt(tool.output))}</pre>`;
   else if (!tool.done) outHtml = `<div class="muted">${tool.interrupted ? '未收到 tool_end' : '等待 tool_end…'}</div>`;
-  else outHtml = `<div>${tool.success === false ? '<span class="bad-t">success: false</span>' : (tool.success === true ? '<span class="ok-t">success: true</span>' : '已结束')}<span class="muted">（工具帧未携带输出内容，可在「接口调试 → 完整轨迹」按 traceId 查看 toolCalls）</span></div>`;
+  else outHtml = `<div>${tool.success === false ? '<span class="bad-t">success: false</span>' : (tool.success === true ? '<span class="ok-t">success: true</span>' : '已结束')}<span class="muted">（工具帧未携带输出内容）</span></div>`;
   body += `<div><div class="k">输出 / 结果</div>${outHtml}</div>`;
   const open = chatFoldOpen(turn, key, false);
-  return `<details class="tool-card" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(tool.tool ?? '')}</span><span class="st ${stCls}">${st}</span>${dur ? `<span class="dur">耗时 ${esc(dur)}</span>` : ''}</summary><div class="tbody">${body}</div></details>`;
+  const traceHtml = match ? chatToolTraceHtml(turn, tool, match) : '';
+  return `<div class="tool-wrap"><details class="tool-card" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(tool.tool ?? '')}</span><span class="st ${stCls}">${st}</span>${dur ? `<span class="dur">耗时 ${esc(dur)}</span>` : ''}</summary><div class="tbody">${body}</div></details>${traceHtml}</div>`;
 }
 
 function chatThinkHtml(turn, b, idx, streaming){
@@ -1984,9 +2026,10 @@ function chatAssistantHtml(turn){
 
   const contentBlocks = turn.blocks.filter(b => b.type === 'content');
   const lastContent = contentBlocks[contentBlocks.length - 1];
+  const match = chatMatchTraceTools(turn);
   for (const b of turn.blocks){
     if (b.type === 'thinking') inner += chatThinkHtml(turn, b, 0, streaming);
-    else if (b.type === 'tool') inner += chatToolHtml(turn, b.tool, streaming);
+    else if (b.type === 'tool') inner += chatToolHtml(turn, b.tool, streaming, match);
     else if (b.type === 'content'){
       if (turn.finalAnswer !== null){
         // 最终答案只渲染一次，放在最后一个 content 分片的位置
@@ -2003,8 +2046,8 @@ function chatAssistantHtml(turn){
   if (turn.finalAnswer !== null){
     inner += `<div class="ans-src">最终输出 · 来源：${esc(turn.finalSource)}</div>`;
   }
-  if (turn.contract === 'compat' && !streaming && turn.frameCount > 0 && !turn.blocks.some(b => b.type === 'tool')){
-    inner += `<div class="ans-src">兼容契约按前缀区分 progress: / thinking: / 答案分片 / finish:，接口文档中没有工具调用帧，因此本轮没有工具卡片。</div>`;
+  if (turn.contract === 'compat' && !streaming && turn.frameCount > 0 && !turn.blocks.some(b => b.type === 'tool') && !match.unmatched.length){
+    inner += `<div class="ans-src">兼容契约按前缀区分 progress: / thinking: / 答案分片 / finish:，接口文档中没有工具调用帧，因此本轮没有流式工具卡片。</div>`;
   }
 
   if (streaming){
@@ -2032,7 +2075,9 @@ function chatAssistantHtml(turn){
   }
   if (!streaming && turn.finalAnswer === '' ) inner += `<div class="muted small">（最终答案为空）</div>`;
 
-  // 轨迹 toolCalls（本轮结束后按 traceId 查询完整轨迹）
+  // 未对应到流式工具卡片的轨迹 toolCalls（如兼容契约没有工具帧）
+  if (!streaming) inner += chatUnmatchedTraceToolsHtml(turn, match);
+  // 轨迹查询状态 / 重新查询 / 完整轨迹
   inner += chatTraceHtml(turn);
 
   // 底部：状态 / 耗时 / traceId
@@ -2080,6 +2125,7 @@ function chatRenderMsgs(){
       const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
       let dflt = false;
       if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
+      if (key.startsWith('traceonly:')) dflt = true;
       if (key.startsWith('tc:')){
         const tcs = turn.trace && turn.trace.data && Array.isArray(turn.trace.data.toolCalls) ? turn.trace.data.toolCalls : [];
         const tc = tcs[+key.slice(3)];
@@ -2306,45 +2352,144 @@ function chatTraceFullHtml(turn){
   return `<details class="trace-full" data-fold="trace-full" ${chatFoldOpen(turn, 'trace-full', false) ? 'open' : ''}><summary>完整轨迹（其他要素：会话、query / reply、steps、tokens、modelCalls 等）</summary><div class="tf-bd">${inner}</div></details>`;
 }
 
+/* =====================================================================
+ * Chatbot：把轨迹 toolCalls 对应到流式工具卡片
+ * 文档中的 toolCalls 条目为 {trace_id, turn, tool, success}，没有 toolUseId。
+ * 规则：
+ *  1) 条目带 toolUseId / callId 等 id 字段时，只按 id 匹配流式卡片的 toolUseId；找不到就不匹配（不退回按名称，避免挂错）。
+ *  2) 否则按工具名匹配；条目有 turn 且卡片有 step 时，要求 turn == step。
+ *  3) 同一工具出现多次时，在候选卡片中按出现顺序配对。
+ *  4) 每条 toolCalls 最多使用一次，每张卡片最多对应一条。
+ * ===================================================================== */
+const TC_ID_KEYS = ['toolUseId', 'tool_use_id', 'callId', 'call_id', 'toolCallId', 'tool_call_id'];
+function tcItemId(tc){
+  if (!tc || typeof tc !== 'object') return undefined;
+  for (const k of TC_ID_KEYS) if (tc[k] !== undefined && tc[k] !== null && tc[k] !== '') return String(tc[k]);
+  return undefined;
+}
+function chatMatchTraceTools(turn){
+  const tr = turn.trace;
+  const res = {byTool: new Map(), unmatched: [], matchedCount: 0, items: []};
+  if (!tr || tr.state !== 'ok' || !tr.data || !Array.isArray(tr.data.toolCalls)) return res;
+  const items = tr.data.toolCalls;
+  res.items = items;
+  const cards = turn.blocks.filter(b => b.type === 'tool').map(b => b.tool);
+  const usedCards = new Set();
+  items.forEach((tc, i) => {
+    if (!tc || typeof tc !== 'object' || Array.isArray(tc)){ res.unmatched.push(i); return; }
+    let found = null;
+    const id = tcItemId(tc);
+    if (id !== undefined){
+      found = cards.find(c => !usedCards.has(c) && c.toolUseId !== undefined && c.toolUseId !== null && String(c.toolUseId) === id) || null;
+    } else {
+      const cands = cards.filter(c => !usedCards.has(c) && tc.tool !== undefined && tc.tool !== null && String(c.tool ?? '') === String(tc.tool));
+      found = cands.find(c => {
+        if (tc.turn === undefined || tc.turn === null || c.step === undefined || c.step === null) return true;
+        return String(c.step) === String(tc.turn);
+      }) || null;
+    }
+    if (found){ usedCards.add(found); res.byTool.set(found, i); res.matchedCount++; }
+    else res.unmatched.push(i);
+  });
+  return res;
+}
+
+const TC_OUTPUT_KEYS = ['output', 'result', 'observation', 'toolOutput', 'tool_output', 'response', 'content'];
+const TC_INPUT_KEYS = ['input', 'arguments', 'args', 'params', 'toolInput', 'tool_input'];
+function chatTraceResultFieldsHtml(tc){
+  if (!tc || typeof tc !== 'object' || Array.isArray(tc)) return `<pre>${esc(JSON.stringify(tc, null, 2))}</pre>`;
+  const keys = Object.keys(tc);
+  const outKey = TC_OUTPUT_KEYS.find(k => keys.includes(k));
+  const inKey = TC_INPUT_KEYS.find(k => keys.includes(k));
+  let html = '';
+  if (outKey) html += `<div class="tr-out"><div class="k">输出 · ${esc(outKey)}</div>${traceValHtml(tc[outKey])}</div>`;
+  if (inKey) html += `<div class="tr-in"><div class="k">输入 · ${esc(inKey)}</div>${traceValHtml(tc[inKey])}</div>`;
+  const rest = keys.filter(k => k !== outKey && k !== inKey);
+  const ordered = TC_KNOWN.filter(k => rest.includes(k)).concat(rest.filter(k => !TC_KNOWN.includes(k)));
+  html += `<div class="tc-fields flat">` + ordered.map(k => `<div class="tc-row"><span class="k">${esc(k)}</span>${traceValHtml(tc[k])}</div>`).join('') + `</div>`;
+  if (!outKey) html += `<div class="tr-note">该条 toolCall 只有以上字段，没有输出内容字段。</div>`;
+  return html;
+}
+function tcSuccessBadge(tc){
+  if (!tc || typeof tc !== 'object') return '';
+  if (tc.success === true) return '<span class="st ok">✓ success: true</span>';
+  if (tc.success === false) return '<span class="st bad">✕ success: false</span>';
+  if (tc.success !== undefined) return `<span class="st na">success: ${esc(String(tc.success))}</span>`;
+  return '';
+}
+
+/* 流式工具卡片下方：对应的轨迹执行结果 / 状态 */
+function chatToolTraceHtml(turn, tool, match){
+  const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
+  if (streaming) return '';
+  const tr = turn.trace;
+  if (!turn.traceId) return `<div class="tool-trace none">轨迹执行结果：本轮没有 traceId，未查询轨迹</div>`;
+  if (!tr || tr.state === 'idle') return `<div class="tool-trace wait">轨迹执行结果：尚未查询轨迹</div>`;
+  if (tr.state === 'loading' || tr.state === 'retrying') return `<div class="tool-trace wait"><span class="spin"></span>轨迹执行结果：轨迹查询中…</div>`;
+  if (tr.state === 'notfound') return `<div class="tool-trace warn">轨迹执行结果：轨迹未命中（HTTP 404）</div>`;
+  if (tr.state === 'nods') return `<div class="tool-trace warn">轨迹执行结果：轨迹查询不可用（HTTP 503，未配置数据源）</div>`;
+  if (tr.state === 'error') return `<div class="tool-trace err">轨迹执行结果：轨迹查询失败${tr.status ? '（HTTP ' + esc(String(tr.status)) + '）' : ''}</div>`;
+  if (tr.state !== 'ok') return '';
+  if (!Array.isArray(tr.data.toolCalls)) return `<div class="tool-trace none">轨迹执行结果：轨迹响应中没有 toolCalls 数组</div>`;
+  if (!match.byTool.has(tool)) return `<div class="tool-trace none">轨迹执行结果：轨迹中没有对应的 toolCall</div>`;
+  const i = match.byTool.get(tool);
+  const tc = tr.data.toolCalls[i];
+  const how = tcItemId(tc) !== undefined ? '按 ' + TC_ID_KEYS.find(k => tc[k] !== undefined && tc[k] !== null && tc[k] !== '') + ' 匹配'
+    : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
+  return `<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #${i + 1}</span><span class="tr-how">${esc(how)}</span>${tcSuccessBadge(tc)}</div>${chatTraceResultFieldsHtml(tc)}</div>`;
+}
+
+/* 没有对应流式工具卡片的 toolCalls：各自成卡，按轨迹顺序 */
+function chatUnmatchedTraceToolsHtml(turn, match){
+  if (!match.unmatched.length) return '';
+  const items = turn.trace.data.toolCalls;
+  return `<div class="trace-only-hd">轨迹 toolCalls 中未对应到流式工具调用的记录（${match.unmatched.length} 条，按轨迹顺序）</div>` +
+    match.unmatched.map(i => {
+      const tc = items[i];
+      const key = 'traceonly:' + i;
+      const open = chatFoldOpen(turn, key, true);
+      const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? '（无 tool 字段）') : '（非对象）';
+      return `<details class="tool-card trace-only" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(String(name))}</span>` +
+        (tc && typeof tc === 'object' && tc.turn !== undefined ? `<span class="kv2">turn ${esc(String(tc.turn))}</span>` : '') +
+        `<span class="st na">仅轨迹</span></summary>` +
+        `<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #${i + 1}</span>${tcSuccessBadge(tc)}</div>${chatTraceResultFieldsHtml(tc)}</div></details>`;
+    }).join('');
+}
+
 function chatTraceHtml(turn){
   const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
   if (streaming) return '';
   const tr = turn.trace;
   const tid = turn.traceId;
   const busy = tr && (tr.state === 'loading' || tr.state === 'retrying');
-  let hd = `<div class="trace-hd"><span class="tt">轨迹 toolCalls</span>` +
-    (tid ? `<span class="tid" data-copy="${esc(tid)}" title="点击复制">traceId ${esc(tid)}</span>` : '') +
-    `<span class="sp"></span>` +
+  let status = '', cls = '';
+  if (!tid) status = '本轮没有获得 traceId（未收到 accepted 帧 / 兼容契约帧 id），无法查询轨迹。';
+  else if (!tr || tr.state === 'idle') status = '尚未查询轨迹，可点「查询轨迹」。';
+  else if (tr.state === 'loading') status = `<span class="spin"></span>轨迹查询中…${tr.tries > 1 ? `（第 ${tr.tries} / ${TRACE_MAX_TRIES} 次）` : ''}`;
+  else if (tr.state === 'retrying') status = `<span class="spin"></span>轨迹查询返回 404，可能尚未落库，${TRACE_RETRY_DELAY / 1000} 秒后重试（已查 ${tr.tries} / ${TRACE_MAX_TRIES} 次）…`;
+  else if (tr.state === 'notfound'){ status = `轨迹未命中（HTTP 404）：文档说明测试环境可能尚未落库。已查询 ${tr.tries} 次，可稍后点「重新查询轨迹」。`; cls = 'warn'; }
+  else if (tr.state === 'nods'){ status = `轨迹查询不可用（HTTP 503）：未配置数据源。${tr.json && tr.json.message ? esc(tr.json.message) : ''}`; cls = 'warn'; }
+  else if (tr.state === 'error'){ status = `轨迹查询失败：${esc(tr.message || '')}`; cls = 'err'; }
+  else if (tr.state === 'ok'){
+    const j = tr.data;
+    const m = chatMatchTraceTools(turn);
+    const n = Array.isArray(j.toolCalls) ? j.toolCalls.length : null;
+    status = `轨迹已获取 · HTTP ${tr.status}` +
+      (n !== null ? ` · toolCalls ${n} 条` + (n ? `（已对应到工具卡片 ${m.matchedCount} 条${m.unmatched.length ? `，未对应 ${m.unmatched.length} 条` : ''}）` : '') : ' · 响应中没有 toolCalls 数组') +
+      (j.tool_call_count !== undefined ? ` · tool_call_count ${esc(String(j.tool_call_count))}` : '') +
+      (tr.tries > 1 ? ` · 第 ${tr.tries} 次查询成功` : '');
+    if (j.traceId && tid && String(j.traceId) !== String(tid))
+      status += `<div class="trace-mismatch">返回的 traceId（${esc(j.traceId)}）与本轮 traceId 不一致。</div>`;
+    if (j.toolCalls !== undefined && !Array.isArray(j.toolCalls))
+      status += `<pre class="block">${esc(JSON.stringify(j.toolCalls, null, 2))}</pre>`;
+  }
+  let html = `<div class="trace-bar"><span class="tt">轨迹</span>` +
+    (tid ? `<span class="tid" data-copy="${esc(tid)}" title="点击复制">${esc(tid)}</span>` : '') +
+    `<span class="trace-status ${cls}">${status}</span><span class="sp"></span>` +
     (tid ? `<button type="button" data-trace="${esc(turn.id)}" ${busy ? 'disabled' : ''}>${tr && tr.state !== 'idle' ? '↻ 重新查询轨迹' : '查询轨迹'}</button>` : '') +
     `</div>`;
-  let bd = '';
-  if (!tid){
-    bd = `<div class="trace-status">本轮没有获得 traceId（未收到 accepted 帧 / 兼容契约帧 id），无法查询轨迹。</div>`;
-  } else if (!tr || tr.state === 'idle'){
-    bd = `<div class="trace-status">尚未查询轨迹，可点「查询轨迹」。</div>`;
-  } else if (tr.state === 'loading'){
-    bd = `<div class="trace-status"><span class="spin"></span>正在查询轨迹 GET /api/agent/trace/{traceId}…${tr.tries > 1 ? `（第 ${tr.tries} / ${TRACE_MAX_TRIES} 次）` : ''}</div>`;
-  } else if (tr.state === 'retrying'){
-    bd = `<div class="trace-status"><span class="spin"></span>轨迹查询返回 404，可能尚未落库，${TRACE_RETRY_DELAY / 1000} 秒后重试（已查 ${tr.tries} / ${TRACE_MAX_TRIES} 次）…</div>`;
-  } else if (tr.state === 'notfound'){
-    bd = `<div class="trace-status warn">轨迹未命中（HTTP 404）：文档说明测试环境可能尚未落库。已查询 ${tr.tries} 次，可稍后点「重新查询轨迹」。</div>`;
-  } else if (tr.state === 'nods'){
-    bd = `<div class="trace-status warn">轨迹查询不可用（HTTP 503）：未配置数据源。${tr.json && tr.json.message ? esc(tr.json.message) : ''}</div>`;
-  } else if (tr.state === 'error'){
-    bd = `<div class="trace-status err">轨迹查询失败：${esc(tr.message || '')}</div>`;
-  } else if (tr.state === 'ok'){
-    const j = tr.data;
-    if (j.traceId && tid && String(j.traceId) !== String(tid))
-      bd += `<div class="trace-mismatch">返回的 traceId（${esc(j.traceId)}）与本轮 traceId 不一致。</div>`;
-    if (!('toolCalls' in j)) bd += `<div class="trace-status">轨迹响应中没有 toolCalls 字段。</div>`;
-    else if (!Array.isArray(j.toolCalls)) bd += `<div class="trace-status">toolCalls 不是数组：</div><pre class="block">${esc(JSON.stringify(j.toolCalls, null, 2))}</pre>`;
-    else if (!j.toolCalls.length) bd += `<div class="trace-status">轨迹中 toolCalls 为空：本轮没有记录到工具调用。</div>`;
-    else bd += j.toolCalls.map((tc, i) => chatToolCallItemHtml(turn, tc, i)).join('');
-    const n = Array.isArray(j.toolCalls) ? j.toolCalls.length : null;
-    bd += `<div class="trace-sub">来源：GET /api/agent/trace/${esc(tid)} · HTTP ${tr.status}${n !== null ? ` · toolCalls ${n} 条` : ''}${j.tool_call_count !== undefined ? ` · tool_call_count ${esc(String(j.tool_call_count))}` : ''}${tr.tries > 1 ? ` · 第 ${tr.tries} 次查询成功` : ''}</div>`;
-    bd += chatTraceFullHtml(turn);
-  }
-  return `<div class="trace-sec">${hd}<div class="trace-bd">${bd}</div></div>`;
+  if (tr && tr.state === 'ok') html += chatTraceFullHtml(turn);
+  return `<div class="trace-compact">${html}</div>`;
 }
 
 initTop();

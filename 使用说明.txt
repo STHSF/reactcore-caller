@@ -193,3 +193,43 @@ ReactCore 可视化调用页面 —— 使用说明
          轨迹查询总是返回 404
          轨迹前 2 次查询 404（模拟落库延迟）—— 第 3 次返回 200
          轨迹查询返回 503（未配置数据源）
+
+十一、Chatbot：轨迹 toolCalls 的执行结果放在对应的工具调用下面
+  每轮结束后查到的轨迹 toolCalls，不再单独列在回复底部，而是放到对应的工具调用卡片下面
+  （同一张卡片内、卡片详情下方，卡片收起时也能看到），标注「轨迹执行结果 · 来自轨迹 toolCalls #n」。
+
+  1) 怎么对应（文档中的 toolCalls 条目是 {trace_id, turn, tool, success}，没有 toolUseId）
+     - 条目带 toolUseId / tool_use_id / callId / call_id / toolCallId / tool_call_id 时，只按该 id 与流式卡片的
+       toolUseId 匹配；找不到对应卡片就不匹配，不会再按工具名去挂，避免挂错工具。
+     - 否则按工具名匹配；条目有 turn、卡片有 step 时，还要求 turn 与 step 相同。
+     - 同一工具出现多次时，在候选卡片中按出现顺序依次配对。
+     - 每条 toolCalls 最多用一次，每张卡片最多对应一条。
+
+  2) 每个工具下面显示什么
+     - 匹配到：标题「轨迹执行结果」、来自第几条、匹配方式、success 标记；下面列出该条的全部字段。
+       若有 output / result / observation 等输出字段，会放在最上面突出显示；若有 input / arguments 等输入字段，随后显示；
+       其余字段（tool、turn、success、trace_id 及额外字段）依次列出。
+       条目只有文档字段时，显示「该条 toolCall 只有以上字段，没有输出内容字段。」，不会编造输出内容。
+     - 没有匹配到：按查询状态显示
+         轨迹查询中…（含 404 重试期间）
+         轨迹未命中（HTTP 404）
+         轨迹查询不可用（HTTP 503，未配置数据源） / 轨迹查询失败（HTTP xxx）
+         轨迹中没有对应的 toolCall（轨迹已获取，但没有能对上的条目）
+         本轮没有 traceId，未查询轨迹
+
+  3) 对应不到流式工具卡片的 toolCalls
+     - 例如兼容契约没有工具帧，或轨迹里多出一条记录：这些条目按轨迹顺序各自显示为一张虚线边框的工具卡片，
+       标「仅轨迹」，卡片内是该条的「轨迹执行结果」，不会丢失。
+
+  4) 回复下方的「轨迹」状态条（紧凑）
+     - 显示 traceId、查询状态（查询中 / 重试中 / 已获取及对应条数 / 404 / 503 / 失败）、「查询轨迹 / ↻ 重新查询轨迹」按钮，
+       以及折叠的「完整轨迹」概要。
+
+  5) 本地 mock 工具场景（仅 mock）
+     - 在消息里加上标记，或在请求体里加 "mockTools"：
+         [mock:twice]  正式契约：同一工具 skill_load 调用两次（step 1、2）
+         [mock:two]    正式契约：两个不同工具（skill_load、lingxi-refer-knowledge_search）
+         [mock:extra]  正式契约：轨迹 toolCalls 多一条 lingxi-data-quote_query（success: false），没有对应的流式工具卡片
+         [mock:tools]  兼容契约：轨迹带 2 条 toolCalls（兼容契约本身没有工具帧）
+     - 不加标记时与以前相同：正式契约 lingxi 调用一次 skill_load；兼容契约轨迹 toolCalls 为空。
+     - mock 的 toolCalls 只含文档字段（trace_id、turn、tool、success）。
