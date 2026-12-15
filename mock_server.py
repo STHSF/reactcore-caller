@@ -16,7 +16,11 @@ ReactCore 本地 mock 服务（仅 Python 标准库）。
     带 "mockError": true 时，正式契约最后发 error 帧而不是 done。
   - agentCode / agentId 为 lingxi-guard 时，回放文档里的「拒答样例」。
   - 取消：traceId 为空 -> 400；命中 mock 里仍在进行的流 -> 204；否则 -> 404。
-  - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构）；其余 -> 404（Spring 默认错误体）。
+  - 轨迹：traceId 为 01M9CV8JBY78330VX0NY1W4V7M -> 200（文档中的成功结构）；
+    mock 对话轮次产生的 traceId -> 200（按该轮请求与回放的工具生成，字段与文档成功结构一致，不含 input/output）；
+    其余 -> 404（Spring 默认错误体）。
+    轨迹查询参数（仅 mock）：?mockTrace404=1 总是 404；?mockTrace503=1 返回 503（未配置数据源）；
+    ?mockTraceLate=1 模拟落库延迟：同一 traceId 前 2 次查询返回 404，之后返回 200。
   - 预览：?mockDisabled=1 -> 404（模拟开关未开）。
   - MCP：带 ?mockGateway=1 -> 403 网关样式（模拟经网关对外访问）。
   - 每一轮对话生成新的 traceId（accepted.traceId / 兼容契约帧 id），便于区分多轮；
@@ -122,6 +126,66 @@ def compat_frames(trace_id, guard):
     return frames
 
 
+# mock 对话轮次登记：traceId -> {"contract", "body", "guard", "error", "tools": [...], "cancelled": bool, "lookups": int}
+CHAT_TRACES = {}
+CHAT_TRACES_LOCK = threading.Lock()
+
+
+def remember_chat_trace(trace_id, contract, body, guard, error=False):
+    with CHAT_TRACES_LOCK:
+        CHAT_TRACES[trace_id] = {"contract": contract, "body": body, "guard": guard, "error": error,
+                                 "tools": [], "cancelled": False, "lookups": 0}
+
+
+def chat_trace_body(trace_id, rec):
+    body = rec["body"] or {}
+    if rec["contract"] == "official":
+        session = body.get("sessionId")
+        agent = body.get("agentCode")
+        query = body.get("query")
+        if rec["guard"]:
+            reply = REFUSAL_ANSWER
+        elif rec["error"]:
+            reply = None
+        else:
+            reply = NORMAL_ANSWER
+    else:
+        ext = body.get("extend") if isinstance(body.get("extend"), dict) else {}
+        session = ext.get("sessionId")
+        agent = body.get("agentId")
+        inputs = body.get("inputs") if isinstance(body.get("inputs"), list) else []
+        query = next((i.get("text") for i in inputs if isinstance(i, dict) and i.get("type") == "text"), None)
+        reply = COMPAT_REFUSAL if rec["guard"] else COMPAT_READ_MESSAGE
+    if rec["cancelled"]:
+        end_reason = "CANCELLED"
+        reply = None
+    elif rec["error"]:
+        end_reason = "ERROR"
+    else:
+        end_reason = "FINISHED"
+    tools = list(rec["tools"])
+    return {
+        "traceId": trace_id,
+        "session_id": session,
+        "user_id": body.get("userId"),
+        "agent_code": agent,
+        "query": query,
+        "reply": reply,
+        "end_reason": end_reason,
+        "steps": 2 if tools else 1,
+        "tool_call_count": len(tools),
+        "prompt_tokens": 1234,
+        "completion_tokens": 56,
+        "duration_ms": 4800,
+        "state": {},
+        "messages_json": [],
+        "modelCalls": [
+            {"trace_id": trace_id, "turn": 1, "model": "step1d-prod", "start_time": "...", "end_time": "..."}
+        ],
+        "toolCalls": tools,
+    }
+
+
 TRACE_OK = {
     "traceId": TRACE_OK_ID,
     "session_id": "resp-demo",
@@ -195,6 +259,28 @@ def preview_body(agent, mode, query):
     }
 
 
+def record_tool_frame(trace_id, text):
+    """记录 mock 正式契约发出的 tool_end，作为该轮轨迹的 toolCalls（仅文档字段）。"""
+    if "event:tool_end" not in text:
+        return
+    try:
+        payload = json.loads(text.split("data:", 1)[1].strip())
+    except Exception:
+        return
+    with CHAT_TRACES_LOCK:
+        rec = CHAT_TRACES.get(trace_id)
+        if rec is not None:
+            rec["tools"].append({"trace_id": trace_id, "turn": payload.get("step", 1),
+                                 "tool": payload.get("tool"), "success": payload.get("success")})
+
+
+def mark_cancelled(trace_id):
+    with CHAT_TRACES_LOCK:
+        rec = CHAT_TRACES.get(trace_id)
+        if rec is not None:
+            rec["cancelled"] = True
+
+
 def spring_404(path):
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + \
         "%03d+00:00" % (datetime.now(timezone.utc).microsecond // 1000)
@@ -263,7 +349,20 @@ class Handler(BaseHTTPRequestHandler):
             tid = unquote(path[len("/api/agent/trace/"):])
             if tid == TRACE_OK_ID:
                 return self._send(200, TRACE_OK)
-            return self._send(404, spring_404(path))
+            if qs.get("mockTrace503", ["0"])[0] == "1":
+                return self._send(503, {"message": "执行轨迹查询未启用：未配置数据源"})
+            with CHAT_TRACES_LOCK:
+                rec = CHAT_TRACES.get(tid)
+                if rec is not None:
+                    rec["lookups"] += 1
+                    lookups = rec["lookups"]
+                    tbody = chat_trace_body(tid, rec)
+            if rec is None or qs.get("mockTrace404", ["0"])[0] == "1":
+                return self._send(404, spring_404(path))
+            if qs.get("mockTraceLate", ["0"])[0] == "1" and lookups <= 2:
+                return self._send(404, spring_404(path))
+            sys.stderr.write("[mock] trace %s -> 200 (lookup %d)\n" % (tid, lookups))
+            return self._send(200, tbody)
         if path == "/internal/prompt/preview":
             if qs.get("mockDisabled", ["0"])[0] == "1":
                 return self._send(404, spring_404(path))
@@ -291,6 +390,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"message": "query 必填（mock）"})
             guard = body.get("agentCode") == "lingxi-guard"
             trace_id = new_trace_id()
+            remember_chat_trace(trace_id, "official", body, guard, bool(body.get("mockError")))
             sys.stderr.write("[mock] chat %s\n" % json.dumps(body, ensure_ascii=False))
             return self._stream(official_frames(trace_id, guard, bool(body.get("mockError"))),
                                 trace_id, slow=bool(body.get("mockSlow")))
@@ -300,6 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"message": "请求体不是合法 JSON（mock）"})
             guard = body.get("agentId") == "lingxi-guard"
             trace_id = new_trace_id()
+            remember_chat_trace(trace_id, "compat", body, guard)
             sys.stderr.write("[mock] compat %s\n" % json.dumps(body, ensure_ascii=False))
             return self._stream(compat_frames(trace_id, guard), trace_id, slow=bool(body.get("mockSlow")))
         if path == "/api/agent/chat/cancel":
@@ -360,14 +461,17 @@ class Handler(BaseHTTPRequestHandler):
                 total = delay * factor
                 while waited < total:
                     if cancel_ev.is_set():
+                        mark_cancelled(trace_id)
                         return  # 取消后原流直接关闭，没有正常 done（与文档实测一致）
                     step = min(0.1, total - waited)
                     time.sleep(step)
                     waited += step
                 if cancel_ev.is_set():
+                    mark_cancelled(trace_id)
                     return
                 self.wfile.write(text.encode("utf-8"))
                 self.wfile.flush()
+                record_tool_frame(trace_id, text)
         except (BrokenPipeError, ConnectionResetError):
             pass
         finally:

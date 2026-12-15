@@ -150,3 +150,46 @@ ReactCore 可视化调用页面 —— 使用说明
      - python3 server.py --mock 后，在顶部「环境」选「本地 mock」，即可在对话界面演示。
      - mock 每一轮生成新的 traceId；收到的对话请求体会打印在终端（[mock] chat ... / [mock] compat ...），
        可核对每轮的 sessionId。mock 本身不保存会话历史，所以第二轮回答内容与第一轮相同。
+
+十、Chatbot：按 traceId 查询完整轨迹，展示 toolCalls
+  对话界面中，每一轮助手回复结束后（完成 / 出错 / 已停止），页面会自动用「本轮 traceId」
+  调用 GET {BASE}/api/agent/trace/{traceId}（经本机代理、使用本轮发送时的 BASE），
+  把轨迹响应里的 toolCalls 显示在该轮回复中的「轨迹 toolCalls」区块。
+  查询是异步的，不会阻塞或替换流式回答。
+
+  1) traceId 的来源
+     - 正式契约：accepted 帧里的 traceId。
+     - 兼容契约：流中帧的 id（文档说明兼容契约的帧 id 即 traceId）。
+     - 本轮没有拿到 traceId 时（例如连不上后端），显示「本轮没有获得 traceId …」，不发起查询。
+
+  2) 重试与提示
+     - 轨迹可能在流结束后才落库，文档也说明测试环境常返回 404：
+       返回 404 时每隔 1.2 秒重试，最多查询 3 次；期间显示「轨迹查询返回 404，可能尚未落库…」。
+     - 3 次都是 404：显示「轨迹未命中（HTTP 404）：文档说明测试环境可能尚未落库。已查询 3 次，可稍后点「重新查询轨迹」。」
+     - 503：显示「轨迹查询不可用（HTTP 503）：未配置数据源。」（不重试）
+     - 其他错误：显示 HTTP 状态码和响应内容；代理连不上 BASE 时显示代理的错误信息。
+     - 每个区块右上角有「查询轨迹 / ↻ 重新查询轨迹」按钮，可随时手动重查。
+
+  3) 展示内容
+     - 「轨迹 toolCalls」：每条工具调用一张可展开的卡片，卡片标题显示 tool、turn、成功/失败；
+       展开后列出该条的全部字段：tool、turn、success、trace_id，以及后端额外返回的其他字段
+       （如 input / arguments、output / result、duration 等）。对象 / 数组按 JSON 格式化显示。
+       接口文档的样例中 toolCalls 只有 trace_id、turn、tool、success，页面不会臆造字段。
+       toolCalls 为空数组时显示「轨迹中 toolCalls 为空：本轮没有记录到工具调用。」
+     - 流式过程中由 tool_start / tool_end 生成的工具卡片会保留，「轨迹 toolCalls」是单独的区块，两者同时可见。
+     - 折叠的「完整轨迹」：traceId、session_id、user_id、agent_code、end_reason、steps、tool_call_count、
+       prompt_tokens、completion_tokens、duration_ms、query、reply、modelCalls，以及响应中的其他字段
+       （如 state、messages_json）和轨迹原始 JSON。
+       若轨迹中的 session_id / user_id / agent_code 与本轮发送的值不同，会显示「与本轮请求不一致」提示。
+
+  4) 本地 mock 与轨迹
+     - mock 会记录每一轮对话的 traceId，按该轮请求和回放中实际发出的 tool_end 生成轨迹：
+       正式契约 lingxi 的一轮 toolCalls 为 [{"trace_id": <本轮 traceId>, "turn": 1, "tool": "skill_load", "success": true}]；
+       lingxi-guard 拒答、兼容契约、停止在 tool_end 之前的轮次 toolCalls 为空。
+       字段与文档的成功结构一致，不含 input / output。
+     - 固定 traceId 01M9CV8JBY78330VX0NY1W4V7M 仍返回文档中的成功结构；其他未知 traceId 仍返回 404。
+       因此「接口调试 → 完整轨迹」的默认样例 traceId 仍返回 404，与之前一致。
+     - 选中「本地 mock」时，对话设置里有三个轨迹演示选项（互斥）：
+         轨迹查询总是返回 404
+         轨迹前 2 次查询 404（模拟落库延迟）—— 第 3 次返回 200
+         轨迹查询返回 503（未配置数据源）

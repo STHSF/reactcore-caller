@@ -320,6 +320,54 @@ body[data-view="chat"]{height:100vh;overflow:hidden}
 .composer .stop:hover{background:var(--err-bg)}
 .composer-hint{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:#94a3b8;margin-top:6px;flex-wrap:wrap}
 
+
+/* ---------- Chatbot：轨迹 toolCalls ---------- */
+.trace-sec{border:1px solid #cdeaf2;border-radius:9px;margin:8px 0 4px;background:#fbfeff;overflow:hidden}
+.trace-sec .trace-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:#f0fafc;border-bottom:1px solid #dcf1f6;font-size:12.5px}
+.trace-sec .trace-hd .tt{font-weight:700;color:#0c4a5e}
+.trace-sec .trace-hd .tid{font-family:var(--mono);font-size:11.5px;color:#64748b;cursor:pointer}
+.trace-sec .trace-hd .sp{flex:1}
+.trace-sec .trace-hd button{border:1px solid #bfe3ec;background:#fff;color:var(--tool);border-radius:6px;padding:1px 8px;font-size:11.5px;cursor:pointer}
+.trace-sec .trace-hd button:hover{background:var(--tool-bg)}
+.trace-sec .trace-hd button:disabled{opacity:.5;cursor:default}
+.trace-sec .trace-bd{padding:8px 10px;display:grid;gap:6px}
+.trace-status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.trace-status.warn{color:var(--warn)}
+.trace-status.err{color:var(--err)}
+.trace-status .spin{border-color:#c7d4ff;border-top-color:var(--brand)}
+.tc-item{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+.tc-item > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;font-size:12.5px}
+.tc-item > summary::-webkit-details-marker{display:none}
+.tc-item > summary::before{content:"▸";font-size:11px;color:var(--muted)}
+.tc-item[open] > summary::before{content:"▾"}
+.tc-item .idx{color:var(--muted);font-size:11.5px}
+.tc-item .nm{font-family:var(--mono);font-weight:700;color:#0c4a5e}
+.tc-item .kv2{color:var(--muted);font-size:11.5px}
+.tc-item .kv2 b{color:var(--text);font-weight:600}
+.tc-item .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;margin-left:auto}
+.tc-item .st.ok{background:var(--ok-bg);color:var(--ok)}
+.tc-item .st.bad{background:var(--err-bg);color:var(--err)}
+.tc-item .st.na{background:#eef1f5;color:#475569}
+.tc-fields{border-top:1px solid var(--line2);padding:6px 10px;display:grid;gap:5px;font-size:12px}
+.tc-row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:start}
+.tc-row .k{color:var(--muted);font-family:var(--mono);font-size:11.5px;word-break:break-all}
+.tc-row .v{word-break:break-word}
+.tc-row pre{margin:0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+details.trace-full{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+details.trace-full > summary{cursor:pointer;list-style:none;padding:5px 10px;font-size:12.5px;font-weight:600;color:#475569;background:#f8fafc}
+details.trace-full > summary::-webkit-details-marker{display:none}
+details.trace-full > summary::before{content:"▸ ";color:var(--muted)}
+details.trace-full[open] > summary::before{content:"▾ "}
+.trace-full .tf-bd{padding:8px 10px;display:grid;gap:8px;font-size:12.5px}
+.trace-full .stats{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.trace-full .stat .v{font-size:13px}
+.trace-full .stat.wide{grid-column:span 2}
+.trace-full .stat .v.mono{font-family:var(--mono);font-size:12px}
+.trace-full .lbl{color:var(--muted);font-size:11.5px;margin-bottom:2px}
+.trace-full .block{font-size:12px;max-height:220px}
+.trace-mismatch{border:1px solid #f5d9a8;background:var(--warn-bg);color:#7c3d05;border-radius:7px;padding:6px 9px;font-size:12px}
+.trace-sub{font-size:11.5px;color:#94a3b8}
+
 </style>
 </head>
 <body data-view="debug">
@@ -407,6 +455,9 @@ body[data-view="chat"]{height:100vh;overflow:hidden}
           <div>本地 mock 演示选项</div>
           <label><input type="checkbox" id="chatMockSlow"> 慢速回放（便于点「停止生成」）</label>
           <label><input type="checkbox" id="chatMockError"> 正式契约最后一帧改为 error</label>
+          <label><input type="checkbox" id="chatMockTrace404"> 轨迹查询总是返回 404</label>
+          <label><input type="checkbox" id="chatMockTraceLate"> 轨迹前 2 次查询 404（模拟落库延迟）</label>
+          <label><input type="checkbox" id="chatMockTrace503"> 轨迹查询返回 503（未配置数据源）</label>
         </div>
         <div class="hint muted small" id="chatSettingsNote" style="margin-top:6px"></div>
       </div>
@@ -422,7 +473,8 @@ body[data-view="chat"]{height:100vh;overflow:hidden}
       <div class="chat-side-body chat-legend">
         <b>思考</b>：正式契约 <code>thinking</code> 帧 / 兼容契约 <code>thinking:</code> 前缀，流式时展开，开始回答后自动收起（可手动展开）。<br>
         <b>工具调用</b>：<code>tool_start</code> / <code>tool_end</code> 按 <code>toolUseId</code> 配对，显示状态与耗时。<br>
-        <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。
+        <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。<br>
+        <b>轨迹 toolCalls</b>：每轮结束后按本轮 traceId 调 <code>GET /api/agent/trace/{traceId}</code>，展示轨迹里的 <code>toolCalls</code>；404 会间隔重试，最多 3 次。
       </div>
     </div>
   </aside>
@@ -1500,7 +1552,7 @@ const chat = {
 };
 try {
   const saved = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
-  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false});
+  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false, mockTrace404:false, mockTraceLate:false, mockTrace503:false});
 } catch(e){}
 function chatSaveCfg(){ try { localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg)); } catch(e){} }
 
@@ -1593,6 +1645,7 @@ function chatNewTurn(contract, query, reqBody){
     t0: performance.now(), startedAt: Date.now(), elapsed: 0,
     frameCount: 0, raw: '',
     fold: {},                 // 用户手动展开/收起：key -> bool
+    trace: null,              // 完整轨迹查询状态
   };
 }
 function chatLastBlock(turn, type){
@@ -1794,6 +1847,7 @@ function chatFinishTurn(turn, phase){
   if (chat.current === turn){ chat.busy = false; chat.current = null; }
   chatRenderAll();
   if (document.body.dataset.view === 'chat') $('#chatInput').focus();
+  chatFetchTrace(turn, false);   // 异步查询轨迹，不阻塞、不替换流式答案
 }
 
 async function chatStop(){
@@ -1978,6 +2032,9 @@ function chatAssistantHtml(turn){
   }
   if (!streaming && turn.finalAnswer === '' ) inner += `<div class="muted small">（最终答案为空）</div>`;
 
+  // 轨迹 toolCalls（本轮结束后按 traceId 查询完整轨迹）
+  inner += chatTraceHtml(turn);
+
   // 底部：状态 / 耗时 / traceId
   if (!streaming){
     let st = '';
@@ -2023,10 +2080,19 @@ function chatRenderMsgs(){
       const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
       let dflt = false;
       if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
+      if (key.startsWith('tc:')){
+        const tcs = turn.trace && turn.trace.data && Array.isArray(turn.trace.data.toolCalls) ? turn.trace.data.toolCalls : [];
+        const tc = tcs[+key.slice(3)];
+        dflt = !!(tc && typeof tc === 'object' && !Array.isArray(tc) && Object.keys(tc).some(k => !TC_KNOWN.includes(k)));
+      }
       if (d.open !== chatFoldOpen(turn, key, dflt)) turn.fold[key] = d.open;
     });
   });
   $$('[data-copy]', box).forEach(b => b.onclick = () => copyText(b.dataset.copy, b.tagName === 'BUTTON' ? b : null));
+  $$('[data-trace]', box).forEach(b => b.onclick = () => {
+    const m = chat.msgs.find(x => x.role === 'assistant' && x.turn.id === b.dataset.trace);
+    if (m) chatFetchTrace(m.turn, true);
+  });
   $$('.chip', box).forEach(b => b.onclick = () => { $('#chatInput').value = b.dataset.q; chatAutoSize(); $('#chatInput').focus(); });
   // 思考框内部滚动到底
   $$('.think[open] .tb', box).forEach(tb => { tb.scrollTop = tb.scrollHeight; });
@@ -2057,6 +2123,12 @@ function initChat(){
   bind('#chatExtend', 'extend');
   bind('#chatMockSlow', 'mockSlow', 'change');
   bind('#chatMockError', 'mockError', 'change');
+  for (const [sel, key] of [['#chatMockTrace404', 'mockTrace404'], ['#chatMockTraceLate', 'mockTraceLate'], ['#chatMockTrace503', 'mockTrace503']]){
+    $(sel).onchange = e => {
+      chat.cfg[key] = e.target.checked;
+      if (e.target.checked) for (const k of ['mockTrace404', 'mockTraceLate', 'mockTrace503']) if (k !== key){ chat.cfg[k] = false; $('#' + ({mockTrace404:'chatMockTrace404', mockTraceLate:'chatMockTraceLate', mockTrace503:'chatMockTrace503'})[k]).checked = false; }
+    };
+  }
   $$('#chatContract button').forEach(b => b.onclick = () => { c.contract = b.dataset.c; chatSaveCfg(); chatRenderHead(); chatRenderSide(); chatRenderComposer(); });
   $('#chatSettingsHd').onclick = () => $('#chatSettings').classList.toggle('collapsed');
   $('#chatRegenSession').onclick = () => { c.sessionId = newSessionId(); $('#chatSessionId').value = c.sessionId; chatSaveCfg(); chatRenderSide(); };
@@ -2076,6 +2148,203 @@ function initChat(){
   $('#envSel').addEventListener('change', () => { chatRenderHead(); chatRenderSide(); });
   $('#baseInput').addEventListener('input', () => { chatRenderHead(); chatRenderSide(); });
   chatRenderAll();
+}
+
+/* =====================================================================
+ * Chatbot：按本轮 traceId 查询完整轨迹 GET /api/agent/trace/{traceId}，展示 toolCalls
+ * traceId 来源：正式契约 accepted 帧的 traceId；兼容契约流中帧的 id（文档：id 即 traceId）
+ * ===================================================================== */
+const TRACE_MAX_TRIES = 3;        // 404 时最多查询 3 次
+const TRACE_RETRY_DELAY = 1200;   // 两次之间间隔（轨迹可能在流结束后才落库）
+
+function chatTraceQuery(){
+  const c = chat.cfg;
+  if (state.env !== 'mock') return '';
+  if (c.mockTrace404) return '?mockTrace404=1';
+  if (c.mockTraceLate) return '?mockTraceLate=1';
+  if (c.mockTrace503) return '?mockTrace503=1';
+  return '';
+}
+
+async function chatFetchTrace(turn, manual){
+  if (!turn.trace) turn.trace = {state:'idle', tries: 0, log: []};
+  const tr = turn.trace;
+  if (tr.state === 'loading') return;
+  if (!turn.traceId){ tr.state = 'notrace'; chatScheduleRender(); return; }
+  tr.state = 'loading';
+  tr.tries = 0;
+  tr.log = [];
+  tr.manual = !!manual;
+  tr.base = turn.base || baseClean();
+  chatScheduleRender();
+  const path = '/api/agent/trace/' + encodeURIComponent(turn.traceId) + chatTraceQuery();
+  tr.path = path;
+  for (let i = 1; i <= TRACE_MAX_TRIES; i++){
+    tr.tries = i;
+    let status = null, txt = '', netErr = null;
+    try {
+      const resp = await fetch('/__proxy__' + path, {method: 'GET', headers: {'X-Upstream-Base': tr.base}, cache: 'no-store'});
+      status = resp.status;
+      txt = await resp.text();
+    } catch (e) { netErr = e; }
+    if (netErr){
+      tr.state = 'error'; tr.status = null;
+      tr.message = '查询轨迹失败：' + netErr.message + '（页面是否通过 python3 server.py 打开？）';
+      break;
+    }
+    const js = tryJson(txt);
+    tr.status = status; tr.raw = txt; tr.json = js;
+    tr.log.push(status);
+    if (status >= 200 && status < 300){
+      if (js && typeof js === 'object' && !Array.isArray(js)){ tr.state = 'ok'; tr.data = js; }
+      else { tr.state = 'error'; tr.message = `HTTP ${status}，但响应不是 JSON 对象`; }
+      break;
+    }
+    if (js && js.proxyError){
+      tr.state = 'error'; tr.message = `无法访问后端（本机代理返回 HTTP ${status}）：${js.message}`;
+      break;
+    }
+    if (status === 404){
+      if (i < TRACE_MAX_TRIES){
+        tr.state = 'retrying';
+        chatScheduleRender();
+        await new Promise(r => setTimeout(r, TRACE_RETRY_DELAY));
+        tr.state = 'loading';
+        continue;
+      }
+      tr.state = 'notfound';
+      break;
+    }
+    if (status === 503){ tr.state = 'nods'; break; }
+    tr.state = 'error';
+    tr.message = `HTTP ${status}` + (txt ? '：' + txt.slice(0, 600) : '');
+    break;
+  }
+  tr.fetchedAt = Date.now();
+  chatScheduleRender();
+}
+
+function chatTraceSentValues(turn){
+  const b = turn.reqBody || {};
+  if (turn.contract === 'official') return {session_id: b.sessionId, user_id: b.userId, agent_code: b.agentCode};
+  const ext = b.extend && typeof b.extend === 'object' ? b.extend : {};
+  return {session_id: ext.sessionId, user_id: b.userId, agent_code: b.agentId};
+}
+
+function traceValHtml(v){
+  if (v === null || v === undefined) return '<span class="muted">null</span>';
+  if (typeof v === 'object') return `<pre>${esc(JSON.stringify(v, null, 2))}</pre>`;
+  if (typeof v === 'string' && /^\s*[\[{]/.test(v) && tryJson(v) !== undefined) return `<pre>${esc(JSON.stringify(tryJson(v), null, 2))}</pre>`;
+  if (typeof v === 'boolean') return v ? '<span class="ok-t">true</span>' : '<span class="bad-t">false</span>';
+  return `<span class="v">${esc(String(v))}</span>`;
+}
+
+const TC_KNOWN = ['tool', 'turn', 'success', 'trace_id'];
+function chatToolCallItemHtml(turn, tc, i){
+  const key = 'tc:' + i;
+  if (!tc || typeof tc !== 'object' || Array.isArray(tc)){
+    return `<div class="tc-item"><div class="tc-fields"><pre>${esc(JSON.stringify(tc, null, 2))}</pre></div></div>`;
+  }
+  let st = '<span class="st na">success —</span>';
+  if (tc.success === true) st = '<span class="st ok">✓ 成功</span>';
+  else if (tc.success === false) st = '<span class="st bad">✕ 失败</span>';
+  else if (tc.success !== undefined) st = `<span class="st na">success: ${esc(String(tc.success))}</span>`;
+  const extraKeys = Object.keys(tc).filter(k => !TC_KNOWN.includes(k));
+  const open = chatFoldOpen(turn, key, extraKeys.length > 0);
+  let fields = '';
+  for (const k of TC_KNOWN.concat(extraKeys)){
+    if (!(k in tc)) continue;
+    fields += `<div class="tc-row"><span class="k">${esc(k)}</span>${traceValHtml(tc[k])}</div>`;
+  }
+  return `<details class="tc-item" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="idx">#${i + 1}</span>` +
+    `<span class="nm">${esc(tc.tool ?? '（无 tool 字段）')}</span>` +
+    (tc.turn !== undefined ? `<span class="kv2">turn <b>${esc(String(tc.turn))}</b></span>` : '') +
+    (extraKeys.length ? `<span class="kv2">另有 ${extraKeys.length} 个字段</span>` : '') +
+    st + `</summary><div class="tc-fields">${fields}</div></details>`;
+}
+
+function chatModelCallsHtml(mc){
+  if (!Array.isArray(mc)) return `<pre class="block">${esc(JSON.stringify(mc, null, 2))}</pre>`;
+  if (!mc.length) return '<span class="muted small">modelCalls 为空数组</span>';
+  const cols = [];
+  for (const m of mc) if (m && typeof m === 'object') for (const k of Object.keys(m)) if (!cols.includes(k)) cols.push(k);
+  if (!cols.length) return `<pre class="block">${esc(JSON.stringify(mc, null, 2))}</pre>`;
+  return `<div style="overflow:auto"><table class="grid"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+    mc.map(m => `<tr>${cols.map(c => `<td>${m && typeof m === 'object' && c in m ? (typeof m[c] === 'object' && m[c] !== null ? `<pre style="margin:0">${esc(JSON.stringify(m[c], null, 2))}</pre>` : esc(String(m[c]))) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('') +
+    `</tbody></table></div>`;
+}
+
+function chatTraceFullHtml(turn){
+  const tr = turn.trace, j = tr.data;
+  const rows = [
+    ['traceId', j.traceId], ['session_id', j.session_id], ['user_id', j.user_id], ['agent_code', j.agent_code],
+    ['end_reason', j.end_reason], ['steps', j.steps], ['tool_call_count', j.tool_call_count],
+    ['prompt_tokens', j.prompt_tokens], ['completion_tokens', j.completion_tokens],
+    ['duration_ms', j.duration_ms !== undefined && j.duration_ms !== null ? j.duration_ms + ' ms' : j.duration_ms],
+  ].filter(([, v]) => v !== undefined);
+  let inner = rows.length ? `<div class="stats">${rows.map(([l, v]) => `<div class="stat${l === 'traceId' ? ' wide' : ''}"><div class="l">${esc(l)}</div><div class="v${l === 'traceId' ? ' mono' : ''}">${v === null ? '<span class="muted">null</span>' : esc(typeof v === 'object' ? JSON.stringify(v) : String(v))}</div></div>`).join('')}</div>` : '';
+  // 与本轮发送值比对
+  const sent = chatTraceSentValues(turn);
+  const mism = [];
+  for (const k of ['session_id', 'user_id', 'agent_code']){
+    if (j[k] === undefined || j[k] === null) continue;
+    const sv = sent[k];
+    if (sv === undefined || sv === null || sv === '') { if (String(j[k]) !== '') mism.push(`${k}：轨迹为 ${j[k]}，本轮请求未发送`); }
+    else if (String(j[k]) !== String(sv)) mism.push(`${k}：轨迹为 ${j[k]}，本轮发送为 ${sv}`);
+  }
+  if (mism.length) inner += `<div class="trace-mismatch">与本轮请求不一致：${mism.map(esc).join('；')}</div>`;
+  if (j.query !== undefined) inner += `<div><div class="lbl">query</div><div class="block">${esc(j.query ?? 'null')}</div></div>`;
+  if (j.reply !== undefined) inner += `<div><div class="lbl">reply（轨迹中的终答）</div><div class="block">${j.reply === null ? 'null' : miniMd(j.reply)}</div></div>`;
+  if (j.modelCalls !== undefined) inner += `<div><div class="lbl">模型调用 modelCalls</div>${chatModelCallsHtml(j.modelCalls)}</div>`;
+  const known = ['traceId', 'session_id', 'user_id', 'agent_code', 'query', 'reply', 'end_reason', 'steps', 'tool_call_count',
+                 'prompt_tokens', 'completion_tokens', 'duration_ms', 'modelCalls', 'toolCalls'];
+  for (const k of Object.keys(j)){
+    if (known.includes(k)) continue;
+    inner += `<div><div class="lbl">${esc(k)}</div><pre class="block">${esc(JSON.stringify(j[k], null, 2))}</pre></div>`;
+  }
+  inner += `<details class="raw-mini" data-fold="trace-json" ${chatFoldOpen(turn, 'trace-json', false) ? 'open' : ''}><summary>轨迹原始 JSON</summary><pre>${esc(JSON.stringify(j, null, 2))}</pre></details>`;
+  return `<details class="trace-full" data-fold="trace-full" ${chatFoldOpen(turn, 'trace-full', false) ? 'open' : ''}><summary>完整轨迹（其他要素：会话、query / reply、steps、tokens、modelCalls 等）</summary><div class="tf-bd">${inner}</div></details>`;
+}
+
+function chatTraceHtml(turn){
+  const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
+  if (streaming) return '';
+  const tr = turn.trace;
+  const tid = turn.traceId;
+  const busy = tr && (tr.state === 'loading' || tr.state === 'retrying');
+  let hd = `<div class="trace-hd"><span class="tt">轨迹 toolCalls</span>` +
+    (tid ? `<span class="tid" data-copy="${esc(tid)}" title="点击复制">traceId ${esc(tid)}</span>` : '') +
+    `<span class="sp"></span>` +
+    (tid ? `<button type="button" data-trace="${esc(turn.id)}" ${busy ? 'disabled' : ''}>${tr && tr.state !== 'idle' ? '↻ 重新查询轨迹' : '查询轨迹'}</button>` : '') +
+    `</div>`;
+  let bd = '';
+  if (!tid){
+    bd = `<div class="trace-status">本轮没有获得 traceId（未收到 accepted 帧 / 兼容契约帧 id），无法查询轨迹。</div>`;
+  } else if (!tr || tr.state === 'idle'){
+    bd = `<div class="trace-status">尚未查询轨迹，可点「查询轨迹」。</div>`;
+  } else if (tr.state === 'loading'){
+    bd = `<div class="trace-status"><span class="spin"></span>正在查询轨迹 GET /api/agent/trace/{traceId}…${tr.tries > 1 ? `（第 ${tr.tries} / ${TRACE_MAX_TRIES} 次）` : ''}</div>`;
+  } else if (tr.state === 'retrying'){
+    bd = `<div class="trace-status"><span class="spin"></span>轨迹查询返回 404，可能尚未落库，${TRACE_RETRY_DELAY / 1000} 秒后重试（已查 ${tr.tries} / ${TRACE_MAX_TRIES} 次）…</div>`;
+  } else if (tr.state === 'notfound'){
+    bd = `<div class="trace-status warn">轨迹未命中（HTTP 404）：文档说明测试环境可能尚未落库。已查询 ${tr.tries} 次，可稍后点「重新查询轨迹」。</div>`;
+  } else if (tr.state === 'nods'){
+    bd = `<div class="trace-status warn">轨迹查询不可用（HTTP 503）：未配置数据源。${tr.json && tr.json.message ? esc(tr.json.message) : ''}</div>`;
+  } else if (tr.state === 'error'){
+    bd = `<div class="trace-status err">轨迹查询失败：${esc(tr.message || '')}</div>`;
+  } else if (tr.state === 'ok'){
+    const j = tr.data;
+    if (j.traceId && tid && String(j.traceId) !== String(tid))
+      bd += `<div class="trace-mismatch">返回的 traceId（${esc(j.traceId)}）与本轮 traceId 不一致。</div>`;
+    if (!('toolCalls' in j)) bd += `<div class="trace-status">轨迹响应中没有 toolCalls 字段。</div>`;
+    else if (!Array.isArray(j.toolCalls)) bd += `<div class="trace-status">toolCalls 不是数组：</div><pre class="block">${esc(JSON.stringify(j.toolCalls, null, 2))}</pre>`;
+    else if (!j.toolCalls.length) bd += `<div class="trace-status">轨迹中 toolCalls 为空：本轮没有记录到工具调用。</div>`;
+    else bd += j.toolCalls.map((tc, i) => chatToolCallItemHtml(turn, tc, i)).join('');
+    const n = Array.isArray(j.toolCalls) ? j.toolCalls.length : null;
+    bd += `<div class="trace-sub">来源：GET /api/agent/trace/${esc(tid)} · HTTP ${tr.status}${n !== null ? ` · toolCalls ${n} 条` : ''}${j.tool_call_count !== undefined ? ` · tool_call_count ${esc(String(j.tool_call_count))}` : ''}${tr.tries > 1 ? ` · 第 ${tr.tries} 次查询成功` : ''}</div>`;
+    bd += chatTraceFullHtml(turn);
+  }
+  return `<div class="trace-sec">${hd}<div class="trace-bd">${bd}</div></div>`;
 }
 
 initTop();
