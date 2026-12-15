@@ -436,7 +436,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .trace-full .tf-bd{gap:6px;padding:6px 10px}
 .trace-full .block{max-height:150px}
 .raw-mini pre{max-height:180px}
-.think .tb{max-height:180px}
+.think .tb{max-height:180px;height:auto;min-height:0}
 /* 调试视图 */
 .timeline{max-height:420px}
 .raw{max-height:260px}
@@ -2044,12 +2044,23 @@ function chatToolHtml(turn, tool, streaming, match){
   return `<div class="tool-wrap"><details class="tool-card" data-fold="${esc(key)}" ${open ? 'open' : ''}><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">${esc(tool.tool ?? '')}</span><span class="st ${stCls}">${st}</span>${dur ? `<span class="dur">耗时 ${esc(dur)}</span>` : ''}</summary><div class="tbody">${body}</div></details>${traceHtml}</div>`;
 }
 
+function chatThinkDisplayText(text){
+  // 只影响展示：去掉首尾空白，并把连续空行收成最多一个空行。
+  // 思考分片若带大量换行，展开的思考框会被撑到最大高度，再滚到底部时整块看起来是空白。
+  let s = String(text ?? '').replace(/\r\n?/g, '\n');
+  s = s.split('\n').map(line => line.replace(/[ \t\u00a0]+$/g, '').replace(/^[ \t\u00a0]+$/g, '')).join('\n');
+  s = s.replace(/\n{3,}/g, '\n\n');
+  return s.trim();
+}
 function chatThinkHtml(turn, b, idx, streaming){
   // 默认：流式中且回答尚未开始 → 展开；开始回答后 / 结束后 → 收起。用户手动操作优先。
   const dflt = streaming && !chatTurnHasAnswerStarted(turn);
   const open = chatFoldOpen(turn, b.key, dflt);
   const live = streaming && !chatTurnHasAnswerStarted(turn);
-  return `<details class="think ${live ? 'live' : ''}" data-fold="${esc(b.key)}" ${open ? 'open' : ''}><summary>${live ? '<span class="dot"></span>' : ''}思考过程<span class="cnt">${b.text.length} 字</span></summary><div class="tb">${esc(b.text)}</div></details>`;
+  const shown = chatThinkDisplayText(b.text);
+  if (!shown && !live) return '';
+  const body = shown ? `<div class="tb">${esc(shown)}</div>` : `<div class="tb muted">正在思考…</div>`;
+  return `<details class="think ${live ? 'live' : ''}" data-fold="${esc(b.key)}" ${open ? 'open' : ''}><summary>${live ? '<span class="dot"></span>' : ''}思考过程<span class="cnt">${shown.length} 字</span></summary>${body}</details>`;
 }
 
 function chatStreamedText(turn){
