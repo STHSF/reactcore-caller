@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.verify/
+screenshot-*.png
+*.tmp
+*.log
+.DS_Store
