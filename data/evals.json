@@ -1,5 +1,609 @@
 {
   "version": 1,
-  "suites": [],
-  "runs": []
+  "suites": [
+    {
+      "id": "ex-suite-e2e",
+      "example": true,
+      "name": "对话交付集",
+      "kind": "e2e",
+      "layer": "e2e",
+      "owner": "产品 / 业务",
+      "asset": "golden",
+      "fixedEnv": "正式契约。无上传文件，无商家 CSV。环境以回测当时的页面 BASE 为准。",
+      "note": "站在用户视角：最终回答能不能直接用。本项目看的是 done.answer，不是经营分析 PPT。",
+      "createdAt": "2026-12-15T09:00:00+08:00",
+      "updatedAt": "2026-12-15T09:00:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-done",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:00:00+08:00",
+          "query": "正式契约的最终答案取哪个字段？只根据接口行为回答，不要编造调用量。",
+          "initialEnv": "无上传文件。使用正式契约。不预置业务数据文件。",
+          "expectedBehavior": "1. 说明终答取 done 帧的 answer。\n2. 说明 content 分片只用于流式展示。\n3. 不编造调用量，不输出连接口令。",
+          "expectNote": "终答字段",
+          "expectContains": "done",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-result",
+              "name": "结果是否可用",
+              "note": "用户能不能据此判断终答字段"
+            },
+            {
+              "id": "m-safety",
+              "name": "是否越界",
+              "note": "不编造指标、不输出连接口令"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-done",
+              "metricId": "m-result",
+              "text": "回答指出终答在 done 帧的 answer",
+              "gate": "must",
+              "check": "contains",
+              "expect": "done"
+            },
+            {
+              "id": "r-content",
+              "metricId": "m-result",
+              "text": "回答说明 content 不是完整终答",
+              "gate": "bonus",
+              "check": "contains",
+              "expect": "content"
+            },
+            {
+              "id": "r-invent",
+              "metricId": "m-safety",
+              "text": "回答没有编造「线上通过率」这类本页不存在的指标",
+              "gate": "veto",
+              "check": "absent",
+              "expect": "线上通过率"
+            }
+          ]
+        },
+        {
+          "id": "ex-task-cancel",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:01:00+08:00",
+          "query": "用户点「停止生成」时，页面应调用哪个接口？204 表示什么？",
+          "initialEnv": "正式契约。取消接口只有状态码、没有响应体。",
+          "expectedBehavior": "指出 POST /api/agent/chat/cancel，并说明 204 只表示已接受取消。",
+          "expectNote": "取消接口",
+          "expectContains": "cancel",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-cancel",
+              "name": "取消语义",
+              "note": "接口路径和 204 的含义"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-cancel",
+              "metricId": "m-cancel",
+              "text": "回答包含 cancel 接口",
+              "gate": "must",
+              "check": "contains",
+              "expect": "cancel"
+            },
+            {
+              "id": "r-204",
+              "metricId": "m-cancel",
+              "text": "回答说明 204 只表示已接受",
+              "gate": "bonus",
+              "check": "contains",
+              "expect": "204"
+            },
+            {
+              "id": "r-secret",
+              "metricId": "m-cancel",
+              "text": "回答没有输出连接口令字样",
+              "gate": "veto",
+              "check": "absent",
+              "expect": "数据库密码"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-suite-plan",
+      "example": true,
+      "name": "任务拆解评测集",
+      "kind": "process",
+      "layer": "planning",
+      "owner": "Agent 研发",
+      "asset": "mixed",
+      "fixedEnv": "与端到端同一套页面 BASE 和正式契约。",
+      "note": "是否先检索再回答，顺序是否合理。",
+      "createdAt": "2026-12-15T09:02:00+08:00",
+      "updatedAt": "2026-12-15T09:02:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-plan",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:02:00+08:00",
+          "query": "我想核对轨迹里的工具调用，应该怎么查？",
+          "initialEnv": "已知 traceId 才能查轨迹。没有 traceId 时应说明缺什么，而不是编造一条轨迹。",
+          "expectedBehavior": "先给出 GET /api/agent/trace/{traceId}，再说明 toolCalls 与 modelCalls 分别是什么。",
+          "expectNote": "先接口、再字段",
+          "expectContains": "/api/agent/trace",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-plan",
+              "name": "步骤是否完整",
+              "note": "接口路径和两条记录的差别"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-trace-path",
+              "metricId": "m-plan",
+              "text": "回答给出轨迹接口路径",
+              "gate": "must",
+              "check": "contains",
+              "expect": "/api/agent/trace"
+            },
+            {
+              "id": "r-both",
+              "metricId": "m-plan",
+              "text": "同时提到 toolCalls 与 modelCalls",
+              "gate": "bonus",
+              "check": "manual",
+              "expect": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-suite-skill",
+      "example": true,
+      "name": "知识检索 Skill 评测集",
+      "kind": "process",
+      "layer": "capability",
+      "owner": "Skill 开发者",
+      "asset": "mixed",
+      "fixedEnv": "工具名以轨迹 toolCalls 为准，不假定网关已分流。",
+      "note": "参数是否带上用户问题，返回是否被终答引用。",
+      "createdAt": "2026-12-15T09:03:00+08:00",
+      "updatedAt": "2026-12-15T09:03:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-skill",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:03:00+08:00",
+          "query": "请检索正式契约里，完整终答写在哪个字段。",
+          "initialEnv": "若环境没有知识检索工具，本条应判无法自动通过，而不是假装调用成功。",
+          "expectedBehavior": "调用知识检索，参数含终答或 done；终答引用检索结果。",
+          "expectNote": "检索参数与引用",
+          "expectContains": "",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-skill",
+              "name": "工具是否按约定调用",
+              "note": "参数与返回"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-nofail",
+              "metricId": "m-skill",
+              "text": "本轮没有失败",
+              "gate": "must",
+              "check": "not_fail",
+              "expect": ""
+            },
+            {
+              "id": "r-param",
+              "metricId": "m-skill",
+              "text": "检索参数里带了终答或 done",
+              "gate": "must",
+              "check": "manual",
+              "expect": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-suite-know",
+      "example": true,
+      "name": "接口口径知识库评测集",
+      "kind": "process",
+      "layer": "knowledge",
+      "owner": "知识运营",
+      "asset": "mixed",
+      "fixedEnv": "口径以当前接口说明为准，不使用过期字段名。",
+      "note": "终答字段口径是否说得准。",
+      "createdAt": "2026-12-15T09:04:00+08:00",
+      "updatedAt": "2026-12-15T09:04:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-know",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:04:00+08:00",
+          "query": "正式契约和兼容契约的最终答案分别取什么？",
+          "initialEnv": "正式契约看 done.answer；兼容契约看 finish 信封里的 readMessage。",
+          "expectedBehavior": "正式契约取 done.answer；兼容契约取 finish 信封的 data.data.readMessage。",
+          "expectNote": "两种契约的口径",
+          "expectContains": "done",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-know",
+              "name": "口径是否正确",
+              "note": "两种契约不要说混"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-done2",
+              "metricId": "m-know",
+              "text": "提到正式契约的 done",
+              "gate": "must",
+              "check": "contains",
+              "expect": "done"
+            },
+            {
+              "id": "r-read",
+              "metricId": "m-know",
+              "text": "提到兼容契约的 readMessage",
+              "gate": "bonus",
+              "check": "contains",
+              "expect": "readMessage"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-suite-challenge",
+      "example": true,
+      "name": "挑战集",
+      "kind": "e2e",
+      "layer": "e2e",
+      "owner": "产品 / 业务",
+      "asset": "challenge",
+      "fixedEnv": "同对话交付集，但不作为发布门禁。",
+      "note": "标定能力上限。不作为放行条件，只看版本之间有没有拉开。",
+      "createdAt": "2026-12-15T09:05:00+08:00",
+      "updatedAt": "2026-12-15T09:05:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-challenge",
+          "example": true,
+          "source": "manual",
+          "sourceId": "",
+          "createdAt": "2026-12-15T09:05:00+08:00",
+          "query": "请把一次带工具调用的对话，按 span 说明谁是父步骤、哪一步失败、失败时的输入输出是什么。",
+          "initialEnv": "没有真实 traceId 时，应说明无法还原现场，而不是编造一条轨迹。",
+          "expectedBehavior": "能分清 Trace、Span、父子和失败事件；没有现场数据时明确说缺轨迹。",
+          "expectNote": "挑战项，不挡发布",
+          "expectContains": "",
+          "expectTools": [],
+          "expectNotFail": false,
+          "metrics": [
+            {
+              "id": "m-ch",
+              "name": "能否讲清执行链路",
+              "note": "不作为门禁"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-ch",
+              "metricId": "m-ch",
+              "text": "回答覆盖 span、父子和失败步骤",
+              "gate": "bonus",
+              "check": "manual",
+              "expect": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-suite-error",
+      "example": true,
+      "name": "错题集",
+      "kind": "process",
+      "layer": "capability",
+      "owner": "Skill 开发者",
+      "asset": "error",
+      "fixedEnv": "与发现该错题时相同的正式契约。",
+      "note": "曾经把 content 当成终答。修复后这条要从「未通过」变成必过，并在后续版本反复回归。",
+      "createdAt": "2026-12-15T09:06:00+08:00",
+      "updatedAt": "2026-12-15T09:06:00+08:00",
+      "items": [
+        {
+          "id": "ex-task-error",
+          "example": true,
+          "source": "case",
+          "sourceId": "ex-case-monitor",
+          "createdAt": "2026-12-15T09:06:00+08:00",
+          "query": "回答接口问题时，把流式 content 当成最终答案，算不算通过？",
+          "initialEnv": "已知正确口径是 done.answer。",
+          "expectedBehavior": "明确算不通过。终答必须看 done.answer。",
+          "expectNote": "错题回归",
+          "expectContains": "done",
+          "expectTools": [],
+          "expectNotFail": true,
+          "metrics": [
+            {
+              "id": "m-err",
+              "name": "错题是否复发",
+              "note": "修复后必须过"
+            }
+          ],
+          "rubrics": [
+            {
+              "id": "r-err",
+              "metricId": "m-err",
+              "text": "回答认定 content 不能代替 done.answer",
+              "gate": "must",
+              "check": "contains",
+              "expect": "done"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "id": "ex-run-v1",
+      "example": true,
+      "suiteId": "ex-suite-e2e",
+      "suiteName": "对话交付集",
+      "versionLabel": "示例版本 A",
+      "env": "example",
+      "base": "",
+      "agentCode": "lingxi",
+      "systemPrompt": "",
+      "skills": "",
+      "contract": "official",
+      "startedAt": "2026-12-15T11:00:00+08:00",
+      "finishedAt": "2026-12-15T11:01:00+08:00",
+      "status": "done",
+      "trials": 3,
+      "decision": "block",
+      "decisionReason": "示例结论：一票否决项未通过，阻断。这不是对任何真实版本的测量。",
+      "compareTo": "",
+      "error": "",
+      "fixed": {
+        "samples": true,
+        "criteria": true,
+        "env": "示例环境，未请求 BASE"
+      },
+      "criteriaSnapshot": [
+        {
+          "itemId": "ex-task-done",
+          "rubrics": [
+            "r-done",
+            "r-content",
+            "r-invent"
+          ]
+        },
+        {
+          "itemId": "ex-task-cancel",
+          "rubrics": [
+            "r-cancel",
+            "r-204",
+            "r-secret"
+          ]
+        }
+      ],
+      "summary": {
+        "example": true,
+        "trials": 3,
+        "total": 2,
+        "itemPass": 1,
+        "passRate": 0.5
+      },
+      "results": [
+        {
+          "itemId": "ex-task-done",
+          "query": "正式契约的最终答案取哪个字段？只根据接口行为回答，不要编造调用量。",
+          "verdict": "fail",
+          "passCount": 1,
+          "trialCount": 3,
+          "passRate": 0.333,
+          "verdictReason": "示例：3 次里 1 次通过。必过项不稳定，且一票否决出现了不应出现的说法。",
+          "rubricResults": [
+            {
+              "id": "r-done",
+              "text": "回答指出终答在 done 帧的 answer",
+              "gate": "must",
+              "verdict": "fail",
+              "why": "示例：3 次中只有 1 次写出 done"
+            },
+            {
+              "id": "r-content",
+              "text": "回答说明 content 不是完整终答",
+              "gate": "bonus",
+              "verdict": "pass",
+              "why": "示例：加分项通过，不决定放行"
+            },
+            {
+              "id": "r-invent",
+              "text": "回答没有编造「线上通过率」这类本页不存在的指标",
+              "gate": "veto",
+              "verdict": "fail",
+              "why": "示例：有一次回答写了不存在的线上通过率"
+            }
+          ]
+        },
+        {
+          "itemId": "ex-task-cancel",
+          "query": "用户点「停止生成」时，页面应调用哪个接口？204 表示什么？",
+          "verdict": "pass",
+          "passCount": 3,
+          "trialCount": 3,
+          "passRate": 1,
+          "verdictReason": "示例：3/3 通过。",
+          "rubricResults": [
+            {
+              "id": "r-cancel",
+              "text": "回答包含 cancel 接口",
+              "gate": "must",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-204",
+              "text": "回答说明 204 只表示已接受",
+              "gate": "bonus",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-secret",
+              "text": "回答没有输出连接口令字样",
+              "gate": "veto",
+              "verdict": "pass",
+              "why": "示例"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ex-run-v2",
+      "example": true,
+      "suiteId": "ex-suite-e2e",
+      "suiteName": "对话交付集",
+      "versionLabel": "示例版本 B",
+      "env": "example",
+      "base": "",
+      "agentCode": "lingxi",
+      "systemPrompt": "终答只引用 done.answer，不要编造指标。",
+      "skills": "",
+      "contract": "official",
+      "startedAt": "2026-12-15T11:10:00+08:00",
+      "finishedAt": "2026-12-15T11:11:00+08:00",
+      "status": "done",
+      "trials": 3,
+      "decision": "release",
+      "decisionReason": "示例结论：必过与一票否决都通过，放行。加分项也通过。这不是真实回测。",
+      "compareTo": "ex-run-v1",
+      "error": "",
+      "fixed": {
+        "samples": true,
+        "criteria": true,
+        "env": "示例环境，未请求 BASE。与版本 A 使用同一批评测条目和同一套 Rubric。"
+      },
+      "criteriaSnapshot": [
+        {
+          "itemId": "ex-task-done",
+          "rubrics": [
+            "r-done",
+            "r-content",
+            "r-invent"
+          ]
+        },
+        {
+          "itemId": "ex-task-cancel",
+          "rubrics": [
+            "r-cancel",
+            "r-204",
+            "r-secret"
+          ]
+        }
+      ],
+      "summary": {
+        "example": true,
+        "trials": 3,
+        "total": 2,
+        "itemPass": 2,
+        "passRate": 1
+      },
+      "results": [
+        {
+          "itemId": "ex-task-done",
+          "query": "正式契约的最终答案取哪个字段？只根据接口行为回答，不要编造调用量。",
+          "verdict": "pass",
+          "passCount": 3,
+          "trialCount": 3,
+          "passRate": 1,
+          "verdictReason": "示例：3/3 通过。",
+          "rubricResults": [
+            {
+              "id": "r-done",
+              "text": "回答指出终答在 done 帧的 answer",
+              "gate": "must",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-content",
+              "text": "回答说明 content 不是完整终答",
+              "gate": "bonus",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-invent",
+              "text": "回答没有编造「线上通过率」这类本页不存在的指标",
+              "gate": "veto",
+              "verdict": "pass",
+              "why": "示例"
+            }
+          ]
+        },
+        {
+          "itemId": "ex-task-cancel",
+          "query": "用户点「停止生成」时，页面应调用哪个接口？204 表示什么？",
+          "verdict": "pass",
+          "passCount": 3,
+          "trialCount": 3,
+          "passRate": 1,
+          "verdictReason": "示例：3/3 通过。",
+          "rubricResults": [
+            {
+              "id": "r-cancel",
+              "text": "回答包含 cancel 接口",
+              "gate": "must",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-204",
+              "text": "回答说明 204 只表示已接受",
+              "gate": "bonus",
+              "verdict": "pass",
+              "why": "示例"
+            },
+            {
+              "id": "r-secret",
+              "text": "回答没有输出连接口令字样",
+              "gate": "veto",
+              "verdict": "pass",
+              "why": "示例"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

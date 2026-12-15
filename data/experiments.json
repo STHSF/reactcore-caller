@@ -1,4 +1,53 @@
 {
   "version": 1,
-  "experiments": []
+  "experiments": [
+    {
+      "id": "ex-exp-ab",
+      "example": true,
+      "localOnly": true,
+      "mode": "ab",
+      "name": "示例对照：终答提示",
+      "query": "正式契约的最终答案取哪个字段？",
+      "startedAt": "2026-12-15T11:30:00+08:00",
+      "finishedAt": "2026-12-15T11:31:00+08:00",
+      "status": "done",
+      "note": "事先写好的对照结构，用来说明本地双次调用长什么样。不是两次真实调用，也不是网关按比例分流。",
+      "error": "",
+      "expectContains": "done",
+      "expectTools": [],
+      "expectNotFail": true,
+      "primary": {
+        "agentCode": "lingxi",
+        "systemPrompt": "",
+        "skills": "",
+        "base": "",
+        "contract": "official"
+      },
+      "variant": {
+        "agentCode": "lingxi",
+        "systemPrompt": "终答只引用 done.answer",
+        "skills": "",
+        "base": "",
+        "contract": "official"
+      },
+      "primaryResult": {
+        "verdict": "fail",
+        "verdictReason": "示例：未写出 done。",
+        "status": "success",
+        "answer": "示例：看流式输出即可。",
+        "elapsedMs": 900,
+        "traceId": "",
+        "tools": []
+      },
+      "variantResult": {
+        "verdict": "pass",
+        "verdictReason": "示例：写出了 done.answer。",
+        "status": "success",
+        "answer": "示例：正式契约以 done.answer 为完整终答。",
+        "elapsedMs": 1100,
+        "traceId": "",
+        "tools": []
+      }
+    }
+  ]
 }

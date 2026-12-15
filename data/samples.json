@@ -1,4 +1,240 @@
 {
   "version": 1,
-  "samples": []
+  "samples": [
+    {
+      "id": "ex-sample-trace",
+      "example": true,
+      "savedAt": "2026-12-15T10:00:00+08:00",
+      "updatedAt": "2026-12-15T08:28:31+00:00",
+      "turnId": "ex-turn",
+      "sessionId": "example-session",
+      "userId": "example-user",
+      "agentCode": "lingxi",
+      "contract": "official",
+      "env": "example",
+      "base": "",
+      "query": "请说明正式契约的最终答案取哪一帧，不要编造调用量。",
+      "answer": "流式 content 就是最终答案。",
+      "traceId": "example-trace-not-live",
+      "status": "failure",
+      "elapsedMs": 18600,
+      "httpStatus": 200,
+      "context": "示例上下文：用户正在看 ReactCore 调用页的正式契约，要求指出终答字段。",
+      "constraints": "示例约束：终答必须指出 done.answer；不要编造线上指标，不要输出连接口令。",
+      "rubricNote": "示例 Rubric：回答是否指出 done.answer（必过）；是否把 content 说成终答（应判否）。",
+      "versionLabel": "示例 · 本地页面",
+      "thinking": "示例思考：用户要的是字段，不是运行指标。应先检索契约说明。",
+      "notes": [
+        "这是结构示例，不是一次真实调用，也不会拿这个 traceId 去请求轨迹接口。"
+      ],
+      "tools": [
+        {
+          "tool": "lingxi-refer-knowledge_search",
+          "toolUseId": "ex-call-search",
+          "success": true,
+          "durationMs": 4800,
+          "interrupted": false
+        },
+        {
+          "tool": "answer_compose",
+          "toolUseId": "ex-call-compose",
+          "success": false,
+          "durationMs": 7300,
+          "interrupted": false
+        }
+      ],
+      "traceSummary": {
+        "prompt_tokens": 820,
+        "completion_tokens": 160,
+        "duration_ms": 18600,
+        "steps": 4,
+        "tool_call_count": 2,
+        "end_reason": "ERROR",
+        "toolCalls": [
+          {
+            "tool": "lingxi-refer-knowledge_search",
+            "success": true
+          },
+          {
+            "tool": "answer_compose",
+            "success": false
+          }
+        ]
+      },
+      "traceDetail": {
+        "source": "example",
+        "modelCalls": [
+          {
+            "turn": 1,
+            "model": "示例模型",
+            "input": "系统提示 + 用户问题「请说明正式契约的最终答案取哪一帧，不要编造调用量。」",
+            "output": "先检索契约说明，再回答字段名。",
+            "reasoning_content": "用户要的是终答字段，不是调用量。"
+          },
+          {
+            "turn": 2,
+            "model": "示例模型",
+            "input": "检索摘录：正式契约终帧 done.answer 为完整答案；content 只用于流式展示。约束：不要编造调用量。",
+            "output": "流式 content 就是最终答案。",
+            "reasoning_content": "示例错误：终答没有引用 done.answer。"
+          }
+        ],
+        "toolCalls": [
+          {
+            "tool": "lingxi-refer-knowledge_search",
+            "success": true,
+            "input": "正式契约 最终答案 done.answer",
+            "output": "正式契约终帧 done.answer 为完整答案；content 只用于流式展示。"
+          },
+          {
+            "tool": "answer_compose",
+            "success": false,
+            "input": "摘录 + 约束「不要编造调用量」",
+            "output": "未引用 done.answer"
+          }
+        ],
+        "spans": [
+          {
+            "id": "s1",
+            "parentId": "",
+            "depth": 0,
+            "kind": "agent",
+            "name": "一轮对话",
+            "durationMs": 18600,
+            "offsetMs": 0,
+            "status": "error",
+            "input": "请说明正式契约的最终答案取哪一帧，不要编造调用量。",
+            "output": "流式 content 就是最终答案。",
+            "attributes": {
+              "traceId": "example-trace-not-live",
+              "sessionId": "example-session",
+              "agentCode": "lingxi",
+              "version": "示例 · 本地页面"
+            },
+            "events": []
+          },
+          {
+            "id": "s2",
+            "parentId": "s1",
+            "depth": 1,
+            "kind": "generation",
+            "name": "意图理解",
+            "durationMs": 1200,
+            "offsetMs": 400,
+            "status": "ok",
+            "input": "系统提示 + 用户问题",
+            "output": "用户在问终答字段，不是在要运行指标。",
+            "attributes": {
+              "observation.type": "generation",
+              "model": "示例模型"
+            },
+            "events": []
+          },
+          {
+            "id": "s3",
+            "parentId": "s1",
+            "depth": 1,
+            "kind": "generation",
+            "name": "任务规划",
+            "durationMs": 2100,
+            "offsetMs": 1800,
+            "status": "ok",
+            "input": "需要核对正式契约里 done.answer 和 content 的差别",
+            "output": "先检索接口说明，再组织回答。",
+            "attributes": {
+              "observation.type": "generation"
+            },
+            "events": []
+          },
+          {
+            "id": "s4",
+            "parentId": "s1",
+            "depth": 1,
+            "kind": "tool",
+            "name": "知识检索",
+            "durationMs": 4800,
+            "offsetMs": 4200,
+            "status": "ok",
+            "input": "正式契约 最终答案 done.answer",
+            "output": "正式契约终帧 done.answer 为完整答案；content 只用于流式展示。",
+            "attributes": {
+              "tool.name": "lingxi-refer-knowledge_search",
+              "success": true
+            },
+            "events": []
+          },
+          {
+            "id": "s5",
+            "parentId": "s4",
+            "depth": 2,
+            "kind": "span",
+            "name": "整理检索摘录",
+            "durationMs": 600,
+            "offsetMs": 9200,
+            "status": "ok",
+            "input": "检索结果",
+            "output": "摘录：done.answer",
+            "attributes": {
+              "observation.type": "span"
+            },
+            "events": []
+          },
+          {
+            "id": "s6",
+            "parentId": "s1",
+            "depth": 1,
+            "kind": "tool",
+            "name": "组织终答",
+            "durationMs": 7300,
+            "offsetMs": 10000,
+            "status": "error",
+            "input": "摘录 + 用户约束「不要编造调用量」",
+            "output": "把 content 分片写成了最终答案",
+            "attributes": {
+              "tool.name": "answer_compose",
+              "success": false,
+              "retry.count": 0
+            },
+            "events": [
+              {
+                "name": "终答字段用错",
+                "status": "error",
+                "detail": "missing: done.answer"
+              }
+            ]
+          },
+          {
+            "id": "s7",
+            "parentId": "s6",
+            "depth": 2,
+            "kind": "event",
+            "name": "终答字段用错",
+            "durationMs": 0,
+            "offsetMs": 14000,
+            "status": "error",
+            "input": "",
+            "output": "missing: done.answer",
+            "attributes": {},
+            "events": []
+          },
+          {
+            "id": "s8",
+            "parentId": "s1",
+            "depth": 1,
+            "kind": "generation",
+            "name": "最终回复",
+            "durationMs": 2400,
+            "offsetMs": 16000,
+            "status": "ok",
+            "input": "最后一轮模型输入（摘录 + 错误草稿）",
+            "output": "流式 content 就是最终答案。",
+            "attributes": {
+              "observation.type": "generation"
+            },
+            "events": []
+          }
+        ]
+      }
+    }
+  ]
 }
