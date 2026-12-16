@@ -108,15 +108,19 @@ ReactCore 可视化调用页面 —— 使用说明
     慢速回放（便于点停止生成）、正式契约最后一帧改为 error、预览模拟开关未开、MCP 模拟网关 403。
 
 八、文件
-  index.html       页面（HTML/CSS/JS 单文件）
-  server.py        本机页面服务 + 转发代理（仅 127.0.0.1）
-  mock_server.py   本地 mock（仅 127.0.0.1）
-  使用说明.txt     本文件
-  mock-data/       本地 mock 调试数据样例文件（见第十三节）
+  server.py              启动入口（转到 backend）
+  backend/server.py      本机页面服务 + 转发代理（仅 127.0.0.1）
+  backend/history_store.py  对话历史 SQLite
+  backend/mock_server.py 本地 mock（仅 127.0.0.1）
+  frontend/              页面：index.html、css/、js/，以及评测页
+  使用说明.txt           本文件
+  mock-data/             本地 mock 调试数据样例文件（见第十三节）
 
 九、对话 / Chatbot 界面
-  页面顶部有两个标签：「接口调试」（11 个接口）和「对话 / Chatbot」。评测体系在 eval.html，不在本页标签里。
+  页面顶部有「接口调试」「对话 / Chatbot」「对话历史」。评测体系在 eval.html，不在本页标签里。
+  对话页左侧是已保存的对话列表，右侧是对话设置，中间是当前对话。
   点「对话 / Chatbot」进入对话界面；也可以直接打开 http://127.0.0.1:8788/#chat 。
+  左侧列表来自 data/history/history.sqlite。点「新对话」会新增一条并写入数据库，刷新后仍在。
   两个界面共用顶部的「环境 / BASE」选择和本机代理。
 
   1) 怎么用

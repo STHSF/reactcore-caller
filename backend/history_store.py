@@ -19,7 +19,7 @@ import time
 import uuid
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HISTORY_DIR = os.path.join(ROOT, "data", "history")
 HISTORY_DB = os.path.join(HISTORY_DIR, "history.sqlite")
 
@@ -36,7 +36,8 @@ CREATE TABLE conversation (
   contract      TEXT,              -- official / compat
   env           TEXT,
   created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
+  updated_at    TEXT NOT NULL,
+  settings_json TEXT               -- 对话设置，便于重开页面后恢复
 );
 
 CREATE UNIQUE INDEX conversation_session_id
@@ -181,8 +182,15 @@ def _connect():
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL").fetchone()
     conn.executescript(_executable_schema(SCHEMA_SQL))
+    _migrate(conn)
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def _migrate(conn):
+    cols = [row[1] for row in conn.execute("PRAGMA table_info(conversation)")]
+    if cols and "settings_json" not in cols:
+        conn.execute("ALTER TABLE conversation ADD COLUMN settings_json TEXT")
 
 
 def init():
@@ -898,7 +906,11 @@ def read_history_index():
         conversations = _as_dicts(
             conn,
             """SELECT conversation.*,
-                      (SELECT COUNT(*) FROM turn WHERE turn.conversation_id = conversation.id) AS turn_count
+                      (SELECT COUNT(*) FROM turn WHERE turn.conversation_id = conversation.id) AS turn_count,
+                      (SELECT query FROM turn WHERE turn.conversation_id = conversation.id
+                         ORDER BY turn_no ASC LIMIT 1) AS first_query,
+                      (SELECT status FROM turn WHERE turn.conversation_id = conversation.id
+                         ORDER BY turn_no DESC LIMIT 1) AS latest_status
                  FROM conversation
                 ORDER BY created_at ASC, id ASC""",
         )
@@ -971,6 +983,104 @@ def read_conversation(conversation_id):
             turn["trace_snapshots"] = snapshots
         conversation["turns"] = turns
     return conversation
+
+
+def _settings_text(settings):
+    if settings is None:
+        return None
+    if not isinstance(settings, dict):
+        raise ValueError("settings 必须是对象")
+    cleaned, _changed = _redact(settings)
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+def create_conversation(session_id, user_id, agent_code, contract, env, settings):
+    """新建一段对话。已有相同 session_id 时返回原来的那条，不另开。"""
+    now = _now_iso()
+    session_id = _text_or_none(session_id)
+    settings_text = _settings_text(settings)
+    with _lock:
+        conn = _db()
+        _begin_transaction(conn)
+        try:
+            if session_id:
+                existing = conn.execute(
+                    "SELECT * FROM conversation WHERE session_id = ?",
+                    (session_id,),
+                ).fetchone()
+                if existing is not None:
+                    conn.execute("COMMIT")
+                    return dict(existing), False
+            conversation_id = "conv-" + uuid.uuid4().hex
+            conn.execute(
+                """INSERT INTO conversation (
+                     id, session_id, user_id, agent_code, contract, env,
+                     created_at, updated_at, settings_json
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    conversation_id, session_id, _text_or_none(user_id),
+                    _text_or_none(agent_code), _text_or_none(contract),
+                    _text_or_none(env), now, now, settings_text,
+                ),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            _rollback(conn)
+            raise
+    row = read_conversation(conversation_id)
+    return row, True
+
+
+def update_conversation(conversation_id, fields):
+    """更新会话身份和设置。不改已有轮次。"""
+    if not conversation_id or not os.path.isfile(HISTORY_DB):
+        return None
+    if not isinstance(fields, dict):
+        raise ValueError("请求体必须是对象")
+    assignments = []
+    values = []
+    if "sessionId" in fields or "session_id" in fields:
+        assignments.append("session_id = ?")
+        values.append(_text_or_none(fields.get("sessionId", fields.get("session_id"))))
+    if "userId" in fields or "user_id" in fields:
+        assignments.append("user_id = ?")
+        values.append(_text_or_none(fields.get("userId", fields.get("user_id"))))
+    if "agentCode" in fields or "agent_code" in fields:
+        assignments.append("agent_code = ?")
+        values.append(_text_or_none(fields.get("agentCode", fields.get("agent_code"))))
+    if "contract" in fields:
+        assignments.append("contract = ?")
+        values.append(_text_or_none(fields.get("contract")))
+    if "env" in fields:
+        assignments.append("env = ?")
+        values.append(_text_or_none(fields.get("env")))
+    if "settings" in fields:
+        assignments.append("settings_json = ?")
+        values.append(_settings_text(fields.get("settings")))
+    if not assignments:
+        return read_conversation(conversation_id)
+    assignments.append("updated_at = ?")
+    values.append(_now_iso())
+    values.append(conversation_id)
+    with _lock:
+        conn = _db()
+        _begin_transaction(conn)
+        try:
+            cur = conn.execute(
+                "UPDATE conversation SET " + ", ".join(assignments) + " WHERE id = ?",
+                values,
+            )
+            if cur.rowcount == 0:
+                conn.execute("COMMIT")
+                return None
+            conn.execute("COMMIT")
+        except sqlite3.IntegrityError:
+            _rollback(conn)
+            raise ValueError("sessionId 已属于另一段对话")
+        except Exception:
+            _rollback(conn)
+            raise
+    return read_conversation(conversation_id)
 
 
 def _tool_rows(tools):

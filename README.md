@@ -6,7 +6,7 @@
 python3 server.py
 ```
 
-浏览器访问 http://127.0.0.1:8788/ 。调用与对话在这个地址；评测页在 http://127.0.0.1:8788/eval.html 。页面只监听本机。`eval.html` 也是静态文件，没有 `/__api__/` 时只读展示仓库里的示例，不能保存或重跑。
+页面在 `frontend/`，服务在 `backend/`。仓库根目录的 `server.py` 只是启动入口。浏览器访问 http://127.0.0.1:8788/ 。调用与对话在这个地址；评测页在 http://127.0.0.1:8788/eval.html 。页面只监听本机。`eval.html` 也是静态文件，没有 `/__api__/` 时只读展示仓库里的示例，不能保存或重跑。
 
 示例数据写在 `data/*.json`，界面上标「示例」，不是线上指标。对话产生的样本仍会追加进同一批文件。
 
@@ -17,6 +17,8 @@ python3 server.py
 库文件是 `data/history/history.sqlite`。目录和源码、`data/*.json` 样本文件分开；目录不存在时服务会创建。`data/*.json` 的读写不变。运行时生成的库文件不提交到仓库。
 
 本机打开页面后，顶部「对话历史」只读查看这个库。会话按保存先后，轮次按 `turn_no`，帧和轨迹行按 `seq`。库文件还不存在时页面显示空状态。
+
+「对话 / Chatbot」左侧是数据库里的对话列表，右侧是对话设置，中间是当前对话。新对话会立刻写入 `conversation`，之后每一轮仍按原来的方式追加。重开页面后从库里恢复列表、轮次和设置。
 
 写入时机：
 
@@ -52,7 +54,8 @@ CREATE TABLE conversation (
   contract      TEXT,              -- official / compat
   env           TEXT,
   created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
+  updated_at    TEXT NOT NULL,
+  settings_json TEXT               -- 对话设置，便于重开页面后恢复
 );
 
 CREATE UNIQUE INDEX conversation_session_id
