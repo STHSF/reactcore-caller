@@ -158,7 +158,7 @@ function renderEpList(){
       <span><div class="ep-title">${esc(e.title)}</div>
       <div class="ep-path">${methodHtml(e.method)}${esc(e.path)}</div></span>
     </li>`).join('');
-  $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; renderAll(); });
+  $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; persistPageState({ep: state.ep}); renderAll(); });
 }
 
 /* =====================================================================
@@ -332,6 +332,7 @@ function renderForm(){
   if (scSel) scSel.onchange = () => {
     forms[state.ep].mockScenario = scSel.value;
     mockApplyScenarioFields(state.ep);
+    persistPageState({forms: forms});
     renderForm();
   };
   bindForm();
@@ -343,6 +344,7 @@ function bindForm(){
     const ev = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
     el.addEventListener(ev, () => {
       forms[state.ep][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+      persistPageState({forms: forms});
       el.closest('.field')?.classList.remove('invalid');
       if (state.ep === 'feedback' && el.dataset.k === 'method'){ renderForm(); return; }
       renderCurl();
@@ -364,8 +366,14 @@ function bindForm(){
 }
 
 function resetForm(){
-  if (state.ep === 'official') Object.assign(forms.official, {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', maxSteps:'', modelId:'', showThinking:'', thinking:'', historyMode:'', historyTurns:''});
-  if (state.ep === 'compat') Object.assign(forms.compat, {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}'});
+  const seed = pageDefaults.forms && pageDefaults.forms[state.ep];
+  if (seed && (state.ep === 'official' || state.ep === 'compat')) {
+    const keep = ['mockSlow', 'mockError', 'mockScenario'];
+    const next = Object.assign({}, seed);
+    keep.forEach(k => { if (k in forms[state.ep]) next[k] = forms[state.ep][k]; });
+    Object.assign(forms[state.ep], next);
+    persistPageState({forms: forms});
+  }
   renderForm();
 }
 
@@ -1402,12 +1410,49 @@ function detectEnv(base){
   for (const [k, v] of Object.entries(ENVS)) if (v === base) return k;
   return 'custom';
 }
+const pageMemory = {view: 'debug'};
+const pageDefaults = {
+  forms: JSON.parse(JSON.stringify(forms)),
+  sample: {query: SAMPLE.query, officialTrace: SAMPLE.officialTrace},
+};
+const pageStateWrite = {pending: {}, timer: null};
+function persistPageState(patch){
+  Object.keys(patch).forEach(k => { pageStateWrite.pending[k] = patch[k]; });
+  clearTimeout(pageStateWrite.timer);
+  pageStateWrite.timer = setTimeout(flushPageState, 200);
+}
+function flushPageState(){
+  const body = JSON.parse(JSON.stringify(pageStateWrite.pending));
+  pageStateWrite.pending = {};
+  fetch('/__api__/state', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+async function loadPageState(){
+  const resp = await fetch('/__api__/state', {cache: 'no-store'});
+  if (!resp.ok) throw new Error('无法读取页面数据');
+  const data = await resp.json();
+  if (data.base) state.base = data.base;
+  state.env = data.env || detectEnv(state.base);
+  if (data.ep && ENDPOINTS.some(e => e.id === data.ep)) state.ep = data.ep;
+  if (data.view && PAGE_VIEWS[data.view]) pageMemory.view = data.view;
+  if (data.forms && typeof data.forms === 'object'){
+    Object.keys(forms).forEach(ep => {
+      if (data.forms[ep] && typeof data.forms[ep] === 'object') Object.assign(forms[ep], data.forms[ep]);
+    });
+  }
+  if (data.chat && typeof data.chat === 'object') Object.assign(chat.cfg, data.chat);
+  if (data.defaults && data.defaults.sample){
+    pageDefaults.sample = data.defaults.sample;
+    if (data.defaults.sample.query) SAMPLE.query = data.defaults.sample.query;
+    if (data.defaults.sample.officialTrace) SAMPLE.officialTrace = data.defaults.sample.officialTrace;
+  }
+  pageDefaults.forms = (data.defaults && data.defaults.forms) || null;
+}
 function initTop(){
-  try {
-    const saved = localStorage.getItem('reactcore.base');
-    if (saved) state.base = saved;
-  } catch(e){}
-  state.env = detectEnv(state.base);
+  state.env = state.env || detectEnv(state.base);
   $('#envSel').value = state.env;
   $('#baseInput').value = state.base;
   $('#envSel').onchange = e => {
@@ -1425,7 +1470,7 @@ function initTop(){
     renderCurl();
   };
 }
-function persistBase(){ try { localStorage.setItem('reactcore.base', state.base); } catch(e){} }
+function persistBase(){ persistPageState({base: state.base, env: state.env}); }
 
 function renderAll(){ renderEpList(); renderForm(); renderResp(); }
 
@@ -1437,7 +1482,7 @@ function switchView(v){
   if (!PAGE_VIEWS[v]) v = 'debug';
   document.body.dataset.view = v;
   $$('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  try { localStorage.setItem('reactcore.view', v); } catch(e){}
+  persistPageState({view: v});
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
   if (v === 'history') historyLoad();
 }
@@ -1449,8 +1494,7 @@ function initViewTabs(){
     const h = location.hash.slice(1);
     if (PAGE_VIEWS[h]) switchView(h);
   });
-  let v = 'debug';
-  try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
+  let v = pageMemory.view || 'debug';
   if (!PAGE_VIEWS[v]) v = 'debug';
   const h = location.hash.slice(1);
   if (PAGE_VIEWS[h]) v = h;
@@ -1729,12 +1773,8 @@ const chat = {
   stick: true,
   renderQueued: false,
 };
-try {
-  const saved = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
-  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false, mockTrace404:false, mockTraceLate:false, mockTrace503:false, mockScenario:''});
-} catch(e){}
 function chatSaveCfg(){
-  try { localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg)); } catch(e){}
+  if (!chat.hydrating) persistPageState({chat: chat.cfg});
   if (chat.hydrating || !chat.activeId) return;
   clearTimeout(chat._saveTimer);
   chat._saveTimer = setTimeout(() => { chatPersistActive(); }, 300);
@@ -2166,6 +2206,7 @@ async function chatCreateConversation(){
   }
   chat.threads[conv.id] = {msgs: [], loaded: true};
   chat.activeId = conv.id;
+  persistPageState({chat: chat.cfg});
   chat.msgs = chat.threads[conv.id].msgs;
   chatRenderAll();
   return conv;
@@ -2632,7 +2673,7 @@ function initChat(){
   // 环境切换时刷新 mock 选项与 BASE 显示
   $('#envSel').addEventListener('change', () => { chatRenderHead(); chatRenderSide(); chatSaveCfg(); });
   $('#baseInput').addEventListener('input', () => { chatRenderHead(); chatRenderSide(); });
-  chatBoot();
+  chat._boot = chatBoot();
 }
 
 /* =====================================================================
@@ -3184,7 +3225,7 @@ function chatTraceHtml(turn){
 }
 
 /* =====================================================================
- * 样本沉淀：本机 /__api__/samples → data/samples.json
+ * 样本沉淀：本机 /__api__/samples → SQLite page_document
  * ===================================================================== */
 const samplesState = {
   items: [],
@@ -3512,7 +3553,7 @@ async function samplesLoad(keepSelection){
     samplesRenderStats(samplesState.stats);
     samplesRenderList();
     samplesRenderDetail();
-    if (hint) hint.textContent = '数据文件：data/samples.json';
+    if (hint) hint.textContent = '数据：data/history/history.sqlite';
   } catch (e) {
     if (hint) hint.textContent = '加载失败：' + e.message;
     samplesToast('加载样本失败：' + e.message);
@@ -3523,7 +3564,7 @@ async function samplesLoad(keepSelection){
 
 async function samplesDelete(id){
   if (!id) return;
-  if (!confirm('确认删除这条样本？删除后无法从页面恢复（已写入 data/samples.json 的记录会被移除）。')) return;
+  if (!confirm('确认删除这条样本？删除后无法从页面恢复（数据库里的这条记录会被移除）。')) return;
   try {
     const resp = await fetch('/__api__/samples/' + encodeURIComponent(id), {method: 'DELETE', cache: 'no-store'});
     const js = await resp.json().catch(() => null);
@@ -3586,7 +3627,7 @@ function initSamples(){
 
 
 /* =====================================================================
- * Case 池：本机 /__api__/cases → data/cases.json
+ * Case 池：本机 /__api__/cases → SQLite page_document
  * ===================================================================== */
 const CASE_CAT_LABELS = {
   '': '未分类',
@@ -4070,7 +4111,7 @@ async function casesLoad(keepSelection){
     casesRenderStats(casesState.stats);
     casesRenderList();
     casesRenderDetail();
-    if (hint) hint.textContent = '数据文件：data/cases.json';
+    if (hint) hint.textContent = '数据：data/history/history.sqlite';
   } catch (e) {
     if (hint) hint.textContent = '加载失败：' + e.message;
     casesToast('加载 Case 失败：' + e.message);
@@ -4114,7 +4155,7 @@ function initCases(){
 
 
 /* =====================================================================
- * 离线评测 / 回测：本机 /__api__/evals → data/evals.json
+ * 离线评测 / 回测：本机 /__api__/evals → SQLite page_document
  * ===================================================================== */
 const evalsState = {
   suites: [], runs: [], stats: null, selectedSuiteId: null, selectedRunId: null,
@@ -4212,7 +4253,7 @@ async function evalsLoad(){
     evalsState.stats = js.stats || null;
     if (!evalsState.suites.some(s => s.id === evalsState.selectedSuiteId)) evalsState.selectedSuiteId = evalsState.suites[0] ? evalsState.suites[0].id : null;
     evalsRender();
-    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/evals.json';
+    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/history/history.sqlite';
   } catch (e) { evalsToast('加载评测失败：' + e.message); }
   finally { evalsState.loading = false; }
 }
@@ -4857,7 +4898,7 @@ function monRender(){
   parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
   parts.push('<h3 style="margin:0">在线监控</h3>');
   parts.push('<button type="button" class="btn small" id="monRefresh">刷新</button>');
-  parts.push('<span class="hint">data/monitor.json · 样本来自 data/samples.json</span></div>');
+  parts.push('<span class="hint">data/history/history.sqlite</span></div>');
   parts.push('<p class="muted small" style="margin:0 0 8px">基于已沉淀样本做汇总与趋势；巡检用固定 Query 调用当前对话接口。告警仅本机记录不外发；AB/影子见「对比实验」标签。</p>');
   parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>样本汇总</h3>');
   parts.push('<div class="mon-stats">');
@@ -5148,7 +5189,7 @@ function initMonitor(){
 
 
 /* =====================================================================
- * 对比实验（AB / 影子）：本机 /__api__/experiments → data/experiments.json
+ * 对比实验（AB / 影子）：本机 /__api__/experiments → SQLite page_document
  * 调试页发起，不是网关分流
  * ===================================================================== */
 const EXP_NOTICE_HTML = '<div class="exp-notice"><b>说明</b>：接口文档没有 AB 分流或影子流量接口。这里是<strong>调试页发起的对比实验</strong>：'
@@ -5221,7 +5262,7 @@ function expRender(){
   parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
   parts.push('<h3 style="margin:0">对比实验</h3>');
   parts.push('<button type="button" class="btn small" id="expRefresh">刷新</button>');
-  parts.push('<span class="hint">data/experiments.json</span></div>');
+  parts.push('<span class="hint">data/history/history.sqlite</span></div>');
   parts.push(EXP_NOTICE_HTML);
   parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>发起实验</h3>');
   parts.push('<div class="mon-form">');
@@ -5483,12 +5524,19 @@ async function casesRefluxToSuite(caseIds, suiteId){
 }
 
 
-initTop();
-renderAll();
-initChat();
-initSamples();
-initCases();
-initEvals();
-initMonitor();
-initExperiments();
-initViewTabs();
+async function bootApp(){
+  try { await loadPageState(); }
+  catch (e) { console.warn(e); }
+  initTop();
+  renderAll();
+  initChat();
+  if (chat._boot) await chat._boot;
+  initSamples();
+  initCases();
+  initEvals();
+  initMonitor();
+  initExperiments();
+  initViewTabs();
+  window.__pageReady = true;
+}
+bootApp();

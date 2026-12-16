@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把对话请求和随后的轨迹查询写入 SQLite。
+"""把对话请求、轨迹和页面数据写入 SQLite。
 
-库文件在 data/history/history.sqlite，与源码和 data/*.json 分开。
-写入失败只记日志，由 server.py 吞掉，不改变已经返回给页面的响应。
+库文件在 data/history/history.sqlite，与源码分开。data/*.json 只在对应文档
+第一次入库时作为种子。页面设置不写入浏览器。
+对话写入失败只记日志，由 server.py 吞掉，不改变已经返回给页面的响应。
 
 写入时机：
   - POST /api/agent/chat 与 POST /api/agent/chat/compat 结束（含上游失败、浏览器中止）
@@ -147,6 +148,20 @@ CREATE TABLE session_round (
   round_json    TEXT NOT NULL,
   UNIQUE (snapshot_id, seq)
 );
+
+-- 页面设置和调试表单。页面只从这里读，不写浏览器存储。
+CREATE TABLE app_pref (
+  key         TEXT PRIMARY KEY,
+  value_json  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+-- 样本、Case、评测、监控、实验。JSON 文件只作首次种子。
+CREATE TABLE page_document (
+  name        TEXT PRIMARY KEY,
+  body_json   TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
 """
 
 _SECRET_PARTS = ("password", "passwd", "db_pass", "dbpass")
@@ -196,7 +211,332 @@ def _migrate(conn):
 def init():
     """创建目录和表。可重复调用。"""
     with _lock:
-        _db()
+        conn = _db()
+        _ensure_prefs(conn)
+
+
+DEFAULT_BASE = "http://10.187.144.41:9090/znkf-reactcore"
+DEFAULT_ENV = "test"
+DEFAULT_VIEW = "debug"
+DEFAULT_EP = "official"
+DEFAULT_EVAL_VIEW = "overview"
+DEFAULT_SAMPLE = {
+    "query": "一句话:水在标准大气压下多少度沸腾?",
+    "officialTrace": "01M9C9XKZMYK0CJAMDV903XN1N",
+    "sftTrace": "01M9CV8JBY78330VX0NY1W4V7M",
+}
+_MCP_INIT = json.dumps({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "ops", "version": "1"},
+    },
+}, ensure_ascii=False, indent=2)
+_MCP_LIST = json.dumps({
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list",
+    "params": {},
+}, ensure_ascii=False, indent=2)
+DEFAULT_CHAT = {
+    "contract": "official",
+    "sessionId": "deploy-check-1",
+    "userId": "ops",
+    "agentCode": "lingxi",
+    "channel": "handover",
+    "systemPrompt": "",
+    "skills": "",
+    "extend": '{"max_rounds":3}',
+    "thinking": "",
+    "historyMode": "",
+    "historyTurns": "",
+    "maxSteps": "",
+    "modelId": "",
+    "showThinking": "",
+    "traceFull": False,
+    "mockSlow": False,
+    "mockError": False,
+    "mockScenario": "",
+    "mockTrace404": False,
+    "mockTraceLate": False,
+    "mockTrace503": False,
+}
+DEFAULT_FORMS = {
+    "official": {
+        "query": DEFAULT_SAMPLE["query"], "sessionId": "deploy-check-1", "userId": "ops",
+        "agentCode": "lingxi", "systemPrompt": "", "skills": "", "extensions": "",
+        "maxSteps": "", "modelId": "", "showThinking": "", "thinking": "", "historyMode": "",
+        "historyTurns": "", "mockSlow": False, "mockError": False, "mockScenario": "",
+    },
+    "compat": {
+        "agentId": "lingxi-guard", "userId": "ops", "channel": "handover",
+        "text": DEFAULT_SAMPLE["query"], "extend": '{"max_rounds":3}',
+        "mockSlow": False, "mockScenario": "",
+    },
+    "cancel": {"traceId": DEFAULT_SAMPLE["officialTrace"], "mockScenario": ""},
+    "trace": {"traceId": DEFAULT_SAMPLE["officialTrace"], "extras": "", "full": "", "mockScenario": ""},
+    "sft": {"traceId": DEFAULT_SAMPLE["sftTrace"], "extras": "", "mockScenario": ""},
+    "preview": {
+        "agentCode": "lingxi", "query": "水沸腾多少度", "system": "", "skills": "",
+        "mode": "base", "mockDisabled": False, "mockScenario": "",
+    },
+    "metrics": {"mockScenario": ""},
+    "sessions": {"userId": "", "limit": "30", "mockScenario": ""},
+    "agents": {"mockScenario": ""},
+    "feedback": {
+        "method": "GET",
+        "body": '{\n  "traceId": "01M9CV8JBY78330VX0NY1W4V7M",\n  "vote": "down",\n  "issue": "回答没有引用出处"\n}',
+        "mockScenario": "",
+    },
+    "mcp": {
+        "group": "refer", "sessionId": "", "mockGateway": False, "mockScenario": "",
+        "initBody": _MCP_INIT, "listBody": _MCP_LIST,
+    },
+}
+PAGE_VIEWS = ("debug", "chat", "history")
+EVAL_VIEWS = ("overview", "observe", "offline", "online", "cases")
+ENDPOINT_IDS = (
+    "official", "compat", "cancel", "trace", "sft", "preview", "metrics",
+    "sessions", "agents", "feedback", "mcp",
+)
+CHAT_KEYS = tuple(DEFAULT_CHAT.keys())
+PAGE_DOCUMENTS = ("samples", "cases", "evals", "monitor", "experiments")
+_PREF_DEFAULTS = (
+    ("base", DEFAULT_BASE),
+    ("env", DEFAULT_ENV),
+    ("view", DEFAULT_VIEW),
+    ("ep", DEFAULT_EP),
+    ("chat", DEFAULT_CHAT),
+    ("forms", DEFAULT_FORMS),
+    ("eval_view", DEFAULT_EVAL_VIEW),
+)
+
+
+def _reject_secrets(obj):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            lk = str(key).lower().replace("-", "_")
+            if any(part in lk for part in _SECRET_PARTS):
+                raise ValueError("不能保存连接口令")
+            if isinstance(value, str) and (("Root" + "@") in value and ("12" + "3456") in value):
+                raise ValueError("不能保存连接口令")
+            _reject_secrets(value)
+    elif isinstance(obj, list):
+        for value in obj:
+            _reject_secrets(value)
+
+
+def _json_copy(obj):
+    return json.loads(json.dumps(obj, ensure_ascii=False))
+
+
+def _pref_map(conn):
+    out = {}
+    for row in conn.execute("SELECT key, value_json FROM app_pref"):
+        try:
+            out[row["key"]] = json.loads(row["value_json"])
+        except (TypeError, json.JSONDecodeError):
+            out[row["key"]] = None
+    return out
+
+
+def _ensure_prefs(conn):
+    now = _now_iso()
+    for key, value in _PREF_DEFAULTS:
+        conn.execute(
+            """INSERT INTO app_pref (key, value_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(key) DO NOTHING""",
+            (key, json.dumps(value, ensure_ascii=False), now),
+        )
+
+
+def _put_pref(conn, key, value, now):
+    conn.execute(
+        """INSERT INTO app_pref (key, value_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET
+             value_json = excluded.value_json,
+             updated_at = excluded.updated_at""",
+        (key, json.dumps(value, ensure_ascii=False), now),
+    )
+
+
+def _state_from_map(data):
+    chat = data.get("chat") if isinstance(data.get("chat"), dict) else _json_copy(DEFAULT_CHAT)
+    forms = data.get("forms") if isinstance(data.get("forms"), dict) else _json_copy(DEFAULT_FORMS)
+    return {
+        "base": data.get("base") or DEFAULT_BASE,
+        "env": data.get("env") or DEFAULT_ENV,
+        "view": data.get("view") if data.get("view") in PAGE_VIEWS else DEFAULT_VIEW,
+        "ep": data.get("ep") if data.get("ep") in ENDPOINT_IDS else DEFAULT_EP,
+        "chat": chat,
+        "forms": forms,
+        "evalView": data.get("eval_view") if data.get("eval_view") in EVAL_VIEWS else DEFAULT_EVAL_VIEW,
+        "defaults": {
+            "base": DEFAULT_BASE,
+            "env": DEFAULT_ENV,
+            "view": DEFAULT_VIEW,
+            "ep": DEFAULT_EP,
+            "chat": _json_copy(DEFAULT_CHAT),
+            "forms": _json_copy(DEFAULT_FORMS),
+            "sample": _json_copy(DEFAULT_SAMPLE),
+            "evalView": DEFAULT_EVAL_VIEW,
+        },
+    }
+
+
+def read_page_state():
+    """读出页面设置。库里还没有时先写入初始值，再从库里返回。"""
+    with _lock:
+        conn = _db()
+        _ensure_prefs(conn)
+        return _state_from_map(_pref_map(conn))
+
+
+def _clean_chat(incoming, current):
+    if not isinstance(incoming, dict):
+        raise ValueError("chat 必须是对象")
+    _reject_secrets(incoming)
+    merged = _json_copy(current if isinstance(current, dict) else DEFAULT_CHAT)
+    for key in CHAT_KEYS:
+        if key not in incoming:
+            continue
+        value = incoming[key]
+        if key in ("traceFull", "mockSlow", "mockError", "mockTrace404", "mockTraceLate", "mockTrace503"):
+            merged[key] = bool(value)
+        elif key == "contract":
+            merged[key] = value if value in ("official", "compat") else "official"
+        elif value is None:
+            merged[key] = ""
+        else:
+            merged[key] = str(value)[:20000]
+    return merged
+
+
+def _clean_forms(incoming, current):
+    if not isinstance(incoming, dict):
+        raise ValueError("forms 必须是对象")
+    _reject_secrets(incoming)
+    merged = _json_copy(current if isinstance(current, dict) else DEFAULT_FORMS)
+    for ep in ENDPOINT_IDS:
+        fields = incoming.get(ep)
+        if not isinstance(fields, dict):
+            continue
+        slot = merged.get(ep) if isinstance(merged.get(ep), dict) else {}
+        for key, value in fields.items():
+            if not isinstance(key, str) or len(key) > 80:
+                continue
+            if isinstance(value, bool):
+                slot[key] = value
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                slot[key] = value
+            elif value is None:
+                slot[key] = ""
+            else:
+                slot[key] = str(value)[:20000]
+        merged[ep] = slot
+    return merged
+
+
+def update_page_state(patch):
+    """按字段合并页面设置。未提交的字段保持库里的值。"""
+    if not isinstance(patch, dict):
+        raise ValueError("请求体必须是对象")
+    _reject_secrets(patch)
+    with _lock:
+        conn = _db()
+        _ensure_prefs(conn)
+        current = _pref_map(conn)
+        pending = []
+        if "base" in patch:
+            base = str(patch.get("base") or "").strip()
+            if not base or len(base) > 2000:
+                raise ValueError("BASE 不合法")
+            pending.append(("base", base))
+        if "env" in patch:
+            env = str(patch.get("env") or "").strip()
+            if not env or len(env) > 40:
+                raise ValueError("环境不合法")
+            pending.append(("env", env))
+        if "view" in patch:
+            view = patch.get("view")
+            if view not in PAGE_VIEWS:
+                raise ValueError("页面不合法")
+            pending.append(("view", view))
+        if "ep" in patch:
+            ep = patch.get("ep")
+            if ep not in ENDPOINT_IDS:
+                raise ValueError("接口不合法")
+            pending.append(("ep", ep))
+        if "evalView" in patch:
+            view = patch.get("evalView")
+            if view not in EVAL_VIEWS:
+                raise ValueError("评测页不合法")
+            pending.append(("eval_view", view))
+        if "chat" in patch:
+            pending.append(("chat", _clean_chat(patch.get("chat"), current.get("chat"))))
+        if "forms" in patch:
+            pending.append(("forms", _clean_forms(patch.get("forms"), current.get("forms"))))
+        now = _now_iso()
+        for key, value in pending:
+            _put_pref(conn, key, value, now)
+        return _state_from_map(_pref_map(conn))
+
+
+def load_page_document(name, seed_loader):
+    """读一份页面文档。库里没有时用种子写入后再返回。"""
+    if name not in PAGE_DOCUMENTS:
+        raise ValueError("未知页面文档")
+    with _lock:
+        conn = _db()
+        row = conn.execute(
+            "SELECT body_json FROM page_document WHERE name = ?",
+            (name,),
+        ).fetchone()
+        if row is not None:
+            try:
+                obj = json.loads(row["body_json"])
+            except (TypeError, json.JSONDecodeError):
+                obj = None
+            if isinstance(obj, dict):
+                return obj
+        body = seed_loader() if seed_loader else {}
+        if not isinstance(body, dict):
+            body = {}
+        _reject_secrets(body)
+        now = _now_iso()
+        conn.execute(
+            """INSERT INTO page_document (name, body_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(name) DO UPDATE SET
+                 body_json = excluded.body_json,
+                 updated_at = excluded.updated_at""",
+            (name, json.dumps(body, ensure_ascii=False), now),
+        )
+        return body
+
+
+def save_page_document(name, body):
+    if name not in PAGE_DOCUMENTS:
+        raise ValueError("未知页面文档")
+    if not isinstance(body, dict):
+        raise ValueError("页面文档必须是对象")
+    _reject_secrets(body)
+    now = _now_iso()
+    with _lock:
+        conn = _db()
+        conn.execute(
+            """INSERT INTO page_document (name, body_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(name) DO UPDATE SET
+                 body_json = excluded.body_json,
+                 updated_at = excluded.updated_at""",
+            (name, json.dumps(body, ensure_ascii=False), now),
+        )
 
 
 def close():

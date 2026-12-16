@@ -29,7 +29,7 @@ ReactCore 可视化调用页面 —— 使用说明
     测试环境（默认）  http://10.187.144.41:9090/znkf-reactcore
     本机 dev          http://127.0.0.1:9911
     本地 mock         http://127.0.0.1:18080
-  BASE 会记住在浏览器里（localStorage），下次打开沿用上次的值。
+  BASE、当前页、调试表单和对话设置都写在 data/history/history.sqlite，下次打开从数据库读回。页面不把这些数据放进浏览器存储。
 
 四、为什么不需要后端开 CORS
   浏览器只请求本机的 server.py（同源），由 server.py 把请求转发到 BASE，

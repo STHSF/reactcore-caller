@@ -11,12 +11,14 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
   - GET  /                返回 index.html 等静态文件
   - *    /__proxy__/<路径> 转发到请求头 X-Upstream-Base 指定的 BASE + <路径>
                      （不按接口白名单过滤，文档里的 11 个 ReactCore 路径都会原样转发）
-  - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
-  - *    /__api__/cases…   本机 Case 池读写（落盘到 data/cases.json）
-  - *    /__api__/evals…   本机离线评测读写（落盘到 data/evals.json）
+  - *    /__api__/samples… 本机样本沉淀读写（SQLite page_document）
+  - *    /__api__/cases…   本机 Case 池读写（SQLite page_document）
+  - *    /__api__/evals…   本机离线评测读写（SQLite page_document）
+  - *    /__api__/state    页面设置、调试表单和初始值（SQLite app_pref）
   - 对话 POST /api/agent/chat 与 /compat 结束后，把该轮写入 data/history/history.sqlite；
     轨迹与 /sft 的代理响应再追加快照。写入失败只记日志，不改变返回给页面的响应。
   - GET  /__api__/history…  只读查看上述 SQLite（页面「对话历史」）
+  - data/*.json 只在对应文档第一次入库时作为种子，之后页面读写都走 SQLite。
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
   SSE 响应逐块透传，同时留一份给会话历史；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
@@ -52,6 +54,7 @@ EVALS_API = "/__api__/evals"
 MONITOR_API = "/__api__/monitor"
 EXPERIMENTS_API = "/__api__/experiments"
 HISTORY_API = "/__api__/history"
+STATE_API = "/__api__/state"
 CASE_CATEGORIES = {
     "": "未分类",
     "intent": "意图识别",
@@ -105,35 +108,37 @@ def _empty_store():
     return {"version": 1, "samples": []}
 
 
-def _load_samples_unlocked():
-    _ensure_data_dir()
-    if not os.path.exists(SAMPLES_PATH):
-        return _empty_store()
+def _seed_json(path, empty):
+    """JSON 文件只作为首次写入 SQLite 的种子，不是页面的存储。"""
+    if not os.path.exists(path):
+        return empty()
     try:
-        with open(SAMPLES_PATH, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             raw = f.read().strip()
         if not raw:
-            return _empty_store()
+            return empty()
         obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            return _empty_store()
-        samples = obj.get("samples")
-        if not isinstance(samples, list):
-            samples = []
-        return {"version": int(obj.get("version") or 1), "samples": samples}
+        return obj if isinstance(obj, dict) else empty()
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return empty()
+
+
+def _load_samples_unlocked():
+    try:
+        obj = history_store.load_page_document("samples", lambda: _seed_json(SAMPLES_PATH, _empty_store))
+    except Exception as exc:
+        history_store.log_failure("samples", exc)
         return _empty_store()
+    if not isinstance(obj, dict):
+        return _empty_store()
+    samples = obj.get("samples")
+    if not isinstance(samples, list):
+        samples = []
+    return {"version": int(obj.get("version") or 1), "samples": samples}
 
 
 def _save_samples_unlocked(store):
-    _ensure_data_dir()
-    tmp = SAMPLES_PATH + ".tmp"
-    data = json.dumps(store, ensure_ascii=False, indent=2)
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, SAMPLES_PATH)
+    history_store.save_page_document("samples", store)
 
 
 
@@ -142,34 +147,21 @@ def _empty_cases_store():
 
 
 def _load_cases_unlocked():
-    _ensure_data_dir()
-    if not os.path.exists(CASES_PATH):
-        return _empty_cases_store()
     try:
-        with open(CASES_PATH, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
-        if not raw:
-            return _empty_cases_store()
-        obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            return _empty_cases_store()
-        cases = obj.get("cases")
-        if not isinstance(cases, list):
-            cases = []
-        return {"version": int(obj.get("version") or 1), "cases": cases}
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        obj = history_store.load_page_document("cases", lambda: _seed_json(CASES_PATH, _empty_cases_store))
+    except Exception as exc:
+        history_store.log_failure("cases", exc)
         return _empty_cases_store()
+    if not isinstance(obj, dict):
+        return _empty_cases_store()
+    cases = obj.get("cases")
+    if not isinstance(cases, list):
+        cases = []
+    return {"version": int(obj.get("version") or 1), "cases": cases}
 
 
 def _save_cases_unlocked(store):
-    _ensure_data_dir()
-    tmp = CASES_PATH + ".tmp"
-    data = json.dumps(store, ensure_ascii=False, indent=2)
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, CASES_PATH)
+    history_store.save_page_document("cases", store)
 
 
 def _secret_walk(obj):
@@ -377,33 +369,20 @@ def _empty_evals_store():
 
 
 def _load_evals_unlocked():
-    _ensure_data_dir()
-    if not os.path.exists(EVALS_PATH):
-        return _empty_evals_store()
     try:
-        with open(EVALS_PATH, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
-        if not raw:
-            return _empty_evals_store()
-        obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            return _empty_evals_store()
-        suites = obj.get("suites") if isinstance(obj.get("suites"), list) else []
-        runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
-        return {"version": int(obj.get("version") or 1), "suites": suites, "runs": runs}
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        obj = history_store.load_page_document("evals", lambda: _seed_json(EVALS_PATH, _empty_evals_store))
+    except Exception as exc:
+        history_store.log_failure("evals", exc)
         return _empty_evals_store()
+    if not isinstance(obj, dict):
+        return _empty_evals_store()
+    suites = obj.get("suites") if isinstance(obj.get("suites"), list) else []
+    runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
+    return {"version": int(obj.get("version") or 1), "suites": suites, "runs": runs}
 
 
 def _save_evals_unlocked(store):
-    _ensure_data_dir()
-    tmp = EVALS_PATH + ".tmp"
-    data = json.dumps(store, ensure_ascii=False, indent=2)
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, EVALS_PATH)
+    history_store.save_page_document("evals", store)
 
 
 def _sanitize_metric(obj):
@@ -729,44 +708,31 @@ def _empty_monitor_store():
 
 
 def _load_monitor_unlocked():
-    _ensure_data_dir()
-    if not os.path.exists(MONITOR_PATH):
-        return _empty_monitor_store()
     try:
-        with open(MONITOR_PATH, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
-        if not raw:
-            return _empty_monitor_store()
-        obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            return _empty_monitor_store()
-        queries = obj.get("queries") if isinstance(obj.get("queries"), list) else []
-        runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
-        settings = obj.get("settings") if isinstance(obj.get("settings"), dict) else {}
-        out = _empty_monitor_store()
-        out["version"] = int(obj.get("version") or 1)
-        out["queries"] = queries
-        out["runs"] = runs
-        out["settings"] = {
-            "intervalSec": int(settings.get("intervalSec") or 0),
-            "autoEnabled": bool(settings.get("autoEnabled")),
-        }
-        alerts = obj.get("alerts") if isinstance(obj.get("alerts"), list) else []
-        out["alerts"] = alerts
-        return out
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        obj = history_store.load_page_document("monitor", lambda: _seed_json(MONITOR_PATH, _empty_monitor_store))
+    except Exception as exc:
+        history_store.log_failure("monitor", exc)
         return _empty_monitor_store()
+    if not isinstance(obj, dict):
+        return _empty_monitor_store()
+    queries = obj.get("queries") if isinstance(obj.get("queries"), list) else []
+    runs = obj.get("runs") if isinstance(obj.get("runs"), list) else []
+    settings = obj.get("settings") if isinstance(obj.get("settings"), dict) else {}
+    out = _empty_monitor_store()
+    out["version"] = int(obj.get("version") or 1)
+    out["queries"] = queries
+    out["runs"] = runs
+    out["settings"] = {
+        "intervalSec": int(settings.get("intervalSec") or 0),
+        "autoEnabled": bool(settings.get("autoEnabled")),
+    }
+    alerts = obj.get("alerts") if isinstance(obj.get("alerts"), list) else []
+    out["alerts"] = alerts
+    return out
 
 
 def _save_monitor_unlocked(store):
-    _ensure_data_dir()
-    tmp = MONITOR_PATH + ".tmp"
-    data = json.dumps(store, ensure_ascii=False, indent=2)
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, MONITOR_PATH)
+    history_store.save_page_document("monitor", store)
 
 
 def _sanitize_monitor_query(obj, partial=False):
@@ -874,32 +840,21 @@ def _empty_experiments_store():
 
 
 def _load_experiments_unlocked():
-    _ensure_data_dir()
-    if not os.path.exists(EXPERIMENTS_PATH):
-        return _empty_experiments_store()
     try:
-        with open(EXPERIMENTS_PATH, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
-        if not raw:
-            return _empty_experiments_store()
-        obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            return _empty_experiments_store()
-        exps = obj.get("experiments") if isinstance(obj.get("experiments"), list) else []
-        return {"version": int(obj.get("version") or 1), "experiments": exps}
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        obj = history_store.load_page_document(
+            "experiments", lambda: _seed_json(EXPERIMENTS_PATH, _empty_experiments_store)
+        )
+    except Exception as exc:
+        history_store.log_failure("experiments", exc)
         return _empty_experiments_store()
+    if not isinstance(obj, dict):
+        return _empty_experiments_store()
+    exps = obj.get("experiments") if isinstance(obj.get("experiments"), list) else []
+    return {"version": int(obj.get("version") or 1), "experiments": exps}
 
 
 def _save_experiments_unlocked(store):
-    _ensure_data_dir()
-    tmp = EXPERIMENTS_PATH + ".tmp"
-    data = json.dumps(store, ensure_ascii=False, indent=2)
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, EXPERIMENTS_PATH)
+    history_store.save_page_document("experiments", store)
 
 
 def _sanitize_experiment(obj, partial=False):
@@ -1991,6 +1946,27 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._json(404, {"error": "not found"})
 
+    # ------------------------------------------------------------ page state (SQLite)
+    def _state_api(self):
+        path = urlsplit(self.path).path.rstrip("/")
+        if path != STATE_API:
+            return self._json(404, {"error": "not found"})
+        try:
+            if self.command in ("GET", "HEAD"):
+                return self._json(200, history_store.read_page_state())
+            if self.command == "PATCH":
+                body = self._history_body()
+                if body is None:
+                    return
+                _secret_walk(body)
+                return self._json(200, history_store.update_page_state(body))
+            return self._json(405, {"error": "method not allowed"})
+        except ValueError as exc:
+            return self._json(400, {"error": str(exc)})
+        except Exception as exc:
+            history_store.log_failure("state", exc)
+            return self._json(500, {"error": "页面数据读写失败"})
+
     # ------------------------------------------------------------ history viewer (read-only)
     def _history_body(self):
         try:
@@ -2080,6 +2056,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._monitor_api()
         if path.startswith(EXPERIMENTS_API):
             return self._experiments_api()
+        if path == STATE_API or path.startswith(STATE_API + "/"):
+            return self._state_api()
         if path.startswith(HISTORY_API):
             return self._history_api()
         if self.command in ("GET", "HEAD"):
@@ -2116,33 +2094,24 @@ def main():
     _ensure_data_dir()
     try:
         history_store.init()
+        with _samples_lock:
+            _load_samples_unlocked()
+        with _cases_lock:
+            _load_cases_unlocked()
+        with _evals_lock:
+            _load_evals_unlocked()
+        with _monitor_lock:
+            _load_monitor_unlocked()
+        with _experiments_lock:
+            _load_experiments_unlocked()
     except Exception as exc:
         history_store.log_failure("init", exc)
-    if not os.path.exists(SAMPLES_PATH):
-        with _samples_lock:
-            _save_samples_unlocked(_empty_store())
-    if not os.path.exists(CASES_PATH):
-        with _cases_lock:
-            _save_cases_unlocked(_empty_cases_store())
-    if not os.path.exists(EVALS_PATH):
-        with _evals_lock:
-            _save_evals_unlocked(_empty_evals_store())
-    if not os.path.exists(MONITOR_PATH):
-        with _monitor_lock:
-            _save_monitor_unlocked(_empty_monitor_store())
-    if not os.path.exists(EXPERIMENTS_PATH):
-        with _experiments_lock:
-            _save_experiments_unlocked(_empty_experiments_store())
     if args.mock:
         start_mock(args.mock_port)
     srv = Server(("127.0.0.1", args.port), Handler)
     print("ReactCore 可视化调用页面：http://127.0.0.1:%d/  （仅本机可访问，Ctrl+C 退出）" % args.port, flush=True)
-    print("样本沉淀数据文件：%s" % SAMPLES_PATH, flush=True)
-    print("Case 池数据文件：%s" % CASES_PATH, flush=True)
-    print("离线评测数据文件：%s" % EVALS_PATH, flush=True)
-    print("在线监控数据文件：%s" % MONITOR_PATH, flush=True)
-    print("对比实验数据文件：%s" % EXPERIMENTS_PATH, flush=True)
-    print("对话历史数据库：%s" % history_store.HISTORY_DB, flush=True)
+    print("页面数据数据库：%s" % history_store.HISTORY_DB, flush=True)
+    print("样本、Case、评测、监控、实验和页面设置都在这个库。data/*.json 只作首次种子。", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

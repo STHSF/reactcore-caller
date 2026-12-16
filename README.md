@@ -8,13 +8,15 @@ python3 server.py
 
 页面在 `frontend/`，服务在 `backend/`。仓库根目录的 `server.py` 只是启动入口。浏览器访问 http://127.0.0.1:8788/ 。调用与对话在这个地址；评测页在 http://127.0.0.1:8788/eval.html 。页面只监听本机。`eval.html` 也是静态文件，没有 `/__api__/` 时只读展示仓库里的示例，不能保存或重跑。
 
-示例数据写在 `data/*.json`，界面上标「示例」，不是线上指标。对话产生的样本仍会追加进同一批文件。
+示例数据一开始写在 `data/*.json`，界面上标「示例」，不是线上指标。服务第一次启动时把这些文件种进 SQLite，之后样本、Case、评测、监控和实验都从 `data/history/history.sqlite` 读写。页面设置、调试表单的初始值和后来改过的值也在同一个库，不放进浏览器。
 
 ## 对话历史轨迹（SQLite）
 
 数据库用 SQLite。本机 `server.py` 在每次用户对话或调用请求结束后，把这一轮写入数据库。响应先按原样转发给页面；保存失败只记到本服务日志（`会话历史保存失败`），已经成功的对话仍然成功返回。
 
-库文件是 `data/history/history.sqlite`。目录和源码、`data/*.json` 样本文件分开；目录不存在时服务会创建。`data/*.json` 的读写不变。运行时生成的库文件不提交到仓库。
+库文件是 `data/history/history.sqlite`。目录和源码分开；目录不存在时服务会创建。`data/*.json` 只在对应文档还没有入库时作为种子读一次，之后不再当页面的存储。运行时生成的库文件不提交到仓库。
+
+页面通过 `GET /__api__/state` 读取 BASE、当前视图、选中的接口、调试表单和对话设置。库里还没有这些值时，服务先写入和文档样例一致的初始值，再从库里返回。修改后 `PATCH /__api__/state` 写回。重开页面只从数据库恢复，不使用 localStorage、sessionStorage、IndexedDB 或 Cookie。一段对话自己的设置仍在 `conversation.settings_json`；打开这段对话时用它盖过页面上的当前设置。
 
 本机打开页面后，顶部「对话历史」只读查看这个库。会话按保存先后，轮次按 `turn_no`，帧和轨迹行按 `seq`。库文件还不存在时页面显示空状态。
 
@@ -164,5 +166,19 @@ CREATE TABLE session_round (
   turn_no       INTEGER,
   round_json    TEXT NOT NULL,
   UNIQUE (snapshot_id, seq)
+);
+
+-- 页面设置和调试表单。页面只从这里读，不写浏览器存储。
+CREATE TABLE app_pref (
+  key         TEXT PRIMARY KEY,
+  value_json  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+-- 样本、Case、评测、监控、实验。JSON 文件只作首次种子。
+CREATE TABLE page_document (
+  name        TEXT PRIMARY KEY,
+  body_json   TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
 );
 ```
