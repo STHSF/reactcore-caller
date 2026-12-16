@@ -449,6 +449,11 @@ details.trace-full[open] > summary::before{content:"▾ "}
 .tool-trace.err{color:var(--err)}
 .tool-trace .spin{border-color:#c7d4ff;border-top-color:var(--brand);margin-right:4px}
 .tool-trace .tr-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+details.tool-trace.hit > summary{cursor:pointer;list-style:none}
+details.tool-trace.hit > summary::-webkit-details-marker{display:none}
+details.tool-trace.hit > summary::before{content:"▸";font-size:11px;color:var(--muted)}
+details.tool-trace.hit[open] > summary::before{content:"▾"}
+details.tool-trace.hit:not([open]) > summary.tr-hd{margin-bottom:0}
 .tool-trace .tr-t{font-weight:700;color:#0c4a5e}
 .tool-trace .tr-src{color:var(--muted);font-size:11.5px}
 .tool-trace .tr-how{color:#94a3b8;font-size:11px}
@@ -2925,9 +2930,8 @@ function chatThinkDisplayText(text){
   return s.trim();
 }
 function chatThinkHtml(turn, b, idx, streaming){
-  // 默认：流式中且回答尚未开始 → 展开；开始回答后 / 结束后 → 收起。用户手动操作优先。
-  const dflt = streaming && !chatTurnHasAnswerStarted(turn);
-  const open = chatFoldOpen(turn, b.key, dflt);
+  // 默认收起，流式过程中也不自动展开。用户手动展开后记在 turn.fold，重绘保持。
+  const open = chatFoldOpen(turn, b.key, false);
   const live = streaming && !chatTurnHasAnswerStarted(turn);
   const shown = chatThinkDisplayText(b.text);
   if (!shown && !live) return '';
@@ -3046,10 +3050,7 @@ function chatRenderMsgs(){
       const m = chat.msgs.find(x => x.role === 'assistant' && x.turn.id === turnEl.dataset.turn);
       if (!m) return;
       const turn = m.turn, key = d.dataset.fold;
-      const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
       let dflt = false;
-      if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
-      if (key.startsWith('traceonly:')) dflt = true;
       if (key.startsWith('tc:')){
         const tcs = turn.trace && turn.trace.data ? (chatToolCallsList(turn.trace.data) || []) : [];
         const tc = tcs[+key.slice(3)];
@@ -3554,6 +3555,13 @@ function tcSuccessBadge(tc){
   return '';
 }
 
+/* 有结果正文时收起，摘要仍可见。查询中 / 未命中 / 失败保持直接可见。 */
+function chatTraceHitDetails(turn, foldKey, summaryInner, bodyHtml){
+  const open = chatFoldOpen(turn, foldKey, false);
+  return '<details class="tool-trace hit" data-fold="' + esc(foldKey) + '"' + (open ? ' open' : '') + '>' +
+    '<summary class="tr-hd">' + summaryInner + '</summary>' +
+    '<div class="tr-body">' + bodyHtml + '</div></details>';
+}
 /* 流式工具卡片下方：对应的轨迹执行结果 / 状态 */
 function chatToolTraceHtml(turn, tool, match){
   const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
@@ -3579,20 +3587,25 @@ function chatToolTraceHtml(turn, tool, match){
     const idf0 = tcItemIdInfoWithKey(tc);
     const how = idf0 ? '按 ' + idf0.path + ' = ' + idf0.id + ' 匹配'
       : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
+    const foldKey = 'trhit:' + (tool.toolUseId || tool.key);
     if (tcItemHasResult(tc) || !hasMsg){
-      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span><span class="tr-how">' + esc(how) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key)) + '</div>';
+      html += chatTraceHitDetails(turn, foldKey,
+        '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span><span class="tr-how">' + esc(how) + '</span>' + tcSuccessBadge(tc),
+        chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key)));
     } else {
       const mi = match.msgByTool.get(tool);
       const msg = tr.data.messages[mi];
-      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '（tool_call_id）</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配；toolCalls #' + (i + 1) + ' 无结果字段</span></div>' +
+      html += chatTraceHitDetails(turn, foldKey,
+        '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '（tool_call_id）</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配；toolCalls #' + (i + 1) + ' 无结果字段</span>',
         '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div>' +
-        '<details class="tr-rest" data-fold="' + esc('trfields:' + (tool.toolUseId ?? tool.key)) + '" ' + (chatFoldOpen(turn, 'trfields:' + (tool.toolUseId ?? tool.key), false) ? 'open' : '') + '><summary>对应 toolCalls #' + (i + 1) + ' 字段</summary>' + chatTraceResultFieldsHtml(tc, turn, null) + '</details></div>';
+        '<details class="tr-rest" data-fold="' + esc('trfields:' + (tool.toolUseId ?? tool.key)) + '" ' + (chatFoldOpen(turn, 'trfields:' + (tool.toolUseId ?? tool.key), false) ? 'open' : '') + '><summary>对应 toolCalls #' + (i + 1) + ' 字段</summary>' + chatTraceResultFieldsHtml(tc, turn, null) + '</details>');
     }
   } else if (hasMsg){
     const mi = match.msgByTool.get(tool);
     const msg = tr.data.messages[mi];
-    html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配</span>' + (msg.is_error === true ? '<span class="st bad">is_error: true</span>' : (msg.is_error === false ? '<span class="st ok">is_error: false</span>' : '')) + '</div>' +
-      '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div></div>';
+    html += chatTraceHitDetails(turn, 'trhit:' + (tool.toolUseId || tool.key),
+      '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配</span>' + (msg.is_error === true ? '<span class="st bad">is_error: true</span>' : (msg.is_error === false ? '<span class="st ok">is_error: false</span>' : '')),
+      '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div>');
   }
   return html;
 }
@@ -3622,7 +3635,7 @@ function chatUnmatchedTraceToolsHtml(turn, match){
       match.unmatched.map(i => {
         const tc = items[i];
         const key = 'traceonly:' + i;
-        const open = chatFoldOpen(turn, key, true);
+        const open = chatFoldOpen(turn, key, false);
         const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? (tc.__toolCallsKey !== undefined ? tc.__toolCallsKey : '（无 tool 字段）')) : '（非对象）';
         return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
           (tc && typeof tc === 'object' && tc.turn !== undefined ? '<span class="kv2">turn ' + esc(String(tc.turn)) + '</span>' : '') +
@@ -3637,7 +3650,7 @@ function chatUnmatchedTraceToolsHtml(turn, match){
       visibleMsgs.map(i => {
         const msg = msgs[i];
         const key = 'traceonly-msg:' + i;
-        const open = chatFoldOpen(turn, key, true);
+        const open = chatFoldOpen(turn, key, false);
         const name = (msg && msg.name) || (msg && msg.tool_call_id) || 'tool';
         return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
           (msg && msg.tool_call_id ? '<span class="kv2">tool_call_id ' + esc(String(msg.tool_call_id)) + '</span>' : '') +
