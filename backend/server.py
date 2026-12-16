@@ -1639,13 +1639,11 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command != "HEAD":
                     self.wfile.write(b"%X\r\n" % len(chunk) + chunk + b"\r\n")
                     self.wfile.flush()
-            # 正文已经转发完，先落库再写 chunked 结束块，避免调用方看到响应结束时库里还没有这一轮。
-            save_history()
             if self.command != "HEAD":
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            # 浏览器中止了请求（如点了停止生成）：关闭上游连接。已收到的内容仍会落库。
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # 浏览器中止了请求（如点了停止生成）。状态要在连接断开之后再落库。
             aborted = True
             self.close_connection = True
         finally:

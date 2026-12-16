@@ -2102,6 +2102,8 @@ async function chatStop(){
   const tid = turn.traceId;
   turn.cancelInfo = {pending: true};
   chatRenderAll();
+  // 先断开本页读取，代理才能把这一轮记成 stopped。取消请求放在后面，避免上游先正常结束、被记成 incomplete。
+  try { turn.controller.abort(); } catch(e){}
   if (tid){
     try {
       const {resp} = await proxyFetch('POST', '/api/agent/chat/cancel', {body: JSON.stringify({traceId: tid}), headers: {'Content-Type':'application/json'}});
@@ -2111,8 +2113,7 @@ async function chatStop(){
   } else {
     turn.cancelInfo = {error: '尚未收到 traceId，只中止了浏览器读取'};
   }
-  try { turn.controller.abort(); } catch(e){}
-  // 若请求尚未返回，abort 会让 fetch 抛错，由 chatSend 收尾
+  chatRenderAll();
 }
 
 function chatCancelText(turn){
@@ -2217,6 +2218,7 @@ function chatRestoreTurn(record, contract){
   const turn = chatNewTurn(contract || 'official', record.query || '', null);
   const status = record.status;
   turn.phase = status === 'stopped' ? 'stopped' : status === 'failure' ? 'error' : 'done';
+  if (status === 'stopped') turn.errorMsg = null;
   turn.traceId = record.trace_id || '';
   turn.httpStatus = record.http_status;
   turn.elapsed = record.elapsed_ms || 0;
