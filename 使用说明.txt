@@ -29,7 +29,7 @@ ReactCore 可视化调用页面 —— 使用说明
     测试环境（默认）  http://10.187.144.41:9090/znkf-reactcore
     本机 dev          http://127.0.0.1:9911
     本地 mock         http://127.0.0.1:18080
-  BASE 会记住在浏览器里（localStorage），下次打开沿用上次的值。
+  BASE、当前页、调试表单和对话设置都写在 data/history/history.sqlite，下次打开从数据库读回。页面不把这些数据放进浏览器存储。
 
 四、为什么不需要后端开 CORS
   浏览器只请求本机的 server.py（同源），由 server.py 把请求转发到 BASE，
@@ -108,15 +108,19 @@ ReactCore 可视化调用页面 —— 使用说明
     慢速回放（便于点停止生成）、正式契约最后一帧改为 error、预览模拟开关未开、MCP 模拟网关 403。
 
 八、文件
-  index.html       页面（HTML/CSS/JS 单文件）
-  server.py        本机页面服务 + 转发代理（仅 127.0.0.1）
-  mock_server.py   本地 mock（仅 127.0.0.1）
-  使用说明.txt     本文件
-  mock-data/       本地 mock 调试数据样例文件（见第十三节）
+  server.py              启动入口（转到 backend）
+  backend/server.py      本机页面服务 + 转发代理（仅 127.0.0.1）
+  backend/history_store.py  对话历史 SQLite
+  backend/mock_server.py 本地 mock（仅 127.0.0.1）
+  frontend/              页面：index.html、css/、js/，以及评测页
+  使用说明.txt           本文件
+  mock-data/             本地 mock 调试数据样例文件（见第十三节）
 
 九、对话 / Chatbot 界面
-  页面顶部有两个标签：「接口调试」（11 个接口）和「对话 / Chatbot」。评测体系在 eval.html，不在本页标签里。
+  页面顶部有「接口调试」「对话 / Chatbot」「对话历史」。评测体系在 eval.html，不在本页标签里。
+  对话页左侧是已保存的对话列表，右侧是对话设置，中间是当前对话。
   点「对话 / Chatbot」进入对话界面；也可以直接打开 http://127.0.0.1:8788/#chat 。
+  左侧列表来自 data/history/history.sqlite。点「新对话」会新增一条并写入数据库，刷新后仍在。
   两个界面共用顶部的「环境 / BASE」选择和本机代理。
 
   1) 怎么用
@@ -503,7 +507,10 @@ ReactCore 可视化调用页面 —— 使用说明
        无配对行 404。未配数据源：正文写 503 空体；后面又给了一份带 message 的 503 JSON。页面两种都能看，默认 mock 用空体。
      - GET /internal/agents
        接口一览：编码 + 展示名，需数据源否则 503。正文没有参数和响应样例。
-       mock 用 agentCode / name 演示，页面上写明这不是契约。
+       接口调试里正式契约的 agentCode，以及对话设置里的 agentCode，都用当前 BASE 调这个接口填充下拉。
+       提交值用 agentCode（没有该字段时用 code）。有 name / displayName 时显示在选项上。
+       请求失败或目录为空时，下拉保留已经保存的编码，并在下面写出失败原因。
+       mock 返回 agents[].agentCode 与 name。
      - POST/GET /internal/feedback
        接口一览：赞/踩/问题，需数据源否则 503。正文没有字段。
        调试页的 vote / issue 只是占位，可以改成任意 JSON 再发给真实后端。
@@ -529,7 +536,8 @@ ReactCore 可视化调用页面 —— 使用说明
      兼容契约 execution_terminal 仍只按模板的 SUCCEEDED / FAILED 理解，TIMED_OUT 是预留。
 
   5) 文档写了、这个页面做不到的
-     - agent 目录和反馈的真实字段：正文没有，页面不能当成已经对齐。
+     - agent 目录的真实字段：正文没有。页面只认 agents 数组里的编码和展示名；对不上时保留已保存编码。
+     - 反馈的真实字段：正文没有，调试页的请求体只是占位。
      - SFT 的「503 空体」和后面那份带 message 的 503，文档自己不一致。
      - historyMode / thinking 的渠道、agent、全局优先级是服务端的，页面只负责把请求里的 profile 送出去，并在轨迹里展示服务端返回的字段。
      - 思考档位在模型网关上的实际效果（enable_thinking、reasoning_effort）要在部署环境里看，mock 不会真的改模型。

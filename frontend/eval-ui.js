@@ -1629,4 +1629,5 @@ function evalBoot(){
   if (EVAL_VIEWS.indexOf(document.body.dataset.view) >= 0) evalOnView();
 }
 
-evalBoot();
+if (window.pageStateReady && window.pageStateReady.then) window.pageStateReady.then(function(){ evalBoot(); });
+else evalBoot();

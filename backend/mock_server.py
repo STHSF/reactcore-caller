@@ -65,7 +65,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs, unquote
 
 GROUPS = ("refer", "data", "aux", "methods")
-MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-data")
+MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mock-data")
 
 
 def load_mock_file(name):

@@ -1,891 +1,3 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReactCore 可视化调用 · 对话</title>
-<style>
-:root{
-  --bg:#f3f5f9; --panel:#fff; --line:#e3e7ee; --line2:#eef1f6;
-  --text:#1d2433; --muted:#6b7486; --brand:#2f5bea; --brand-d:#2447c4; --brand-bg:#eef2ff;
-  --ok:#15803d; --ok-bg:#e9f8ee; --warn:#b45309; --warn-bg:#fff5e6; --err:#b91c1c; --err-bg:#fdecec;
-  --think:#6d28d9; --think-bg:#f3efff; --tool:#0e7490; --tool-bg:#e6f7fb; --ctrl:#475569; --ctrl-bg:#eef1f5;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;min-height:100vh}
-button,input,select,textarea{font:inherit;color:inherit}
-code,.mono{font-family:var(--mono)}
-
-/* ---------- 顶栏 ---------- */
-.topbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
-.brand{display:flex;align-items:center;gap:10px;margin-right:6px;flex:none}
-.brand h1,.brand small{white-space:nowrap}
-.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2f5bea,#6d8bff);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
-.brand h1{font-size:16px;margin:0;font-weight:650}
-.brand small{display:block;color:var(--muted);font-size:12px;font-weight:400}
-.env{display:flex;align-items:center;gap:8px;flex:1;min-width:420px}
-.env label{color:var(--muted);white-space:nowrap}
-.env select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff}
-.env input{flex:1;min-width:260px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;font-family:var(--mono);font-size:13px}
-.proxy-note{font-size:12px;color:var(--muted);background:#f7f9fc;border:1px dashed #cfd6e3;border-radius:7px;padding:5px 10px;max-width:520px}
-.proxy-note b{color:var(--text)}
-
-/* ---------- 主体三栏 ---------- */
-.layout{display:grid;grid-template-columns:300px minmax(340px,440px) minmax(0,1fr);gap:14px;padding:14px;flex:1;align-items:start}
-@media (max-width:1180px){.layout{grid-template-columns:250px 1fr}.resp-col{grid-column:1/-1}}
-@media (max-width:760px){.layout{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.card > h2{font-size:13px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line2);color:var(--muted);font-weight:600;letter-spacing:.02em;display:flex;justify-content:space-between;align-items:center}
-
-/* 左侧接口列表 */
-.ep-list{list-style:none;margin:0;padding:6px}
-.ep-list li{display:flex;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;align-items:flex-start;border:1px solid transparent}
-.ep-list li:hover{background:#f6f8fc}
-.ep-list li.active{background:var(--brand-bg);border-color:#cfd9ff}
-.ep-num{flex:none;width:26px;height:22px;border-radius:6px;background:#e9edf5;color:#4b5568;display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:1px}
-.ep-list li.active .ep-num{background:var(--brand);color:#fff}
-.ep-title{font-weight:600;font-size:13.5px}
-.ep-path{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:normal;word-break:break-all}
-.ep-list li > span:last-child{min-width:0}
-.ep-path .m{margin-right:5px}
-.m{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:700;padding:0 5px;border-radius:4px;margin-right:4px;vertical-align:1px}
-.m.post{background:#e3f0ff;color:#1d4ed8}.m.get{background:#e6f7ec;color:#15803d}
-.side-help{padding:10px 14px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line2)}
-
-/* 中间表单 */
-.form-head{padding:12px 16px;border-bottom:1px solid var(--line2)}
-.form-head .t{font-size:15px;font-weight:650}
-.form-head .p{font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:2px}
-.form-head .d{font-size:12.5px;color:var(--muted);margin-top:6px}
-.form-body{padding:14px 16px}
-.field{margin-bottom:12px}
-.field > label{display:flex;align-items:baseline;gap:6px;font-weight:600;font-size:13px;margin-bottom:4px}
-.field > label .k{font-family:var(--mono);font-weight:600}
-.field > label .req{color:var(--err);font-size:12px}
-.field > label .opt{color:var(--muted);font-weight:400;font-size:12px}
-.field .hint{font-size:12px;color:var(--muted);margin-top:3px}
-.field input[type=text],.field select,.field textarea{width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff}
-.field textarea{font-family:var(--mono);font-size:12.5px;resize:vertical;min-height:64px}
-.field input:focus,.field textarea:focus,.field select:focus,.env input:focus{outline:2px solid #c7d4ff;border-color:var(--brand)}
-.field.invalid input,.field.invalid textarea{border-color:var(--err)}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.inline{display:flex;gap:6px}
-.inline input{flex:1}
-.note{font-size:12.5px;border-radius:8px;padding:8px 10px;margin:4px 0 12px}
-.note.info{background:var(--brand-bg);color:#243b8f}
-.note.warn{background:var(--warn-bg);color:#7c3d05}
-.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line2);background:#fafbfd;border-radius:0 0 10px 10px}
-.btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 14px;cursor:pointer;font-weight:600;font-size:13px}
-.btn:hover{background:#f5f7fb}
-.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
-.btn.primary:hover{background:var(--brand-d)}
-.btn.danger{background:#fff;border-color:#f1b4b4;color:var(--err)}
-.btn.danger:hover{background:var(--err-bg)}
-.btn.small{padding:3px 9px;font-size:12px;font-weight:500}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.mock-opts{margin-top:6px;font-size:12.5px;color:var(--muted)}
-.mock-opts summary{cursor:pointer}
-.mock-opts label{display:block;margin-top:4px}
-.mock-scn{display:block;margin-top:4px}
-#chatMockScenario, .mock-scn-field select{width:100%;margin-top:3px;font-size:12.5px}
-.mock-scn-desc{margin-top:4px;font-size:12px;color:var(--muted);line-height:1.45}
-.steps{display:grid;gap:8px;margin-bottom:10px}
-.step{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
-.step .s-t{font-weight:600}
-.step .s-d{font-size:12px;color:var(--muted);font-family:var(--mono);word-break:break-all}
-
-/* curl */
-.curl{border-top:1px solid var(--line2)}
-.curl .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;font-size:12.5px;color:var(--muted);font-weight:600}
-.curl pre{margin:0 16px 14px;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
-
-/* 右侧响应 */
-.resp-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line2)}
-.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600;background:#eef1f5;color:#475569}
-.pill.streaming{background:#e3f0ff;color:#1d4ed8}
-.pill.streaming::before{content:"";width:7px;height:7px;border-radius:50%;background:#1d4ed8;animation:blink 1s infinite}
-.pill.finished{background:var(--ok-bg);color:var(--ok)}
-.pill.cancelled{background:var(--warn-bg);color:var(--warn)}
-.pill.error{background:var(--err-bg);color:var(--err)}
-@keyframes blink{50%{opacity:.25}}
-.kv{font-size:12.5px;color:var(--muted)}
-.kv b{color:var(--text);font-family:var(--mono);font-weight:600}
-.resp-body{padding:14px 16px;display:grid;gap:12px}
-.empty{color:var(--muted);text-align:center;padding:40px 10px;font-size:13px}
-.sec{border:1px solid var(--line);border-radius:9px;overflow:hidden}
-.sec > .sh{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#f8fafc;border-bottom:1px solid var(--line2);font-weight:650;font-size:13px}
-.sec > .sh .sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
-.sec > .sb{padding:10px 12px}
-.sec.final{border-color:#bcd0ff}
-.sec.final > .sh{background:var(--brand-bg);color:#1e3a8a}
-.sec.err{border-color:#f3bcbc}
-.sec.err > .sh{background:var(--err-bg);color:var(--err)}
-.muted{color:var(--muted)}
-.pre-wrap{white-space:pre-wrap;word-break:break-word}
-.txt{white-space:pre-wrap;word-break:break-word}
-
-/* 时间线 */
-.timeline{list-style:none;margin:0;padding:0;max-height:640px;overflow:auto}
-.timeline li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:3px 10px;padding:6px 4px;border-bottom:1px dashed var(--line2);font-size:12.5px;align-items:baseline}
-.timeline li .hd{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.timeline li .fid{color:#8a93a6}
-.timeline li .pl{grid-column:2;color:#334155}
-.timeline li:last-child{border-bottom:none}
-.timeline .tm{color:var(--muted);font-family:var(--mono);font-size:11.5px;padding-top:1px}
-.timeline .fid{font-family:var(--mono);font-size:11.5px;color:#475569}
-.timeline .pl{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;color:#334155}
-.tag{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap}
-.tag.accepted{background:#e0e7ff;color:#3730a3}
-.tag.progress{background:#e3f0ff;color:#1d4ed8}
-.tag.thinking{background:var(--think-bg);color:var(--think)}
-.tag.content,.tag.answer{background:#e6f7ec;color:#15803d}
-.tag.tool_start,.tag.tool_end{background:var(--tool-bg);color:var(--tool)}
-.tag.done,.tag.finish{background:#dcfce7;color:#166534}
-.tag.error,.tag.failed{background:var(--err-bg);color:var(--err)}
-.tag.execution_terminal{background:var(--ctrl-bg);color:var(--ctrl)}
-.tag.other{background:#f1f5f9;color:#475569}
-
-.progress-list{margin:0;padding-left:18px}
-.progress-list li{margin:2px 0}
-.think-box{background:#faf8ff;border-left:3px solid #c4b5fd;padding:8px 10px;border-radius:6px;color:#4c1d95;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
-.answer-stream{background:#f7fdf9;border-left:3px solid #86efac;padding:8px 10px;border-radius:6px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
-.final-answer{font-size:14.5px;white-space:pre-wrap;word-break:break-word}
-.final-answer strong{font-weight:700}
-
-table.grid{width:100%;border-collapse:collapse;font-size:12.5px}
-table.grid th,table.grid td{border-bottom:1px solid var(--line2);padding:5px 8px;text-align:left;vertical-align:top;word-break:break-word}
-table.grid th{color:var(--muted);font-weight:600;background:#fafbfd;white-space:nowrap}
-
-/* modelCalls 的 reasoning_content：过长时默认只显示预览，展开后在自身区域内滚动 */
-.mc-rs{white-space:pre-wrap;word-break:break-word}
-.mc-reason{min-width:220px;max-width:560px}
-.mc-reason .mc-prev{white-space:pre-wrap;word-break:break-word;max-height:7.6em;line-height:1.5;overflow:hidden;position:relative}
-.mc-reason .mc-prev::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.6em;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none}
-.mc-reason details.mc-fold{margin-top:3px}
-.mc-reason details.mc-fold > summary{cursor:pointer;color:var(--brand);font-size:12px;user-select:none;list-style:none;display:inline-block}
-.mc-reason details.mc-fold > summary::-webkit-details-marker{display:none}
-.mc-reason details.mc-fold > summary::before{content:'▸ ';}
-.mc-reason details.mc-fold[open] > summary::before{content:'▾ ';}
-.mc-reason details.mc-fold > summary .lbl-open{display:none}
-.mc-reason details.mc-fold[open] > summary .lbl-open{display:inline}
-.mc-reason details.mc-fold[open] > summary .lbl-closed{display:none}
-.mc-reason details.mc-fold .mc-full{margin:4px 0 0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
-.mc-reason:has(details.mc-fold[open]) .mc-prev{display:none}
-/* 完整轨迹为 grid 布局：modelCalls 列多时让表格容器可收缩，横向滚动，避免右侧列被 details 的 overflow:hidden 裁掉 */
-.trace-full .tf-bd > div{min-width:0}
-table.grid td.mono,table.grid td .mono{font-family:var(--mono);font-size:12px}
-.ok-t{color:var(--ok);font-weight:600}.bad-t{color:var(--err);font-weight:600}.wait-t{color:var(--warn);font-weight:600}
-
-.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-.stats .stat.wide{grid-column:span 2}
-.stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fbfcfe}
-.stat .l{font-size:11.5px;color:var(--muted)}
-.stat .v{font-size:15px;font-weight:650;word-break:break-word}
-.block{background:#f8fafc;border:1px solid var(--line2);border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;max-height:380px;overflow:auto}
-.raw{background:#0f172a;color:#e2e8f0;border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12px;max-height:360px;overflow:auto;margin:0}
-details.fold > summary{cursor:pointer;font-weight:650;font-size:13px;padding:7px 12px;background:#f8fafc;list-style:none}
-details.fold > summary::-webkit-details-marker{display:none}
-details.fold > summary::before{content:"▸ ";color:var(--muted)}
-details.fold[open] > summary::before{content:"▾ "}
-details.fold > .sb{padding:10px 12px;border-top:1px solid var(--line2)}
-details.fold{border:1px solid var(--line);border-radius:9px;overflow:hidden}
-
-.status-table td.cur{background:#fffbe6;font-weight:600}
-.cancel-result{border-radius:8px;padding:8px 10px;font-size:13px}
-.cancel-result.s204{background:var(--ok-bg);color:var(--ok)}
-.cancel-result.s400,.cancel-result.s404{background:var(--warn-bg);color:var(--warn)}
-.cancel-result.other{background:var(--err-bg);color:var(--err)}
-.hdr-list{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
-.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;align-items:start}
-.small{font-size:12px}
-
-/* ======================= 视图切换（接口调试 / 对话 / 样本沉淀） ======================= */
-.view-tabs{display:inline-flex;flex:none;background:#eef1f6;border-radius:9px;padding:3px;gap:2px}
-.view-tabs button{border:none;background:transparent;padding:6px 14px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
-.view-tabs button:hover{color:var(--text)}
-.view-tabs button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
-.page-link{font-size:12px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:#fff;white-space:nowrap}
-.page-link:hover{color:var(--brand);border-color:#c7d4ff}
-body[data-view="debug"] .chat-layout,
-body[data-view="debug"] .samples-layout,
-body[data-view="debug"] .cases-layout,
-body[data-view="debug"] .evals-layout,
-body[data-view="debug"] .monitor-layout,
-body[data-view="debug"] .experiments-layout{display:none}
-body[data-view="chat"] .layout,
-body[data-view="chat"] .samples-layout,
-body[data-view="chat"] .cases-layout,
-body[data-view="chat"] .evals-layout,
-body[data-view="chat"] .monitor-layout,
-body[data-view="chat"] .experiments-layout{display:none}
-body[data-view="samples"] .layout,
-body[data-view="samples"] .chat-layout,
-body[data-view="samples"] .cases-layout,
-body[data-view="samples"] .evals-layout,
-body[data-view="samples"] .monitor-layout,
-body[data-view="samples"] .experiments-layout{display:none}
-body[data-view="cases"] .layout,
-body[data-view="cases"] .chat-layout,
-body[data-view="cases"] .samples-layout,
-body[data-view="cases"] .evals-layout,
-body[data-view="cases"] .monitor-layout,
-body[data-view="cases"] .experiments-layout{display:none}
-body[data-view="evals"] .layout,
-body[data-view="evals"] .chat-layout,
-body[data-view="evals"] .samples-layout,
-body[data-view="evals"] .cases-layout,
-body[data-view="evals"] .monitor-layout,
-body[data-view="evals"] .experiments-layout{display:none}
-body[data-view="monitor"] .layout,
-body[data-view="monitor"] .chat-layout,
-body[data-view="monitor"] .samples-layout,
-body[data-view="monitor"] .cases-layout,
-body[data-view="monitor"] .evals-layout,
-body[data-view="monitor"] .experiments-layout{display:none}
-body[data-view="experiments"] .layout,
-body[data-view="experiments"] .chat-layout,
-body[data-view="experiments"] .samples-layout,
-body[data-view="experiments"] .cases-layout,
-body[data-view="experiments"] .evals-layout,
-body[data-view="experiments"] .monitor-layout{display:none}
-
-/* ======================= Chatbot ======================= */
-.chat-layout{display:grid;grid-template-columns:292px minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
-body[data-view="chat"]{height:100vh;overflow:hidden}
-body[data-view="samples"]{height:100vh;overflow:hidden}
-body[data-view="cases"]{height:100vh;overflow:hidden}
-body[data-view="evals"]{height:100vh;overflow:hidden}
-body[data-view="monitor"]{height:100vh;overflow:hidden}
-body[data-view="experiments"]{height:100vh;overflow:hidden}
-@media (max-width:900px){
-  body[data-view="chat"],body[data-view="samples"],body[data-view="cases"],body[data-view="evals"],body[data-view="monitor"],body[data-view="experiments"]{height:auto;overflow:auto}
-}
-@media (min-width:1180px){.proxy-note{flex:0 1 auto;min-width:0}}
-@media (max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-col{height:80vh}}
-.chat-side{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
-.chat-side .card{flex:none}
-.chat-side-body{padding:12px 14px}
-.chat-side .field{margin-bottom:10px}
-.chat-side .field > label{font-size:12.5px}
-.chat-side-hd{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line2);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer;user-select:none}
-.chat-side-hd .chev{transition:transform .15s}
-.chat-settings.collapsed .chat-side-body{display:none}
-.chat-settings.collapsed .chat-side-hd{border-bottom:none}
-.chat-settings.collapsed .chev{transform:rotate(-90deg)}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#eef1f6;border-radius:8px;padding:3px}
-.seg button{border:none;background:transparent;border-radius:6px;padding:5px 6px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted)}
-.seg button.active{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
-.seg-hint{font-size:11.5px;color:var(--muted);margin-top:4px;word-break:break-all}
-.sess-info{font-size:12.5px;display:grid;gap:6px}
-.sess-info .r{display:flex;justify-content:space-between;gap:8px}
-.sess-info .r span:first-child{color:var(--muted)}
-.sess-info .r span:last-child{font-family:var(--mono);font-size:12px;text-align:right;word-break:break-all}
-.chat-legend{font-size:12px;color:var(--muted);line-height:1.7}
-.chat-legend b{color:var(--text)}
-.chat-mock{font-size:12.5px;color:var(--muted)}
-.chat-mock label{display:block;margin-top:4px}
-
-.chat-col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.chat-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line2)}
-.chat-head .t{font-weight:650;font-size:15px}
-.chat-head .sp{flex:1}
-.chat-head .meta{font-size:12px;color:var(--muted)}
-.chat-head .meta code{font-size:12px}
-.chat-msgs{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:16px;background:linear-gradient(#fbfcfe,#f7f9fc);min-height:0}
-.chat-empty{margin:auto;text-align:center;color:var(--muted);max-width:560px;padding:20px}
-.chat-empty .big{width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,#2f5bea,#6d8bff);color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px;margin:0 auto 12px}
-.chat-empty h3{margin:0 0 6px;color:var(--text);font-size:17px}
-.chat-empty p{margin:0 0 14px;font-size:13px}
-.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;color:#334155}
-.chip:hover{border-color:#c7d4ff;background:var(--brand-bg);color:var(--brand)}
-
-.msg{display:flex;gap:10px;max-width:920px;width:100%;margin:0 auto}
-.msg.user{flex-direction:row-reverse}
-.avatar{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
-.msg.user .avatar{background:#64748b}
-.msg.assistant .avatar{background:linear-gradient(135deg,#2f5bea,#6d8bff)}
-.bubble{min-width:0;border-radius:12px;padding:10px 14px}
-.msg.user .bubble{background:var(--brand);color:#fff;max-width:78%;white-space:pre-wrap;word-break:break-word;border-top-right-radius:4px}
-.msg.assistant .bubble{background:#fff;border:1px solid var(--line);flex:1;border-top-left-radius:4px;padding:10px 14px 8px}
-.a-head{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
-.a-head .who{font-weight:650;color:var(--text)}
-.a-head .ct{font-family:var(--mono);font-size:11px;background:#f1f5f9;border-radius:4px;padding:0 5px}
-
-.think{border:1px solid #e6defc;background:#faf8ff;border-radius:8px;margin:6px 0}
-.think > summary{cursor:pointer;list-style:none;padding:5px 10px;font-size:12.5px;color:var(--think);font-weight:600;display:flex;align-items:center;gap:6px}
-.think > summary::-webkit-details-marker{display:none}
-.think > summary::before{content:"▸";font-size:11px}
-.think[open] > summary::before{content:"▾"}
-.think > summary .cnt{font-weight:400;color:#8b7bb8}
-.think .tb{padding:2px 12px 8px 26px;color:#4c1d95;font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
-.think.live > summary .dot{width:6px;height:6px;border-radius:50%;background:var(--think);animation:blink 1s infinite}
-
-.tool-card{border:1px solid #cdeaf2;background:#f6fcfe;border-radius:8px;margin:6px 0;overflow:hidden}
-.tool-card > summary{cursor:pointer;list-style:none;padding:6px 10px;display:flex;align-items:center;gap:8px;font-size:12.5px;flex-wrap:wrap}
-.tool-card > summary::-webkit-details-marker{display:none}
-.tool-card > summary::before{content:"▸";font-size:11px;color:var(--muted)}
-.tool-card[open] > summary::before{content:"▾"}
-.tool-card .ico{color:var(--tool)}
-.tool-card .nm{font-family:var(--mono);font-weight:700;color:#0c4a5e}
-.tool-card .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px}
-.tool-card .st.run{background:#fff5e6;color:var(--warn)}
-.tool-card .st.ok{background:var(--ok-bg);color:var(--ok)}
-.tool-card .st.bad{background:var(--err-bg);color:var(--err)}
-.tool-card .st.stop{background:#eef1f5;color:#475569}
-.tool-card .dur{color:var(--muted);font-size:11.5px;margin-left:auto}
-.tool-card .tbody{border-top:1px solid #dcf1f6;padding:8px 10px;display:grid;gap:6px;font-size:12px}
-.tool-card .tbody .k{color:var(--muted);font-size:11.5px;margin-bottom:2px}
-.tool-card .tbody pre{margin:0;background:#fff;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto}
-.spin{display:inline-block;width:10px;height:10px;border:2px solid #f3d6a6;border-top-color:var(--warn);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
-@keyframes spin{to{transform:rotate(360deg)}}
-
-.status-line{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin:6px 0}
-.status-line .spin{border-color:#c7d4ff;border-top-color:var(--brand)}
-.typing{display:inline-flex;gap:3px;align-items:center}
-.typing i{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:blink 1.2s infinite}
-.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
-
-.ans{margin:6px 0 2px;word-break:break-word}
-.ans.streaming{white-space:pre-wrap}
-.ans .cursor{display:inline-block;width:7px;height:15px;background:var(--brand);vertical-align:-2px;margin-left:2px;animation:blink 1s infinite}
-.md p{margin:0 0 8px}
-.md p:last-child{margin-bottom:0}
-.md h1,.md h2,.md h3,.md h4{margin:10px 0 6px;line-height:1.35}
-.md h1{font-size:19px}.md h2{font-size:17px}.md h3{font-size:15.5px}.md h4{font-size:14.5px}
-.md ul,.md ol{margin:4px 0 8px;padding-left:22px}
-.md li{margin:2px 0}
-.md code{font-family:var(--mono);font-size:12.5px;background:#f1f5f9;border-radius:4px;padding:1px 5px}
-.md pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:9px 12px;overflow:auto;margin:6px 0 8px}
-.md pre code{background:transparent;color:inherit;padding:0;font-size:12.5px}
-.md blockquote{margin:6px 0;padding:2px 10px;border-left:3px solid #cbd5e1;color:#475569}
-.md table{border-collapse:collapse;margin:6px 0 8px;font-size:13px}
-.md th,.md td{border:1px solid var(--line);padding:4px 8px}
-.md th{background:#f8fafc}
-.md hr{border:none;border-top:1px solid var(--line);margin:8px 0}
-.md a{color:var(--brand)}
-.ans-src{font-size:11.5px;color:#94a3b8;margin-top:4px}
-
-.chat-err{border:1px solid #f3bcbc;background:var(--err-bg);color:var(--err);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px;white-space:pre-wrap;word-break:break-word}
-.chat-note{border:1px solid #f5d9a8;background:var(--warn-bg);color:#7c3d05;border-radius:8px;padding:7px 10px;margin:6px 0;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
-.a-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line2);font-size:11.5px;color:#94a3b8}
-.a-foot .tid{font-family:var(--mono);cursor:pointer;color:#64748b}
-.a-foot .tid:hover{color:var(--brand)}
-.a-foot button{border:none;background:transparent;color:#64748b;cursor:pointer;font-size:11.5px;padding:0}
-.a-foot button:hover{color:var(--brand)}
-.a-foot .st-ok{color:var(--ok)}.a-foot .st-stop{color:var(--warn)}.a-foot .st-err{color:var(--err)}
-.raw-mini{margin-top:6px}
-.raw-mini summary{cursor:pointer;font-size:11.5px;color:#94a3b8}
-.raw-mini pre{background:#0f172a;color:#e2e8f0;border-radius:6px;padding:8px;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;margin:4px 0 0}
-
-.composer{border-top:1px solid var(--line2);padding:10px 16px 12px;background:#fff}
-.composer-box{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px;background:#fff}
-.composer-box:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px #e3eaff}
-.composer textarea{flex:1;border:none;outline:none;resize:none;min-height:24px;max-height:180px;padding:3px 0;line-height:1.5;background:transparent}
-.composer .send{border:none;background:var(--brand);color:#fff;border-radius:9px;padding:7px 16px;font-weight:600;cursor:pointer}
-.composer .send:hover{background:var(--brand-d)}
-.composer .send:disabled{opacity:.45;cursor:not-allowed}
-.composer .stop{border:1px solid #f1b4b4;background:#fff;color:var(--err);border-radius:9px;padding:7px 14px;font-weight:600;cursor:pointer}
-.composer .stop:hover{background:var(--err-bg)}
-.composer-hint{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:#94a3b8;margin-top:6px;flex-wrap:wrap}
-
-
-/* ---------- Chatbot：轨迹 toolCalls ---------- */
-.trace-sec{border:1px solid #cdeaf2;border-radius:9px;margin:8px 0 4px;background:#fbfeff;overflow:hidden}
-.trace-sec .trace-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:#f0fafc;border-bottom:1px solid #dcf1f6;font-size:12.5px}
-.trace-sec .trace-hd .tt{font-weight:700;color:#0c4a5e}
-.trace-sec .trace-hd .tid{font-family:var(--mono);font-size:11.5px;color:#64748b;cursor:pointer}
-.trace-sec .trace-hd .sp{flex:1}
-.trace-sec .trace-hd button{border:1px solid #bfe3ec;background:#fff;color:var(--tool);border-radius:6px;padding:1px 8px;font-size:11.5px;cursor:pointer}
-.trace-sec .trace-hd button:hover{background:var(--tool-bg)}
-.trace-sec .trace-hd button:disabled{opacity:.5;cursor:default}
-.trace-sec .trace-bd{padding:8px 10px;display:grid;gap:6px}
-.trace-status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:7px}
-.trace-status.warn{color:var(--warn)}
-.trace-status.err{color:var(--err)}
-.trace-status .spin{border-color:#c7d4ff;border-top-color:var(--brand)}
-.tc-item{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
-.tc-item > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;font-size:12.5px}
-.tc-item > summary::-webkit-details-marker{display:none}
-.tc-item > summary::before{content:"▸";font-size:11px;color:var(--muted)}
-.tc-item[open] > summary::before{content:"▾"}
-.tc-item .idx{color:var(--muted);font-size:11.5px}
-.tc-item .nm{font-family:var(--mono);font-weight:700;color:#0c4a5e}
-.tc-item .kv2{color:var(--muted);font-size:11.5px}
-.tc-item .kv2 b{color:var(--text);font-weight:600}
-.tc-item .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;margin-left:auto}
-.tc-item .st.ok{background:var(--ok-bg);color:var(--ok)}
-.tc-item .st.bad{background:var(--err-bg);color:var(--err)}
-.tc-item .st.na{background:#eef1f5;color:#475569}
-.tc-fields{border-top:1px solid var(--line2);padding:6px 10px;display:grid;gap:5px;font-size:12px}
-.tc-row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:start}
-.tc-row .k{color:var(--muted);font-family:var(--mono);font-size:11.5px;word-break:break-all}
-.tc-row .v{word-break:break-word}
-.tc-row pre{margin:0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
-details.trace-full{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
-details.trace-full > summary{cursor:pointer;list-style:none;padding:5px 10px;font-size:12.5px;font-weight:600;color:#475569;background:#f8fafc}
-details.trace-full > summary::-webkit-details-marker{display:none}
-details.trace-full > summary::before{content:"▸ ";color:var(--muted)}
-details.trace-full[open] > summary::before{content:"▾ "}
-.trace-full .tf-bd{padding:8px 10px;display:grid;gap:8px;font-size:12.5px}
-.trace-full .stats{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
-.trace-full .stat .v{font-size:13px}
-.trace-full .stat.wide{grid-column:span 2}
-.trace-full .stat .v.mono{font-family:var(--mono);font-size:12px}
-.trace-full .lbl{color:var(--muted);font-size:11.5px;margin-bottom:2px}
-.trace-full .block{font-size:12px;max-height:220px}
-.trace-mismatch{border:1px solid #f5d9a8;background:var(--warn-bg);color:#7c3d05;border-radius:7px;padding:6px 9px;font-size:12px}
-.trace-sub{font-size:11.5px;color:#94a3b8}
-
-
-/* ---------- Chatbot：轨迹执行结果放在对应工具卡片下方 ---------- */
-.tool-wrap{border:1px solid #cdeaf2;background:#f6fcfe;border-radius:8px;margin:6px 0;overflow:hidden}
-.tool-wrap > details.tool-card{border:none;border-radius:0;margin:0;background:transparent}
-.tool-trace{border-top:1px dashed #cdeaf2;padding:6px 10px 7px 26px;font-size:12px;background:#fbfdff}
-.tool-trace.wait,.tool-trace.none{color:var(--muted)}
-.tool-trace.warn{color:var(--warn)}
-.tool-trace.err{color:var(--err)}
-.tool-trace .spin{border-color:#c7d4ff;border-top-color:var(--brand);margin-right:4px}
-.tool-trace .tr-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
-.tool-trace .tr-t{font-weight:700;color:#0c4a5e}
-.tool-trace .tr-src{color:var(--muted);font-size:11.5px}
-.tool-trace .tr-how{color:#94a3b8;font-size:11px}
-.tool-trace .st{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;margin-left:auto}
-.tool-trace .st.ok{background:var(--ok-bg);color:var(--ok)}
-.tool-trace .st.bad{background:var(--err-bg);color:var(--err)}
-.tool-trace .st.na{background:#eef1f5;color:#475569}
-.tool-trace .tr-out{border:1px solid #bfe3c8;background:#f3fbf5;border-radius:6px;padding:5px 8px;margin:3px 0 5px}
-.tool-trace .tr-in{border:1px solid var(--line2);background:#fff;border-radius:6px;padding:5px 8px;margin:3px 0 5px}
-.tool-trace .tr-out .k,.tool-trace .tr-in .k{color:var(--muted);font-size:11.5px;margin-bottom:2px}
-.tool-trace pre{margin:0;background:#fff;border:1px solid var(--line2);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
-.tc-fields.flat{border-top:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px}
-.tc-fields.flat .tc-row{grid-template-columns:auto minmax(0,1fr);gap:6px}
-.tc-fields.flat .tc-row .v{font-family:var(--mono);font-size:11.5px}
-.tc-fields.flat .tc-row:has(pre),.tc-fields.flat .tc-row.wide{grid-column:1/-1}
-.tc-fields.flat .tc-row .v{overflow-wrap:anywhere}
-.tool-trace .tr-note{color:#94a3b8;font-size:11px;margin-top:3px}
-.trace-only-hd{font-size:12px;color:var(--muted);margin:8px 0 2px}
-details.tool-card.trace-only{margin:4px 0;border-style:dashed}
-details.tool-card.trace-only .kv2{color:var(--muted);font-size:11.5px}
-details.tool-card.trace-only .st.na{font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;background:#eef1f5;color:#475569;margin-left:auto}
-details.tool-card.trace-only .tool-trace{padding-left:26px}
-  .msg-chain{display:grid;gap:8px}
-  .msg-item{border:1px solid var(--line2);border-radius:8px;background:#fff;padding:8px 10px}
-  .msg-item .msg-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
-  .msg-item .msg-role{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;background:#eef2ff;color:#3730a3}
-  .msg-item .msg-role.user{background:#ecfdf5;color:#047857}
-  .msg-item .msg-role.assistant{background:#eff6ff;color:#1d4ed8}
-  .msg-item .msg-role.tool{background:#fff7ed;color:#c2410c}
-  .msg-item .msg-role.system{background:#f1f5f9;color:#475569}
-  .msg-item .msg-k{color:var(--muted);font-size:11.5px;margin:6px 0 2px}
-  .msg-item .msg-meta{font-family:var(--mono);font-size:11.5px;color:#64748b}
-  .msg-item pre{margin:0;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
-  .sessions-notes{margin-top:8px}
-
-.trace-compact{margin:8px 0 2px;font-size:12px}
-.trace-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted)}
-.trace-bar .tt{font-weight:700;color:#475569}
-.trace-bar .tid{font-family:var(--mono);font-size:11.5px;cursor:pointer}
-.trace-bar .sp{flex:1}
-.trace-bar button{border:1px solid #d6dce6;background:#fff;color:#475569;border-radius:6px;padding:1px 8px;font-size:11.5px;cursor:pointer}
-.trace-bar button:hover{background:#f1f5f9}
-.trace-bar button:disabled{opacity:.5;cursor:default}
-.trace-bar .trace-status{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.trace-compact details.trace-full{margin-top:5px}
-
-
-.tc-row.is-id .v{color:#0c4a5e;font-weight:700}
-.tool-trace .tr-out .tr-text{white-space:pre-wrap;word-break:break-word}
-
-/* ---------- 紧凑展示（t20u）：减少纵向长度 ---------- */
-.chat-legend-card > summary{cursor:pointer;list-style:none;padding:11px 14px;color:var(--muted);font-weight:600;font-size:13px}
-.chat-legend-card > summary::-webkit-details-marker{display:none}
-.chat-legend-card > summary::before{content:"▸ ";}
-.chat-legend-card[open] > summary::before{content:"▾ ";}
-.tool-card .tbody{padding:6px 10px;gap:4px}
-.tool-card .tbody .tb-line .k{display:inline;margin-right:4px}
-.tool-wrap{margin:5px 0}
-.tool-trace{padding:4px 10px 5px 26px}
-.tool-trace .tr-hd{margin-bottom:2px}
-.tool-trace .tr-out,.tool-trace .tr-in{padding:4px 7px;margin:2px 0 4px}
-.tool-trace pre{line-height:1.45;max-height:180px}
-.tr-rest{margin-top:2px}
-.tr-rest > summary{cursor:pointer;list-style:none;font-size:11.5px;color:#94a3b8;display:inline-block}
-.tr-rest > summary::-webkit-details-marker{display:none}
-.tr-rest > summary::before{content:"▸ ";font-size:10px}
-.tr-rest[open] > summary::before{content:"▾ "}
-.tr-rest > summary:hover{color:var(--brand)}
-.trace-full .tf-bd{gap:6px;padding:6px 10px}
-.trace-full .block{max-height:150px}
-.raw-mini pre{max-height:180px}
-.think .tb{max-height:180px;height:auto;min-height:0}
-/* 调试视图 */
-.timeline{max-height:420px}
-.raw{max-height:260px}
-.block{max-height:260px}
-.think-box,.answer-stream{max-height:200px}
-.curl pre{max-height:200px}
-
-/* ======================= 样本沉淀 ======================= */
-.samples-layout{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
-@media (max-width:900px){.samples-layout{grid-template-columns:1fr}}
-.samples-list-col,.samples-detail-col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.samples-list-col{max-height:calc(100vh - 88px)}
-.samples-detail-col{max-height:calc(100vh - 88px)}
-.samp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
-.samp-stat{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
-.samp-stat .n{font-size:18px;font-weight:700;line-height:1.2}
-.samp-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
-.samp-stat.ok .n{color:var(--ok)}
-.samp-stat.bad .n{color:var(--err)}
-.samp-stat.warn .n{color:var(--warn)}
-.samp-filters{padding:10px 14px;border-bottom:1px solid var(--line2);display:grid;gap:8px}
-.samp-filters .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.samp-filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
-.samp-filters input,.samp-filters select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
-.samp-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line2);align-items:center}
-.samp-actions .sp{flex:1}
-.samp-actions .hint{font-size:12px;color:var(--muted)}
-.samp-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1;min-height:0}
-.samp-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
-.samp-list li:hover{border-color:#cfd9ff;background:#f8faff}
-.samp-list li.active{border-color:var(--brand);background:var(--brand-bg)}
-.samp-list .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.samp-list .q{font-weight:600;font-size:13.5px;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.samp-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px;font-family:var(--mono);word-break:break-all}
-.samp-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
-.samp-badge.success{background:var(--ok-bg);color:var(--ok)}
-.samp-badge.failure{background:var(--err-bg);color:var(--err)}
-.samp-badge.stopped{background:var(--warn-bg);color:var(--warn)}
-.samp-empty{padding:28px 16px;text-align:center;color:var(--muted)}
-.samp-detail{padding:14px 16px;overflow:auto;flex:1;min-height:0}
-.samp-detail .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.samp-detail .hd h3{margin:0;font-size:15px;font-weight:650}
-.samp-detail .sec{margin-top:14px}
-.samp-detail .sec > .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}
-.samp-detail .block{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:13px}
-.samp-detail .think{background:var(--think-bg);border-color:#ddd0ff;color:#3b0764}
-.samp-detail .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:13px}
-.samp-detail .kv .k{color:var(--muted);font-family:var(--mono);font-size:12px}
-.samp-detail .kv .v{word-break:break-all}
-.samp-tools{display:grid;gap:6px}
-.samp-tools .t{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
-.samp-tools .nm{font-weight:600;font-family:var(--mono)}
-.samp-toast{position:fixed;right:18px;bottom:18px;background:#1d2433;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
-.samp-toast.show{opacity:1;transform:none}
-
-
-/* ======================= Case 池 ======================= */
-.cases-layout{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
-@media (max-width:900px){.cases-layout{grid-template-columns:1fr}}
-.cases-list-col,.cases-detail-col{display:flex;flex-direction:column;min-height:0;overflow:hidden;max-height:calc(100vh - 88px)}
-.case-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
-.case-stat{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:8px 10px}
-.case-stat .n{font-size:18px;font-weight:700;line-height:1.2}
-.case-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
-.case-stat.warn .n{color:var(--warn)}
-.case-stat.ok .n{color:var(--ok)}
-.case-filters{padding:10px 14px;border-bottom:1px solid var(--line2);display:grid;gap:8px}
-.case-filters .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.case-filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
-.case-filters input,.case-filters select,.case-detail select,.case-detail textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
-.case-detail textarea{font-family:inherit;min-height:64px;resize:vertical}
-.case-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line2);align-items:center}
-.case-actions .sp{flex:1}
-.case-actions .hint{font-size:12px;color:var(--muted)}
-.case-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1;min-height:0}
-.case-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
-.case-list li:hover{border-color:#cfd9ff;background:#f8faff}
-.case-list li.active{border-color:var(--brand);background:var(--brand-bg)}
-.case-list .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.case-list .q{font-weight:600;font-size:13.5px;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.case-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px;font-family:var(--mono);word-break:break-all}
-.case-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
-.case-badge.pending{background:var(--warn-bg);color:var(--warn)}
-.case-badge.attributed{background:var(--ok-bg);color:var(--ok)}
-.case-badge.ignored{background:#eef1f5;color:#64748b}
-.case-badge.sample{background:var(--brand-bg);color:var(--brand)}
-.case-badge.feedback{background:var(--tool-bg);color:var(--tool)}
-.case-badge.cat{background:#f3efff;color:var(--think)}
-.case-detail{padding:14px 16px;overflow:auto;flex:1;min-height:0}
-.case-detail .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.case-detail .hd h3{margin:0;font-size:15px;font-weight:650}
-.case-detail .sec{margin-top:14px}
-.case-detail .sec > .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:4px}
-.case-detail .block{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:13px}
-.case-detail .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:13px}
-.case-detail .kv .k{color:var(--muted);font-family:var(--mono);font-size:12px}
-.case-form{display:grid;gap:10px;margin-top:8px}
-.case-form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.fb-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2)}
-.fb-bar .fb-label{font-size:12px;color:var(--muted);margin-right:4px}
-.fb-bar button.fb{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;font-weight:600}
-.fb-bar button.fb:hover{background:#f5f7fb}
-.fb-bar button.fb.on-yes{background:var(--ok-bg);border-color:#86efac;color:var(--ok)}
-.fb-bar button.fb.on-no{background:var(--err-bg);border-color:#f1b4b4;color:var(--err)}
-.fb-bar button.fb.case{border-color:#cfd9ff;color:var(--brand)}
-.fb-note{width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px}
-.fb-done{font-size:12px;color:var(--muted)}
-
-
-/* ======================= 离线评测 ======================= */
-.evals-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:14px;padding:14px;flex:1;min-height:0}
-@media (max-width:900px){.evals-layout{grid-template-columns:1fr}}
-.evals-side,.evals-main{display:flex;flex-direction:column;min-height:0;overflow:hidden;max-height:calc(100vh - 88px)}
-.evals-main{overflow:auto}
-.eval-suite-list{list-style:none;margin:0;padding:8px;overflow:auto;flex:1}
-.eval-suite-list li{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:#fff}
-.eval-suite-list li:hover{border-color:#cfd9ff;background:#f8faff}
-.eval-suite-list li.active{border-color:var(--brand);background:var(--brand-bg)}
-.eval-suite-list .nm{font-weight:650}
-.eval-suite-list .meta{font-size:11.5px;color:var(--muted);margin-top:4px}
-.eval-panel{padding:14px 16px}
-.eval-panel h3{margin:0 0 10px;font-size:15px}
-.eval-rules{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:12px}
-.eval-rules b{color:var(--text)}
-.eval-form{display:grid;gap:8px;margin-bottom:12px}
-.eval-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.eval-form label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
-.eval-form input,.eval-form select,.eval-form textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
-.eval-form textarea{min-height:56px;resize:vertical}
-.eval-items{display:grid;gap:8px}
-.eval-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
-.eval-item .q{font-weight:600;margin-bottom:4px}
-.eval-item .meta{font-size:12px;color:var(--muted)}
-.eval-badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
-.eval-badge.pass{background:var(--ok-bg);color:var(--ok)}
-.eval-badge.fail{background:var(--err-bg);color:var(--err)}
-.eval-badge.unknown{background:#eef1f5;color:#64748b}
-.eval-badge.regressed{background:var(--err-bg);color:var(--err)}
-.eval-badge.fixed{background:var(--ok-bg);color:var(--ok)}
-.eval-badge.same{background:#eef1f5;color:#64748b}
-.eval-gate{border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:650}
-.eval-gate.ok{background:var(--ok-bg);border:1px solid #86efac;color:var(--ok)}
-.eval-gate.bad{background:var(--err-bg);border:1px solid #f1b4b4;color:var(--err)}
-.eval-gate.na{background:#f7f9fc;border:1px solid var(--line2);color:var(--muted)}
-.eval-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-.eval-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
-
-
-/* ======================= 在线监控 ======================= */
-.monitor-layout{display:grid;grid-template-columns:1fr;gap:14px;padding:14px;flex:1;min-height:0}
-.monitor-layout .mon-card{max-height:calc(100vh - 88px);overflow:auto}
-.mon-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:10px 0}
-.mon-stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
-.mon-stat .n{font-size:20px;font-weight:700}
-.mon-stat .l{font-size:11.5px;color:var(--muted);margin-top:2px}
-.mon-bars{display:grid;gap:6px;margin:8px 0 14px}
-.mon-bar-row{display:grid;grid-template-columns:110px 1fr 64px;gap:8px;align-items:center;font-size:12px}
-.mon-bar-track{height:10px;background:#eef1f6;border-radius:999px;overflow:hidden}
-.mon-bar-fill{height:100%;background:var(--brand);border-radius:999px}
-.mon-bar-fill.warn{background:#f59e0b}
-.mon-bar-fill.bad{background:var(--err)}
-.mon-rules{background:#f7f9fc;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#475569;line-height:1.55;margin:10px 0}
-.mon-alert{border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px}
-.mon-alert.ok{background:var(--ok-bg);border:1px solid #86efac;color:var(--ok)}
-.mon-alert.bad{background:var(--err-bg);border:1px solid #f1b4b4;color:var(--err)}
-.mon-alert.na{background:#f7f9fc;border:1px solid var(--line2);color:var(--muted)}
-.mon-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
-.mon-sec h3{margin:0 0 10px;font-size:15px}
-.mon-form{display:grid;gap:8px;margin-bottom:12px}
-.mon-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mon-form label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
-.mon-form input,.mon-form select,.mon-form textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px}
-.mon-form textarea{min-height:52px;resize:vertical}
-.mon-items{display:grid;gap:8px}
-.mon-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
-.mon-item .q{font-weight:600;margin-bottom:4px}
-.mon-item .meta{font-size:12px;color:var(--muted)}
-.mon-runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-
-
-/* ======================= 对比实验 ======================= */
-.experiments-layout{display:grid;grid-template-columns:1fr;gap:14px;padding:14px;flex:1;min-height:0}
-.experiments-layout .exp-card{max-height:calc(100vh - 88px);overflow:auto}
-.exp-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media (max-width:900px){.exp-grid{grid-template-columns:1fr}}
-.exp-col{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff}
-.exp-col h4{margin:0 0 8px;font-size:13px}
-.exp-notice{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#9a3412;line-height:1.55;margin:8px 0 12px}
-.exp-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;margin-bottom:8px}
-.exp-item .q{font-weight:600}
-.exp-item .meta{font-size:12px;color:var(--muted)}
-.mon-alert-list{display:grid;gap:8px;margin-top:8px}
-
-</style>
-</head>
-<body data-view="debug">
-<header class="topbar">
-  <div class="brand">
-    <div class="logo">RC</div>
-    <h1>ReactCore 可视化调用<small>znkf-agent-template · 填写参数 → 调用 → 实时查看响应</small></h1>
-  </div>
-  <div class="view-tabs" id="viewTabs" role="tablist">
-    <button type="button" data-view="debug" class="active">接口调试</button>
-    <button type="button" data-view="chat">对话 / Chatbot</button>
-  </div>
-  <div class="env">
-    <label for="envSel">环境</label>
-    <select id="envSel">
-      <option value="test">测试环境</option>
-      <option value="dev">本机 dev</option>
-      <option value="mock">本地 mock</option>
-      <option value="custom">自定义</option>
-    </select>
-    <label for="baseInput">BASE</label>
-    <input id="baseInput" type="text" spellcheck="false" placeholder="http://host:port/prefix">
-  </div>
-  <div class="proxy-note">浏览器只请求本机页面服务（同源），由 <b>server.py</b> 转发到 BASE，<b>无需后端开 CORS</b>；代理只监听 127.0.0.1，转发时不走系统 http_proxy。</div>
-  <a class="page-link" href="eval.html">Agent 评测</a>
-</header>
-
-<main class="layout">
-  <!-- 左：接口一览 -->
-  <nav class="card">
-    <h2>接口一览</h2>
-    <ul class="ep-list" id="epList"></ul>
-    <div class="side-help">SSE 接口：HTTP 200 只表示流已建立，业务仍可能失败；最终答案以 <code>done.answer</code> / <code>finish</code> 信封为准。预览的 <code>system</code> 已含 reminders，不要再拼一次。状态码：400 入参非法，404 未命中或端点未注册，406 Not Acceptable，503 依赖未就绪，429 限流（看 Retry-After，不要无条件重试业务 POST）。<code>health</code> / <code>list</code> / <code>info</code> 是模板工程入口，不属于本内核。</div>
-  </nav>
-
-  <!-- 中：请求表单 -->
-  <section class="card" id="formCard">
-    <div class="form-head">
-      <div class="t" id="formTitle"></div>
-      <div class="p" id="formPath"></div>
-      <div class="d" id="formDesc"></div>
-    </div>
-    <div class="form-body" id="formBody"></div>
-    <div class="actions" id="formActions"></div>
-    <div class="curl">
-      <div class="hd"><span>等效 curl（直连 BASE，已加 <code>--noproxy '*'</code>）</span><button class="btn small" id="copyCurl">复制</button></div>
-      <pre id="curlBox"></pre>
-    </div>
-  </section>
-
-  <!-- 右：响应 -->
-  <section class="card resp-col" id="respCard">
-    <div class="resp-status" id="respStatus"></div>
-    <div class="resp-body" id="respBody"></div>
-  </section>
-</main>
-
-<main class="chat-layout" id="chatView">
-  <aside class="chat-side">
-    <div class="card chat-settings" id="chatSettings">
-      <div class="chat-side-hd" id="chatSettingsHd"><span>对话设置</span><span class="chev">▾</span></div>
-      <div class="chat-side-body">
-        <div class="field">
-          <label>接口契约</label>
-          <div class="seg" id="chatContract">
-            <button type="button" data-c="official">正式契约</button>
-            <button type="button" data-c="compat">兼容契约</button>
-          </div>
-          <div class="seg-hint" id="chatContractHint"></div>
-        </div>
-        <div class="field">
-          <label><span class="k">sessionId</span><span class="opt">多轮会话，整段对话保持不变</span></label>
-          <div class="inline"><input type="text" id="chatSessionId" spellcheck="false"><button type="button" class="btn small" id="chatRegenSession" title="生成新的 sessionId">换一个</button></div>
-        </div>
-        <div class="row2">
-          <div class="field"><label><span class="k">userId</span></label><input type="text" id="chatUserId" spellcheck="false"></div>
-          <div class="field"><label id="chatAgentLabel"><span class="k">agentCode</span></label>
-            <select id="chatAgent"><option value="lingxi">lingxi</option><option value="lingxi-guard">lingxi-guard</option></select>
-          </div>
-        </div>
-        <div class="field" id="chatChannelField"><label><span class="k">channel</span><span class="opt">兼容契约</span></label><input type="text" id="chatChannel" spellcheck="false"></div>
-        <div class="field"><label><span class="k">systemPrompt</span><span class="opt">可选，显式优先</span></label><textarea id="chatSystem" rows="2" placeholder="留空则使用 agent 配置的系统提示词"></textarea></div>
-        <div class="field"><label><span class="k">skills</span><span class="opt">可选，逗号分隔或 JSON 数组</span></label><input type="text" id="chatSkills" spellcheck="false" placeholder="例如 skill_a, skill_b"></div>
-        <details class="field" id="chatProfileBox">
-          <summary style="cursor:pointer;font-weight:600">profile 执行参数（留空则不传）</summary>
-          <div class="hint" id="chatProfileHint"></div>
-          <div class="field"><label><span class="k">thinking</span><span class="opt">思考档位</span></label>
-            <select id="chatThinking">
-              <option value="">不传（默认档）</option>
-              <option value="off">off 关思考</option>
-              <option value="low">low 精简思考</option>
-              <option value="medium">medium</option>
-              <option value="high">high 仅提示词加深</option>
-            </select>
-          </div>
-          <div class="field"><label><span class="k">historyMode</span><span class="opt">跨轮历史形态</span></label>
-            <select id="chatHistoryMode">
-              <option value="">不传（跟随渠道 / agent / 全局）</option>
-              <option value="pairs">pairs 只回放问答对</option>
-              <option value="full">full 重发完整消息链</option>
-            </select>
-          </div>
-          <div class="row2">
-            <div class="field"><label><span class="k">historyTurns</span><span class="opt">整数，留空不传</span></label><input type="text" id="chatHistoryTurns" spellcheck="false" placeholder="0 = 本轮不加载历史"></div>
-            <div class="field"><label><span class="k">maxSteps</span><span class="opt">留空不传</span></label><input type="text" id="chatMaxSteps" spellcheck="false" placeholder="显式 0 才是直答"></div>
-          </div>
-          <div class="row2">
-            <div class="field"><label><span class="k">modelId</span><span class="opt">可选</span></label><input type="text" id="chatModelId" spellcheck="false" placeholder="留空不传"></div>
-            <div class="field"><label><span class="k">showThinking</span><span class="opt">文档未给取值</span></label>
-              <select id="chatShowThinking">
-                <option value="">不传</option>
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            </div>
-          </div>
-        </details>
-        <div class="field" id="chatExtendField"><label><span class="k">extend</span><span class="opt">兼容契约，JSON 对象</span></label><textarea id="chatExtend" rows="2" spellcheck="false"></textarea></div>
-        <label class="mock-scn" id="chatTraceFullField"><input type="checkbox" id="chatTraceFull"> 查询轨迹时附带 full=true（微调视图 rounds[]）</label>
-        <div class="chat-mock" id="chatMockOpts" hidden>
-          <div>本地 mock 演示选项</div>
-          <label class="mock-scn" for="chatMockScenario">调试场景</label>
-          <select id="chatMockScenario"></select>
-          <div class="hint muted small" id="chatMockScenarioHint"></div>
-          <label><input type="checkbox" id="chatMockSlow"> 慢速回放（便于点「停止生成」）</label>
-          <label><input type="checkbox" id="chatMockError"> 正式契约最后一帧改为 error</label>
-          <label><input type="checkbox" id="chatMockTrace404"> 轨迹查询总是返回 404</label>
-          <label><input type="checkbox" id="chatMockTraceLate"> 轨迹前 2 次查询 404（模拟落库延迟）</label>
-          <label><input type="checkbox" id="chatMockTrace503"> 轨迹查询返回 503（未配置数据源）</label>
-        </div>
-        <div class="hint muted small" id="chatSettingsNote" style="margin-top:6px"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>当前会话</h2>
-      <div class="chat-side-body sess-info" id="chatSessInfo"></div>
-    </div>
-
-    <details class="card chat-legend-card">
-      <summary>展示说明</summary>
-      <div class="chat-side-body chat-legend">
-        <b>思考</b>：正式契约 <code>thinking</code> 帧 / 兼容契约 <code>thinking:</code> 前缀，流式时展开，开始回答后自动收起（可手动展开）。<br>
-        <b>工具调用</b>：<code>tool_start</code> / <code>tool_end</code> 按 <code>toolUseId</code> 配对，显示状态与耗时。<br>
-        <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。<br>
-        <b>轨迹 toolCalls</b>：每轮结束后按本轮 traceId 调 <code>GET /api/agent/trace/{traceId}</code>，展示轨迹里的 <code>toolCalls</code>；404 会间隔重试，最多 3 次。勾选 full=true 时响应会多 <code>rounds[]</code>。<code>refer</code> / <code>referList</code>、<code>profile.historyMode</code> 有则展示。契约已删除 <code>messagesFull</code>。
-      </div>
-    </details>
-  </aside>
-
-  <section class="card chat-col">
-    <div class="chat-head">
-      <span class="t">灵犀对话</span>
-      <span class="pill" id="chatContractPill"></span>
-      <span class="meta" id="chatBaseMeta"></span>
-      <span class="sp"></span>
-      <button type="button" class="btn small" id="chatNew">＋ 新对话</button>
-    </div>
-    <div class="chat-msgs" id="chatMsgs"></div>
-    <div class="composer">
-      <div class="composer-box">
-        <textarea id="chatInput" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
-        <button type="button" class="stop" id="chatStop" hidden>■ 停止生成</button>
-        <button type="button" class="send" id="chatSend">发送</button>
-      </div>
-      <div class="composer-hint"><span id="chatComposerHint"></span><span>「停止生成」调用 POST /api/agent/chat/cancel（204 仅表示已接受取消）</span></div>
-    </div>
-  </section>
-</main>
-<div class="samp-toast" id="sampToast"></div>
-
-<script>
 'use strict';
 /* =====================================================================
  * 常量与接口定义
@@ -1046,7 +158,7 @@ function renderEpList(){
       <span><div class="ep-title">${esc(e.title)}</div>
       <div class="ep-path">${methodHtml(e.method)}${esc(e.path)}</div></span>
     </li>`).join('');
-  $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; renderAll(); });
+  $$('#epList li').forEach(li => li.onclick = () => { saveForm(); state.ep = li.dataset.ep; persistPageState({ep: state.ep}); renderAll(); });
 }
 
 /* =====================================================================
@@ -1094,7 +206,7 @@ function renderForm(){
   if (state.ep === 'official'){
     html += field('query', 'query', {required:true, type:'textarea', rows:2});
     html += '<div class="row2">' + field('sessionId', 'sessionId', {optional:true, hint:'多轮会话标识'}) + field('userId', 'userId', {optional:true, hint:'用 ops 类测试账号'}) + '</div>';
-    html += field('agentCode', 'agentCode', {type:'select', options:['lingxi', 'lingxi-guard'], hint:'决定 agent_config 基座/技能/白名单。文档样例用 lingxi；换 lingxi-guard 该题会被红线拒答。'});
+    html += `<div class="field" data-field="agentCode"><label><span class="k">agentCode</span><span class="opt">可选</span></label>${agentSelectHtml(f.agentCode, 'data-k="agentCode"')}<div class="hint${agentCatalog.status === 'error' ? ' warn' : ''}" id="agentCatalogHint">${esc(agentCatalogHintText())}</div></div>`;
     html += field('systemPrompt', 'systemPrompt', {optional:true, type:'textarea', rows:2, hint:'调用方直传，显式优先'});
     html += field('skills', 'skills', {optional:true, placeholder:'JSON 数组，如 ["skill_a"]；或逗号分隔', hint:'用户显式技能，触发严格模式'});
     html += field('extensions', 'extensions', {optional:true, type:'textarea', rows:2, placeholder:'JSON 对象，如 {"k":"v"}', hint:'业务自由袋，需为 JSON 对象'});
@@ -1220,6 +332,7 @@ function renderForm(){
   if (scSel) scSel.onchange = () => {
     forms[state.ep].mockScenario = scSel.value;
     mockApplyScenarioFields(state.ep);
+    persistPageState({forms: forms});
     renderForm();
   };
   bindForm();
@@ -1231,6 +344,7 @@ function bindForm(){
     const ev = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
     el.addEventListener(ev, () => {
       forms[state.ep][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+      persistPageState({forms: forms});
       el.closest('.field')?.classList.remove('invalid');
       if (state.ep === 'feedback' && el.dataset.k === 'method'){ renderForm(); return; }
       renderCurl();
@@ -1252,8 +366,14 @@ function bindForm(){
 }
 
 function resetForm(){
-  if (state.ep === 'official') Object.assign(forms.official, {query: SAMPLE.query, sessionId: 'deploy-check-1', userId: 'ops', agentCode: 'lingxi', systemPrompt: '', skills: '', extensions: '', maxSteps:'', modelId:'', showThinking:'', thinking:'', historyMode:'', historyTurns:''});
-  if (state.ep === 'compat') Object.assign(forms.compat, {agentId: 'lingxi-guard', userId: 'ops', channel: 'handover', text: SAMPLE.query, extend: '{"max_rounds":3}'});
+  const seed = pageDefaults.forms && pageDefaults.forms[state.ep];
+  if (seed && (state.ep === 'official' || state.ep === 'compat')) {
+    const keep = ['mockSlow', 'mockError', 'mockScenario'];
+    const next = Object.assign({}, seed);
+    keep.forEach(k => { if (k in forms[state.ep]) next[k] = forms[state.ep][k]; });
+    Object.assign(forms[state.ep], next);
+    persistPageState({forms: forms});
+  }
   renderForm();
 }
 
@@ -2290,12 +1410,49 @@ function detectEnv(base){
   for (const [k, v] of Object.entries(ENVS)) if (v === base) return k;
   return 'custom';
 }
+const pageMemory = {view: 'debug'};
+const pageDefaults = {
+  forms: JSON.parse(JSON.stringify(forms)),
+  sample: {query: SAMPLE.query, officialTrace: SAMPLE.officialTrace},
+};
+const pageStateWrite = {pending: {}, timer: null};
+function persistPageState(patch){
+  Object.keys(patch).forEach(k => { pageStateWrite.pending[k] = patch[k]; });
+  clearTimeout(pageStateWrite.timer);
+  pageStateWrite.timer = setTimeout(flushPageState, 200);
+}
+function flushPageState(){
+  const body = JSON.parse(JSON.stringify(pageStateWrite.pending));
+  pageStateWrite.pending = {};
+  fetch('/__api__/state', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+async function loadPageState(){
+  const resp = await fetch('/__api__/state', {cache: 'no-store'});
+  if (!resp.ok) throw new Error('无法读取页面数据');
+  const data = await resp.json();
+  if (data.base) state.base = data.base;
+  state.env = data.env || detectEnv(state.base);
+  if (data.ep && ENDPOINTS.some(e => e.id === data.ep)) state.ep = data.ep;
+  if (data.view && PAGE_VIEWS[data.view]) pageMemory.view = data.view;
+  if (data.forms && typeof data.forms === 'object'){
+    Object.keys(forms).forEach(ep => {
+      if (data.forms[ep] && typeof data.forms[ep] === 'object') Object.assign(forms[ep], data.forms[ep]);
+    });
+  }
+  if (data.chat && typeof data.chat === 'object') Object.assign(chat.cfg, data.chat);
+  if (data.defaults && data.defaults.sample){
+    pageDefaults.sample = data.defaults.sample;
+    if (data.defaults.sample.query) SAMPLE.query = data.defaults.sample.query;
+    if (data.defaults.sample.officialTrace) SAMPLE.officialTrace = data.defaults.sample.officialTrace;
+  }
+  pageDefaults.forms = (data.defaults && data.defaults.forms) || null;
+}
 function initTop(){
-  try {
-    const saved = localStorage.getItem('reactcore.base');
-    if (saved) state.base = saved;
-  } catch(e){}
-  state.env = detectEnv(state.base);
+  state.env = state.env || detectEnv(state.base);
   $('#envSel').value = state.env;
   $('#baseInput').value = state.base;
   $('#envSel').onchange = e => {
@@ -2313,32 +1470,276 @@ function initTop(){
     renderCurl();
   };
 }
-function persistBase(){ try { localStorage.setItem('reactcore.base', state.base); } catch(e){} }
+function persistBase(){
+  persistPageState({base: state.base, env: state.env});
+  scheduleAgentCatalog();
+}
+
+const agentCatalog = {items: [], status: 'idle', error: '', seq: 0};
+function scheduleAgentCatalog(){
+  clearTimeout(scheduleAgentCatalog._t);
+  scheduleAgentCatalog._t = setTimeout(() => { loadAgentCatalog(); }, 400);
+}
+function agentRecords(json){
+  if (Array.isArray(json)) return json;
+  if (json && typeof json === 'object' && Array.isArray(json.agents)) return json.agents;
+  return null;
+}
+function agentItemsFrom(json){
+  const list = agentRecords(json);
+  if (!list) return null;
+  const items = [];
+  const seen = new Set();
+  list.forEach(item => {
+    let code = '';
+    let name = '';
+    if (typeof item === 'string') code = item.trim();
+    else if (item && typeof item === 'object'){
+      code = String(item.agentCode || item.code || '').trim();
+      name = String(item.name || item.displayName || item.display_name || '').trim();
+    }
+    if (!code || seen.has(code)) return;
+    seen.add(code);
+    items.push({code, name});
+  });
+  return items;
+}
+function agentOptionLabel(item){
+  if (item.missing) return item.code ? item.code + '（不在当前目录）' : '（无）';
+  if (item.name && item.name !== item.code) return item.name + ' · ' + item.code;
+  return item.code;
+}
+function agentOptionTags(selected){
+  const items = (agentCatalog.items || []).map(it => ({code: it.code, name: it.name}));
+  const seen = new Set(items.map(it => it.code));
+  if (selected && !seen.has(selected)) items.unshift({code: selected, name: '', missing: agentCatalog.status === 'ok'});
+  if (!items.length) items.push({code: selected || '', name: '', missing: true});
+  return items.map(it => `<option value="${esc(it.code)}"${it.code === selected ? ' selected' : ''}>${esc(agentOptionLabel(it))}</option>`).join('');
+}
+function agentSelectHtml(selected, attrs){
+  return `<select ${attrs}>${agentOptionTags(selected)}</select>`;
+}
+function agentCatalogHintText(){
+  if (agentCatalog.status === 'loading') return '正在请求 GET /internal/agents …';
+  if (agentCatalog.status === 'error') return '无法读取 agent 目录（' + agentCatalog.error + '）。下拉仍保留已保存的编码。';
+  if (agentCatalog.status === 'ok') return '选项来自 GET /internal/agents，提交值是编码。';
+  return '打开页面后从当前 BASE 的 GET /internal/agents 读取。';
+}
+function fillChatAgentSelect(){
+  const sel = $('#chatAgent');
+  if (!sel) return;
+  const selected = chat.cfg.agentCode || '';
+  sel.innerHTML = agentOptionTags(selected);
+  if ([...sel.options].some(o => o.value === selected)) sel.value = selected;
+  const hint = $('#chatAgentHint');
+  if (hint){
+    hint.textContent = agentCatalogHintText();
+    hint.classList.toggle('warn', agentCatalog.status === 'error');
+  }
+}
+function refreshAgentSelects(){
+  const debug = document.querySelector('#formBody select[data-k="agentCode"]');
+  if (debug){
+    const selected = (forms.official && forms.official.agentCode) || '';
+    debug.innerHTML = agentOptionTags(selected);
+    if ([...debug.options].some(o => o.value === selected)) debug.value = selected;
+  }
+  const hint = document.getElementById('agentCatalogHint');
+  if (hint){
+    hint.textContent = agentCatalogHintText();
+    hint.classList.toggle('warn', agentCatalog.status === 'error');
+  }
+  fillChatAgentSelect();
+}
+async function loadAgentCatalog(){
+  const seq = ++agentCatalog.seq;
+  agentCatalog.status = 'loading';
+  agentCatalog.error = '';
+  refreshAgentSelects();
+  try {
+    const {resp} = await proxyFetch('GET', '/internal/agents');
+    const text = await resp.text();
+    if (seq !== agentCatalog.seq) return;
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!resp.ok){
+      const msg = data && (data.message || data.error) ? String(data.message || data.error) : ('HTTP ' + resp.status);
+      agentCatalog.status = 'error';
+      agentCatalog.error = msg;
+      agentCatalog.items = [];
+    } else {
+      const items = agentItemsFrom(data);
+      if (!items){
+        agentCatalog.status = 'error';
+        agentCatalog.error = '响应里没有 agents 数组';
+        agentCatalog.items = [];
+      } else if (!items.length){
+        agentCatalog.status = 'error';
+        agentCatalog.error = '目录为空';
+        agentCatalog.items = [];
+      } else {
+        agentCatalog.status = 'ok';
+        agentCatalog.error = '';
+        agentCatalog.items = items;
+      }
+    }
+  } catch (e) {
+    if (seq !== agentCatalog.seq) return;
+    agentCatalog.status = 'error';
+    agentCatalog.error = e.message || '请求失败';
+    agentCatalog.items = [];
+  }
+  refreshAgentSelects();
+}
 
 function renderAll(){ renderEpList(); renderForm(); renderResp(); }
 
 /* =====================================================================
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
+const PAGE_VIEWS = {debug: 1, chat: 1, history: 1};
 function switchView(v){
-  if (v !== 'chat') v = 'debug';
+  if (!PAGE_VIEWS[v]) v = 'debug';
   document.body.dataset.view = v;
   $$('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  try { localStorage.setItem('reactcore.view', v); } catch(e){}
+  persistPageState({view: v});
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
+  if (v === 'history') historyLoad();
 }
 function initViewTabs(){
+  const refresh = document.getElementById('histRefresh');
+  if (refresh) refresh.onclick = () => historyLoad();
   $$('#viewTabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
     const h = location.hash.slice(1);
-    if (h === 'chat' || h === 'debug') switchView(h);
+    if (PAGE_VIEWS[h]) switchView(h);
   });
-  let v = 'debug';
-  try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
-  if (v !== 'chat') v = 'debug';
+  let v = pageMemory.view || 'debug';
+  if (!PAGE_VIEWS[v]) v = 'debug';
   const h = location.hash.slice(1);
-  if (h === 'chat' || h === 'debug') v = h;
+  if (PAGE_VIEWS[h]) v = h;
   switchView(v);
+}
+
+/* =====================================================================
+ * 对话历史：只读查看 data/history/history.sqlite
+ * ===================================================================== */
+const historyState = {selectedId: null, req: 0};
+function historyPre(text){
+  if (text === null || text === undefined) return '<pre class="hist-pre"></pre>';
+  const s = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+  return '<pre class="hist-pre">' + esc(s) + '</pre>';
+}
+function historyTable(headers, rows){
+  if (!rows.length) return '<div class="hist-empty">（无）</div>';
+  return '<table class="hist-table"><thead><tr>' + headers.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => '<td>' + (c == null ? '' : esc(String(c))) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table>';
+}
+function historyLoad(){
+  const req = ++historyState.req;
+  const list = $('#histList');
+  if (list) list.innerHTML = '<div class="hist-empty">正在读取…</div>';
+  fetch('/__api__/history', {cache: 'no-store'}).then(r => r.json()).then(data => {
+    if (req !== historyState.req) return;
+    historyState.index = data;
+    historyRenderList(data);
+    const items = data.conversations || [];
+    if (!items.length){ historyRenderEmpty(data); return; }
+    const still = items.some(c => c.id === historyState.selectedId);
+    historySelect(still ? historyState.selectedId : items[0].id);
+  }).catch(err => {
+    if (req !== historyState.req) return;
+    $('#histDetail').innerHTML = '<div class="hist-empty">读取失败：' + esc(err.message) + '。请通过 python3 server.py 打开本页。</div>';
+  });
+}
+function historyRenderEmpty(data){
+  const missing = !data || data.dbExists === false;
+  $('#histDetail').innerHTML = '<div class="hist-empty">' + (missing
+    ? '还没有对话历史。在「对话 / Chatbot」里完成一轮之后，记录会写入 <code>data/history/history.sqlite</code>。库文件还不存在时这里就是空的。'
+    : '库文件已在，还没有任何会话。去「对话 / Chatbot」发一轮后再刷新。') + '</div>';
+}
+function historyRenderList(data){
+  const items = (data && data.conversations) || [];
+  const list = $('#histList');
+  if (!items.length){
+    list.innerHTML = '<div class="hist-empty">' + (data && data.dbExists === false ? '库文件尚未创建' : '暂无会话') + '</div>';
+    return;
+  }
+  list.innerHTML = items.map(c => {
+    const title = c.session_id || c.id;
+    return '<button type="button" class="hist-item' + (c.id === historyState.selectedId ? ' active' : '') + '" data-hid="' + esc(c.id) + '">' +
+      '<div class="sid">' + esc(title) + '</div>' +
+      '<div class="meta">' + esc(String(c.turn_count || 0)) + ' 轮 · ' + esc(c.contract || '') + ' · ' + esc(c.agent_code || '') + '</div>' +
+      '</button>';
+  }).join('');
+  $$('#histList [data-hid]').forEach(b => b.onclick = () => historySelect(b.getAttribute('data-hid')));
+}
+function historySelect(id){
+  historyState.selectedId = id;
+  $$('#histList .hist-item').forEach(b => b.classList.toggle('active', b.getAttribute('data-hid') === id));
+  const req = ++historyState.req;
+  $('#histDetail').innerHTML = '<div class="hist-empty">正在读取这一次对话…</div>';
+  fetch('/__api__/history/' + encodeURIComponent(id), {cache: 'no-store'}).then(r => r.json().then(j => ({ok: r.ok, j}))).then(({ok, j}) => {
+    if (req !== historyState.req) return;
+    if (!ok || !j.conversation){
+      $('#histDetail').innerHTML = '<div class="hist-empty">' + esc((j && j.error) || '没有读到这次对话') + '</div>';
+      return;
+    }
+    historyRenderDetail(j.conversation);
+  }).catch(err => {
+    if (req !== historyState.req) return;
+    $('#histDetail').innerHTML = '<div class="hist-empty">读取失败：' + esc(err.message) + '</div>';
+  });
+}
+function historyRenderDetail(c){
+  const turns = c.turns || [];
+  let html = '<h2 style="margin:0 0 4px;font-size:16px">' + esc(c.session_id || '（无 sessionId）') + '</h2>';
+  html += '<div class="hist-kvs"><span>id <b>' + esc(c.id) + '</b></span>' +
+    '<span>契约 <b>' + esc(c.contract || '—') + '</b></span>' +
+    '<span>user <b>' + esc(c.user_id || '—') + '</b></span>' +
+    '<span>agent <b>' + esc(c.agent_code || '—') + '</b></span>' +
+    '<span>创建 <b>' + esc(c.created_at || '') + '</b></span></div>';
+  html += '<div class="hist-empty">按 turn_no 从早到晚。流式帧、消息、模型调用、工具调用和 rounds 都按 seq。</div>';
+  if (!turns.length) html += '<div class="hist-empty">这次对话还没有轮次。</div>';
+  turns.forEach(t => { html += historyTurnHtml(t); });
+  $('#histDetail').innerHTML = html;
+}
+function historyTurnHtml(t){
+  const events = t.stream_events || [];
+  const snaps = t.trace_snapshots || [];
+  let html = '<article class="hist-turn"><h3>轮 ' + esc(String(t.turn_no)) + ' · ' + esc(t.status || '—') + '</h3>';
+  html += '<div class="hist-kvs"><span>traceId <b>' + esc(t.trace_id || '—') + '</b></span>' +
+    '<span>historyMode <b>' + esc(t.history_mode || '—') + '</b></span>' +
+    '<span>HTTP <b>' + esc(t.http_status == null ? '—' : String(t.http_status)) + '</b></span>' +
+    '<span>耗时 <b>' + esc(t.elapsed_ms == null ? '—' : String(t.elapsed_ms) + ' ms') + '</b></span></div>';
+  html += '<div class="hist-q">' + esc(t.query || '（无 query）') + '</div>';
+  if (t.reply) html += '<div class="hist-reply">' + esc(t.reply) + '</div>';
+  html += '<div class="hist-block"><div class="hist-empty">流式帧 ' + events.length + ' 条，按 seq</div>' +
+    historyTable(['seq', 'event', 'received_at'], events.map(e => [e.seq, e.event_name || '', e.received_at || ''])) +
+    '<details><summary>帧原文</summary>' + events.map(e => '<div class="hist-empty">seq ' + esc(String(e.seq)) + '</div>' + historyPre(e.payload_json)).join('') + '</details></div>';
+  html += '<div class="hist-block"><div class="hist-empty">轨迹快照 ' + snaps.length + ' 条，按取得顺序</div>';
+  snaps.forEach(s => { html += historySnapshotHtml(s); });
+  html += '</div>';
+  if (t.request_json) html += '<details class="hist-block"><summary>请求原文</summary>' + historyPre(t.request_json) + '</details>';
+  html += '</article>';
+  return html;
+}
+function historySnapshotHtml(s){
+  const messages = s.messages || [];
+  const calls = s.model_calls || [];
+  const tools = s.tool_calls || [];
+  const rounds = s.session_rounds || [];
+  let html = '<details class="hist-block" open><summary>' + esc(s.source || '') + ' · HTTP ' + esc(s.http_status == null ? '—' : String(s.http_status)) + ' · ' + esc(s.fetched_at || '') + '</summary>';
+  html += '<div class="hist-empty">messages ' + messages.length + ' · model_call ' + calls.length + ' · tool_call ' + tools.length + ' · session_round ' + rounds.length + '</div>';
+  html += historyTable(['seq', 'role', 'tool_call_id'], messages.map(m => [m.seq, m.role || '', m.tool_call_id || '']));
+  if (messages.length) html += '<details><summary>message_json</summary>' + messages.map(m => '<div class="hist-empty">seq ' + esc(String(m.seq)) + '</div>' + historyPre(m.message_json)).join('') + '</details>';
+  html += historyTable(['seq', 'model', 'step'], calls.map(m => [m.seq, m.model || '', m.step == null ? '' : m.step]));
+  html += historyTable(['seq', 'tool', 'tool_call_id', 'success'], tools.map(m => [m.seq, m.tool || '', m.tool_call_id || '', m.success == null ? '' : m.success]));
+  html += historyTable(['seq', 'turn_no', 'trace_id'], rounds.map(m => [m.seq, m.turn_no == null ? '' : m.turn_no, m.trace_id || '']));
+  html += '<details><summary>响应原文</summary>' + historyPre(s.body) + '</details>';
+  html += '</details>';
+  return html;
 }
 
 /* =====================================================================
@@ -2480,18 +1881,56 @@ const chat = {
     mockError: false,
     mockScenario: '',
   },
-  msgs: [],          // {role:'user', text} | {role:'assistant', turn}
+  msgs: [],          // 当前选中对话。{role:'user', text} | {role:'assistant', turn}
+  threads: {},       // conversationId -> {msgs}
+  convs: [],
+  activeId: null,
+  streamingConvId: null,
+  hydrating: false,
   busy: false,
   current: null,     // 正在生成的 assistant turn
   turns: 0,
   stick: true,
   renderQueued: false,
 };
-try {
-  const saved = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
-  if (saved && typeof saved === 'object') Object.assign(chat.cfg, saved, {mockSlow:false, mockError:false, mockTrace404:false, mockTraceLate:false, mockTrace503:false, mockScenario:''});
-} catch(e){}
-function chatSaveCfg(){ try { localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg)); } catch(e){} }
+function chatSaveCfg(){
+  if (!chat.hydrating) persistPageState({chat: chat.cfg});
+  if (chat.hydrating || !chat.activeId) return;
+  clearTimeout(chat._saveTimer);
+  chat._saveTimer = setTimeout(() => { chatPersistActive(); }, 300);
+}
+function chatSettingsPayload(){
+  const c = chat.cfg;
+  return {
+    contract: c.contract, sessionId: c.sessionId, userId: c.userId, agentCode: c.agentCode,
+    channel: c.channel, systemPrompt: c.systemPrompt, skills: c.skills, extend: c.extend,
+    thinking: c.thinking, historyMode: c.historyMode, historyTurns: c.historyTurns,
+    maxSteps: c.maxSteps, modelId: c.modelId, showThinking: c.showThinking, traceFull: !!c.traceFull,
+  };
+}
+async function chatPersistActive(){
+  const id = chat.activeId;
+  if (!id || chat.hydrating) return;
+  const settings = chatSettingsPayload();
+  try {
+    const resp = await fetch('/__api__/history/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        sessionId: settings.sessionId,
+        userId: settings.userId,
+        agentCode: settings.agentCode,
+        contract: settings.contract,
+        env: state.env,
+        settings: settings,
+      }),
+    });
+    if (!resp.ok){
+      const j = await resp.json().catch(() => ({}));
+      if (resp.status === 400 && j.error) console.warn(j.error);
+    }
+  } catch (e) {}
+}
 
 /* =====================================================================
  * Chatbot：Markdown（内置、无远程脚本，先转义 HTML）
@@ -2704,17 +2143,33 @@ async function chatSend(){
   const input = $('#chatInput');
   const query = input.value.trim();
   if (!query) return;
+  if (!chat.activeId){
+    try { await chatCreateConversation(); }
+    catch(e){ alert('新建对话失败：' + e.message); return; }
+  }
+  await chatPersistActive();
   let req;
   try { req = chatBuildBody(query); }
   catch(e){ alert('对话设置有误：' + e.message); return; }
   input.value = ''; chatAutoSize();
+  const convId = chat.activeId;
+  if (!chat.threads[convId]) chat.threads[convId] = {msgs: chat.msgs, loaded: true};
+  const msgs = chat.threads[convId].msgs;
+  chat.msgs = msgs;
+  chat.threads[convId].live = true;
 
   const turn = chatNewTurn(chat.cfg.contract, query, req.body);
   turn.base = baseClean();
+  turn.conversationId = convId;
   turn.controller = new AbortController();
-  chat.msgs.push({role:'user', text: query});
-  chat.msgs.push({role:'assistant', turn});
-  chat.busy = true; chat.current = turn; chat.stick = true;
+  msgs.push({role:'user', text: query});
+  msgs.push({role:'assistant', turn});
+  chat.busy = true; chat.streamingConvId = convId; chat.current = turn; chat.stick = true;
+  const meta = chat.convs.find(c => c.id === convId);
+  if (meta){
+    if (!meta.first_query) meta.first_query = query;
+    meta.latest_status = null;
+  }
   chatRenderAll();
 
   let resp;
@@ -2784,7 +2239,16 @@ function chatFinishTurn(turn, phase){
   turn.phase = phase;
   turn.elapsed = performance.now() - turn.t0;
   for (const t of Object.values(turn.tools)) if (!t.done) t.interrupted = true;
-  if (chat.current === turn){ chat.busy = false; chat.current = null; }
+  if (chat.current === turn){ chat.busy = false; chat.current = null; chat.streamingConvId = null; }
+  if (turn.conversationId && chat.threads[turn.conversationId]){
+    chat.threads[turn.conversationId].live = false;
+    chat.threads[turn.conversationId].loaded = true;
+  }
+  const meta = chat.convs.find(c => c.id === turn.conversationId);
+  if (meta){
+    meta.latest_status = phase === 'done' ? 'success' : phase === 'stopped' ? 'stopped' : 'failure';
+    meta.turn_count = (chat.threads[turn.conversationId] && chat.threads[turn.conversationId].msgs || []).filter(m => m.role === 'user').length;
+  }
   chatRenderAll();
   if (document.body.dataset.view === 'chat') $('#chatInput').focus();
   // 先落盘拿到 sampleId，再查轨迹，便于轨迹到达后补写摘要
@@ -2796,8 +2260,17 @@ async function chatStop(){
   if (!turn || turn.stopRequested) return;
   turn.stopRequested = true;
   const tid = turn.traceId;
+  const convId = turn.conversationId || chat.streamingConvId || chat.activeId;
   turn.cancelInfo = {pending: true};
   chatRenderAll();
+  // 直接把这一轮写成 stopped。不能只等代理看见浏览器断开：
+  // 取消会让上游先结束，代理往往在断开之前就把无 done 帧记成 failure/incomplete。
+  if (convId){
+    try {
+      await fetch('/__api__/history/' + encodeURIComponent(convId) + '/stop', {method: 'POST'});
+    } catch (e) {}
+  }
+  try { turn.controller.abort(); } catch(e){}
   if (tid){
     try {
       const {resp} = await proxyFetch('POST', '/api/agent/chat/cancel', {body: JSON.stringify({traceId: tid}), headers: {'Content-Type':'application/json'}});
@@ -2807,8 +2280,7 @@ async function chatStop(){
   } else {
     turn.cancelInfo = {error: '尚未收到 traceId，只中止了浏览器读取'};
   }
-  try { turn.controller.abort(); } catch(e){}
-  // 若请求尚未返回，abort 会让 fetch 抛错，由 chatSend 收尾
+  chatRenderAll();
 }
 
 function chatCancelText(turn){
@@ -2820,15 +2292,185 @@ function chatCancelText(turn){
   return `取消接口返回 HTTP ${c.status}：${cancelMeaning(c.status)}`;
 }
 
-async function chatNewConversation(force){
-  if (chat.msgs.length && !force && !confirm('开始新对话？当前对话内容会清空，并生成新的 sessionId。')) return;
-  if (chat.current) await chatStop();
-  chat.msgs = [];
-  chat.cfg.sessionId = newSessionId();
-  chatSaveCfg();
-  $('#chatSessionId').value = chat.cfg.sessionId;
+async function chatCreateConversation(){
+  const sessionId = newSessionId();
+  chat.hydrating = true;
+  chat.cfg.sessionId = sessionId;
+  const sessionInput = $('#chatSessionId');
+  if (sessionInput) sessionInput.value = sessionId;
+  chat.hydrating = false;
+  const settings = chatSettingsPayload();
+  const resp = await fetch('/__api__/history', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      sessionId: settings.sessionId,
+      userId: settings.userId,
+      agentCode: settings.agentCode,
+      contract: settings.contract,
+      env: state.env,
+      settings: settings,
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok || !data.conversation) throw new Error((data && data.error) || '无法新建对话');
+  const conv = data.conversation;
+  conv.first_query = null;
+  conv.latest_status = null;
+  conv.turn_count = (conv.turns || []).length;
+  chat.convs = [conv].concat(chat.convs.filter(c => c.id !== conv.id));
+  if (!data.created){
+    delete chat.threads[conv.id];
+    await chatSelect(conv.id);
+    return conv;
+  }
+  chat.threads[conv.id] = {msgs: [], loaded: true};
+  chat.activeId = conv.id;
+  persistPageState({chat: chat.cfg});
+  chat.msgs = chat.threads[conv.id].msgs;
   chatRenderAll();
-  $('#chatInput').focus();
+  return conv;
+}
+async function chatNewConversation(){
+  try { await chatCreateConversation(); }
+  catch (e) { alert('新建对话失败：' + e.message); return; }
+  const input = $('#chatInput');
+  if (input) input.focus();
+}
+function chatStatusLabel(id, status){
+  if (chat.busy && chat.streamingConvId === id) return '生成中';
+  if (status === 'success') return '已完成';
+  if (status === 'failure') return '失败';
+  if (status === 'stopped') return '已停止';
+  return '新对话';
+}
+function chatRenderList(){
+  const box = $('#chatConvList');
+  if (!box) return;
+  const items = chat.convs || [];
+  if (!items.length){
+    box.innerHTML = '<div class="hist-empty">还没有对话。点「新对话」开始，记录会写入数据库。</div>';
+    return;
+  }
+  box.innerHTML = items.map(c => {
+    const title = (c.first_query && String(c.first_query).trim()) || '新对话';
+    const st = chatStatusLabel(c.id, c.latest_status);
+    const live = chat.busy && chat.streamingConvId === c.id;
+    return '<button type="button" class="chat-conv' + (c.id === chat.activeId ? ' active' : '') + '" data-cid="' + esc(c.id) + '">' +
+      '<div class="sid">' + esc(title) + '</div>' +
+      '<div class="meta' + (live ? ' live' : '') + '">' + esc(st) + ' · ' + esc(String(c.turn_count || 0)) + ' 轮</div>' +
+      '</button>';
+  }).join('');
+  $$('#chatConvList [data-cid]').forEach(b => b.onclick = () => chatSelect(b.getAttribute('data-cid')));
+}
+function chatApplyConversation(conv){
+  chat.hydrating = true;
+  let settings = null;
+  if (conv && conv.settings_json){
+    settings = typeof conv.settings_json === 'string' ? tryJson(conv.settings_json) : conv.settings_json;
+  }
+  if (settings && typeof settings === 'object'){
+    const keep = ['contract','sessionId','userId','agentCode','channel','systemPrompt','skills','extend','thinking','historyMode','historyTurns','maxSteps','modelId','showThinking','traceFull'];
+    keep.forEach(k => { if (settings[k] !== undefined && settings[k] !== null) chat.cfg[k] = settings[k]; });
+  }
+  if (conv){
+    if (conv.session_id) chat.cfg.sessionId = conv.session_id;
+    if (conv.user_id) chat.cfg.userId = conv.user_id;
+    if (conv.agent_code) chat.cfg.agentCode = conv.agent_code;
+    if (conv.contract) chat.cfg.contract = conv.contract;
+  }
+  chatFillForm();
+  chat.hydrating = false;
+}
+function chatRestoreTurn(record, contract){
+  const turn = chatNewTurn(contract || 'official', record.query || '', null);
+  const status = record.status;
+  turn.phase = status === 'stopped' ? 'stopped' : status === 'failure' ? 'error' : 'done';
+  if (status === 'stopped') turn.errorMsg = null;
+  turn.traceId = record.trace_id || '';
+  turn.httpStatus = record.http_status;
+  turn.elapsed = record.elapsed_ms || 0;
+  turn.conversationId = record.conversation_id;
+  const events = record.stream_events || [];
+  turn.frameCount = events.length;
+  const raw = events.map(e => e.payload_json || '').join('');
+  turn.raw = raw;
+  if (raw && typeof SseParser === 'function'){
+    const parser = new SseParser(f => {
+      if ((contract || 'official') === 'compat') chatOnCompatFrame(turn, f);
+      else chatOnOfficialFrame(turn, f);
+    });
+    parser.feed(raw);
+    parser.end();
+  }
+  if (record.reply != null){
+    turn.finalAnswer = String(record.reply);
+    turn.finalSource = (contract === 'compat') ? 'finish.data.data.readMessage' : 'done.answer';
+  }
+  if (status === 'stopped') turn.errorMsg = null;
+  else if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
+  const snaps = record.trace_snapshots || [];
+  const snap = [...snaps].reverse().find(s => s && s.source !== 'sft' && s.body && s.http_status >= 200 && s.http_status < 300);
+  if (snap){
+    const data = tryJson(snap.body);
+    if (data && typeof data === 'object' && !Array.isArray(data)){
+      turn.trace = {state: 'ok', status: snap.http_status, tries: 1, data: data, raw: snap.body};
+    }
+  }
+  return turn;
+}
+async function chatSelect(id){
+  if (!id) return;
+  chat.activeId = id;
+  const conv = chat.convs.find(c => c.id === id);
+  if (!chat.threads[id] || !chat.threads[id].loaded){
+    const resp = await fetch('/__api__/history/' + encodeURIComponent(id), {cache: 'no-store'});
+    const data = await resp.json();
+    if (!resp.ok || !data.conversation){
+      alert((data && data.error) || '无法打开这段对话');
+      return;
+    }
+    const full = data.conversation;
+    if (chat.threads[id] && chat.threads[id].live){
+      // 这段对话正在生成，保留内存里的消息，避免被尚未写完的库记录冲掉
+    } else {
+      const msgs = [];
+      (full.turns || []).forEach(record => {
+        if (!record) return;
+        msgs.push({role: 'user', text: record.query || ''});
+        msgs.push({role: 'assistant', turn: chatRestoreTurn(record, full.contract || chat.cfg.contract)});
+      });
+      chat.threads[id] = {msgs: msgs, loaded: true};
+    }
+    chatApplyConversation(full);
+    const idx = chat.convs.findIndex(c => c.id === id);
+    if (idx >= 0){
+      chat.convs[idx] = Object.assign({}, chat.convs[idx], {
+        session_id: full.session_id, user_id: full.user_id, agent_code: full.agent_code,
+        contract: full.contract, settings_json: full.settings_json,
+        turn_count: (full.turns || []).length || chat.convs[idx].turn_count,
+      });
+    }
+  } else if (conv) {
+    chatApplyConversation(conv);
+  }
+  chat.msgs = chat.threads[id].msgs;
+  chat.stick = true;
+  chatRenderAll();
+}
+async function chatBoot(){
+  try {
+    const resp = await fetch('/__api__/history', {cache: 'no-store'});
+    const data = await resp.json();
+    chat.convs = (data.conversations || []).slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  } catch (e) {
+    chat.convs = [];
+  }
+  if (!chat.convs.length){
+    try { await chatCreateConversation(); } catch (e) { chatRenderList(); }
+    return;
+  }
+  await chatSelect(chat.convs[0].id);
 }
 
 /* =====================================================================
@@ -2839,7 +2481,7 @@ function chatScheduleRender(){
   chat.renderQueued = true;
   setTimeout(() => { chat.renderQueued = false; chatRenderMsgs(); }, 50);
 }
-function chatRenderAll(){ chatRenderHead(); chatRenderSide(); chatRenderMsgs(); chatRenderComposer(); }
+function chatRenderAll(){ chatRenderHead(); chatRenderSide(); chatRenderList(); chatRenderMsgs(); chatRenderComposer(); }
 
 function chatRenderHead(){
   const c = chat.cfg.contract;
@@ -2868,13 +2510,15 @@ function chatRenderSide(){
     `<div class="r"><span>sessionId</span><span>${esc(c.sessionId || '（空）')}</span></div>` +
     `<div class="r"><span>已发送</span><span>${users} 轮</span></div>` +
     `<div class="r"><span>最近 traceId</span><span>${esc(last && last.turn.traceId || '—')}</span></div>` +
-    `<div class="r"><span>状态</span><span>${chat.busy ? '生成中…' : '空闲'}</span></div>`;
+    `<div class="r"><span>状态</span><span>${chat.busy && chat.streamingConvId === chat.activeId ? '生成中…' : (chat.busy ? '另一段对话生成中' : '空闲')}</span></div>`;
 }
 function chatRenderComposer(){
-  $('#chatStop').hidden = !chat.busy;
-  $('#chatSend').hidden = chat.busy;
-  $('#chatSend').disabled = chat.busy;
-  $('#chatComposerHint').textContent = chat.busy ? '正在生成…可点「停止生成」' : `本轮将使用 ${chat.cfg.contract === 'official' ? '正式契约' : '兼容契约'} · agent ${chat.cfg.agentCode}`;
+  const here = !!(chat.busy && chat.streamingConvId === chat.activeId);
+  $('#chatStop').hidden = !here;
+  $('#chatSend').hidden = here;
+  $('#chatSend').disabled = !!chat.busy;
+  $('#chatComposerHint').textContent = here ? '正在生成…可点「停止生成」'
+    : (chat.busy ? '另一段对话正在生成，完成前不能在这里发送' : `本轮将使用 ${chat.cfg.contract === 'official' ? '正式契约' : '兼容契约'} · agent ${chat.cfg.agentCode}`);
 }
 
 // 只有空白（换行、空格、零宽字符等）的答案分片不算「已开始回答」：后端在工具调用之间可能发出只有换行的 content 分片。
@@ -2925,9 +2569,8 @@ function chatThinkDisplayText(text){
   return s.trim();
 }
 function chatThinkHtml(turn, b, idx, streaming){
-  // 默认：流式中且回答尚未开始 → 展开；开始回答后 / 结束后 → 收起。用户手动操作优先。
-  const dflt = streaming && !chatTurnHasAnswerStarted(turn);
-  const open = chatFoldOpen(turn, b.key, dflt);
+  // 默认收起，流式过程中也不自动展开。用户手动展开后记在 turn.fold，重绘保持。
+  const open = chatFoldOpen(turn, b.key, false);
   const live = streaming && !chatTurnHasAnswerStarted(turn);
   const shown = chatThinkDisplayText(b.text);
   if (!shown && !live) return '';
@@ -3046,10 +2689,7 @@ function chatRenderMsgs(){
       const m = chat.msgs.find(x => x.role === 'assistant' && x.turn.id === turnEl.dataset.turn);
       if (!m) return;
       const turn = m.turn, key = d.dataset.fold;
-      const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
       let dflt = false;
-      if (key.startsWith('th')) dflt = streaming && !chatTurnHasAnswerStarted(turn);
-      if (key.startsWith('traceonly:')) dflt = true;
       if (key.startsWith('tc:')){
         const tcs = turn.trace && turn.trace.data ? (chatToolCallsList(turn.trace.data) || []) : [];
         const tc = tcs[+key.slice(3)];
@@ -3086,11 +2726,11 @@ function chatAutoSize(){ const t = $('#chatInput'); t.style.height = 'auto'; t.s
 /* =====================================================================
  * Chatbot：事件绑定
  * ===================================================================== */
-function initChat(){
+function chatFillForm(){
   const c = chat.cfg;
   $('#chatSessionId').value = c.sessionId;
   $('#chatUserId').value = c.userId;
-  $('#chatAgent').value = c.agentCode;
+  fillChatAgentSelect();
   $('#chatChannel').value = c.channel;
   $('#chatSystem').value = c.systemPrompt;
   $('#chatSkills').value = c.skills;
@@ -3102,7 +2742,11 @@ function initChat(){
   $('#chatModelId').value = c.modelId || '';
   $('#chatShowThinking').value = c.showThinking || '';
   $('#chatTraceFull').checked = !!c.traceFull;
-  const bind = (sel, key, ev = 'input') => { $(sel)['on' + ev] = e => { c[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; chatSaveCfg(); chatRenderSide(); chatRenderComposer(); }; };
+}
+function initChat(){
+  const c = chat.cfg;
+  chatFillForm();
+  const bind = (sel, key, ev = 'input') => { $(sel)['on' + ev] = e => { c[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; chatSaveCfg(); chatRenderSide(); chatRenderComposer(); chatRenderList(); }; };
   bind('#chatSessionId', 'sessionId');
   bind('#chatUserId', 'userId');
   bind('#chatAgent', 'agentCode', 'change');
@@ -3147,9 +2791,9 @@ function initChat(){
     chat.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   });
   // 环境切换时刷新 mock 选项与 BASE 显示
-  $('#envSel').addEventListener('change', () => { chatRenderHead(); chatRenderSide(); });
+  $('#envSel').addEventListener('change', () => { chatRenderHead(); chatRenderSide(); chatSaveCfg(); });
   $('#baseInput').addEventListener('input', () => { chatRenderHead(); chatRenderSide(); });
-  chatRenderAll();
+  chat._boot = chatBoot();
 }
 
 /* =====================================================================
@@ -3350,6 +2994,8 @@ function chatTraceFullHtml(turn){
  *  5) messages 中 role=tool：仅按 tool_call_id == 卡片 toolUseId 匹配；不按名称。
  *     若该卡片已有带结果字段的 toolCalls 条目，优先 toolCalls，不重复展示 messages 结果。
  *     否则用 messages[].content 作为执行结果。未匹配的 tool 消息显示为「仅轨迹」。
+ *     最后一条 role=user 之前的未匹配 tool 消息是历史轮带回的结果，对话区不重复展开；
+ *     最后一条 user 之后的仍显示（本轮工具结果，兼容契约可能只有这里）。完整消息链不裁。
  * ===================================================================== */
 /* 归一化：对象 / JSON 字符串 */
 function tcAsObject(v){
@@ -3552,6 +3198,13 @@ function tcSuccessBadge(tc){
   return '';
 }
 
+/* 有结果正文时收起，摘要仍可见。查询中 / 未命中 / 失败保持直接可见。 */
+function chatTraceHitDetails(turn, foldKey, summaryInner, bodyHtml){
+  const open = chatFoldOpen(turn, foldKey, false);
+  return '<details class="tool-trace hit" data-fold="' + esc(foldKey) + '"' + (open ? ' open' : '') + '>' +
+    '<summary class="tr-hd">' + summaryInner + '</summary>' +
+    '<div class="tr-body">' + bodyHtml + '</div></details>';
+}
 /* 流式工具卡片下方：对应的轨迹执行结果 / 状态 */
 function chatToolTraceHtml(turn, tool, match){
   const streaming = turn.phase === 'connecting' || turn.phase === 'streaming';
@@ -3577,22 +3230,45 @@ function chatToolTraceHtml(turn, tool, match){
     const idf0 = tcItemIdInfoWithKey(tc);
     const how = idf0 ? '按 ' + idf0.path + ' = ' + idf0.id + ' 匹配'
       : (tc.turn !== undefined && tool.step !== undefined ? '按工具名 + turn/step 匹配' : '按工具名、出现顺序匹配');
+    const foldKey = 'trhit:' + (tool.toolUseId || tool.key);
     if (tcItemHasResult(tc) || !hasMsg){
-      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span><span class="tr-how">' + esc(how) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key)) + '</div>';
+      html += chatTraceHitDetails(turn, foldKey,
+        '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span><span class="tr-how">' + esc(how) + '</span>' + tcSuccessBadge(tc),
+        chatTraceResultFieldsHtml(tc, turn, 'trfields:' + (tool.toolUseId ?? tool.key)));
     } else {
       const mi = match.msgByTool.get(tool);
       const msg = tr.data.messages[mi];
-      html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '（tool_call_id）</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配；toolCalls #' + (i + 1) + ' 无结果字段</span></div>' +
+      html += chatTraceHitDetails(turn, foldKey,
+        '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '（tool_call_id）</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配；toolCalls #' + (i + 1) + ' 无结果字段</span>',
         '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div>' +
-        '<details class="tr-rest" data-fold="' + esc('trfields:' + (tool.toolUseId ?? tool.key)) + '" ' + (chatFoldOpen(turn, 'trfields:' + (tool.toolUseId ?? tool.key), false) ? 'open' : '') + '><summary>对应 toolCalls #' + (i + 1) + ' 字段</summary>' + chatTraceResultFieldsHtml(tc, turn, null) + '</details></div>';
+        '<details class="tr-rest" data-fold="' + esc('trfields:' + (tool.toolUseId ?? tool.key)) + '" ' + (chatFoldOpen(turn, 'trfields:' + (tool.toolUseId ?? tool.key), false) ? 'open' : '') + '><summary>对应 toolCalls #' + (i + 1) + ' 字段</summary>' + chatTraceResultFieldsHtml(tc, turn, null) + '</details>');
     }
   } else if (hasMsg){
     const mi = match.msgByTool.get(tool);
     const msg = tr.data.messages[mi];
-    html += '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配</span>' + (msg.is_error === true ? '<span class="st bad">is_error: true</span>' : (msg.is_error === false ? '<span class="st ok">is_error: false</span>' : '')) + '</div>' +
-      '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div></div>';
+    html += chatTraceHitDetails(turn, 'trhit:' + (tool.toolUseId || tool.key),
+      '<span class="tr-t">轨迹执行结果</span><span class="tr-src">来自 messages #' + (mi + 1) + '</span><span class="tr-how">按 tool_call_id = ' + esc(String(msg.tool_call_id)) + ' 匹配</span>' + (msg.is_error === true ? '<span class="st bad">is_error: true</span>' : (msg.is_error === false ? '<span class="st ok">is_error: false</span>' : '')),
+      '<div class="tr-out"><div class="k">执行结果 · messages[].content</div>' + tcValueBlock(msg.content) + '</div>');
   }
   return html;
+}
+function chatLastUserMessageIndex(messages){
+  if (!Array.isArray(messages)) return -1;
+  let last = -1;
+  for (let i = 0; i < messages.length; i++){
+    const m = messages[i];
+    if (m && typeof m === 'object' && !Array.isArray(m) && m.role === 'user') last = i;
+  }
+  return last;
+}
+// 对话区只展开本轮未对应的 tool 消息：下标在最后一条 role=user 之后。
+// 之前的是 historyMode=full 重放的历史轮工具结果。没有 user 时无法划分，全部保留。
+function chatCurrentUnmatchedMsgs(turn, match){
+  const all = (match && match.unmatchedMsgs) ? match.unmatchedMsgs.slice() : [];
+  const msgs = turn && turn.trace && turn.trace.data && Array.isArray(turn.trace.data.messages) ? turn.trace.data.messages : [];
+  const lastUser = chatLastUserMessageIndex(msgs);
+  if (lastUser < 0) return all;
+  return all.filter(i => i > lastUser);
 }
 function chatUnmatchedTraceToolsHtml(turn, match){
   let html = '';
@@ -3602,7 +3278,7 @@ function chatUnmatchedTraceToolsHtml(turn, match){
       match.unmatched.map(i => {
         const tc = items[i];
         const key = 'traceonly:' + i;
-        const open = chatFoldOpen(turn, key, true);
+        const open = chatFoldOpen(turn, key, false);
         const name = tc && typeof tc === 'object' && !Array.isArray(tc) ? (tc.tool ?? (tc.__toolCallsKey !== undefined ? tc.__toolCallsKey : '（无 tool 字段）')) : '（非对象）';
         return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
           (tc && typeof tc === 'object' && tc.turn !== undefined ? '<span class="kv2">turn ' + esc(String(tc.turn)) + '</span>' : '') +
@@ -3610,13 +3286,14 @@ function chatUnmatchedTraceToolsHtml(turn, match){
           '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:only:' + i) + '</div></details>';
       }).join('');
   }
-  if (match.unmatchedMsgs && match.unmatchedMsgs.length){
+  const visibleMsgs = chatCurrentUnmatchedMsgs(turn, match);
+  if (visibleMsgs.length){
     const msgs = (turn.trace && turn.trace.data && turn.trace.data.messages) || [];
-    html += '<div class="trace-only-hd">轨迹 messages 中未对应到流式工具调用的 tool 消息（' + match.unmatchedMsgs.length + ' 条）</div>' +
-      match.unmatchedMsgs.map(i => {
+    html += '<div class="trace-only-hd">轨迹 messages 中未对应到流式工具调用的 tool 消息（' + visibleMsgs.length + ' 条）</div>' +
+      visibleMsgs.map(i => {
         const msg = msgs[i];
         const key = 'traceonly-msg:' + i;
-        const open = chatFoldOpen(turn, key, true);
+        const open = chatFoldOpen(turn, key, false);
         const name = (msg && msg.name) || (msg && msg.tool_call_id) || 'tool';
         return '<details class="tool-card trace-only" data-fold="' + esc(key) + '" ' + (open ? 'open' : '') + '><summary><span class="ico">🔧</span><span>工具调用</span><span class="nm">' + esc(String(name)) + '</span>' +
           (msg && msg.tool_call_id ? '<span class="kv2">tool_call_id ' + esc(String(msg.tool_call_id)) + '</span>' : '') +
@@ -3650,7 +3327,7 @@ function chatTraceHtml(turn){
     status = '轨迹已获取 · HTTP ' + tr.status +
       (n !== null ? ' · toolCalls ' + n + ' 条' + (n ? '（已对应到工具卡片 ' + m.matchedCount + ' 条' + (m.unmatched.length ? '，未对应 ' + m.unmatched.length + ' 条' : '') + '）' : '') : (Array.isArray(j.messages) ? '' : ' · 响应中没有 toolCalls')) +
       (nMsg ? ' · messages 工具结果已挂到卡片 ' + nMsg + ' 条' : '') +
-      ((m.unmatchedMsgs && m.unmatchedMsgs.length) ? ' · messages 未对应 ' + m.unmatchedMsgs.length + ' 条' : '') +
+      (chatCurrentUnmatchedMsgs(turn, m).length ? ' · messages 未对应 ' + chatCurrentUnmatchedMsgs(turn, m).length + ' 条' : '') +
       (j.tool_call_count !== undefined ? ' · tool_call_count ' + esc(String(j.tool_call_count)) : '') +
       (tr.tries > 1 ? ' · 第 ' + tr.tries + ' 次查询成功' : '');
     if (j.traceId && tid && String(j.traceId) !== String(tid))
@@ -3668,7 +3345,7 @@ function chatTraceHtml(turn){
 }
 
 /* =====================================================================
- * 样本沉淀：本机 /__api__/samples → data/samples.json
+ * 样本沉淀：本机 /__api__/samples → SQLite page_document
  * ===================================================================== */
 const samplesState = {
   items: [],
@@ -3996,7 +3673,7 @@ async function samplesLoad(keepSelection){
     samplesRenderStats(samplesState.stats);
     samplesRenderList();
     samplesRenderDetail();
-    if (hint) hint.textContent = '数据文件：data/samples.json';
+    if (hint) hint.textContent = '数据：data/history/history.sqlite';
   } catch (e) {
     if (hint) hint.textContent = '加载失败：' + e.message;
     samplesToast('加载样本失败：' + e.message);
@@ -4007,7 +3684,7 @@ async function samplesLoad(keepSelection){
 
 async function samplesDelete(id){
   if (!id) return;
-  if (!confirm('确认删除这条样本？删除后无法从页面恢复（已写入 data/samples.json 的记录会被移除）。')) return;
+  if (!confirm('确认删除这条样本？删除后无法从页面恢复（数据库里的这条记录会被移除）。')) return;
   try {
     const resp = await fetch('/__api__/samples/' + encodeURIComponent(id), {method: 'DELETE', cache: 'no-store'});
     const js = await resp.json().catch(() => null);
@@ -4070,7 +3747,7 @@ function initSamples(){
 
 
 /* =====================================================================
- * Case 池：本机 /__api__/cases → data/cases.json
+ * Case 池：本机 /__api__/cases → SQLite page_document
  * ===================================================================== */
 const CASE_CAT_LABELS = {
   '': '未分类',
@@ -4554,7 +4231,7 @@ async function casesLoad(keepSelection){
     casesRenderStats(casesState.stats);
     casesRenderList();
     casesRenderDetail();
-    if (hint) hint.textContent = '数据文件：data/cases.json';
+    if (hint) hint.textContent = '数据：data/history/history.sqlite';
   } catch (e) {
     if (hint) hint.textContent = '加载失败：' + e.message;
     casesToast('加载 Case 失败：' + e.message);
@@ -4598,7 +4275,7 @@ function initCases(){
 
 
 /* =====================================================================
- * 离线评测 / 回测：本机 /__api__/evals → data/evals.json
+ * 离线评测 / 回测：本机 /__api__/evals → SQLite page_document
  * ===================================================================== */
 const evalsState = {
   suites: [], runs: [], stats: null, selectedSuiteId: null, selectedRunId: null,
@@ -4696,7 +4373,7 @@ async function evalsLoad(){
     evalsState.stats = js.stats || null;
     if (!evalsState.suites.some(s => s.id === evalsState.selectedSuiteId)) evalsState.selectedSuiteId = evalsState.suites[0] ? evalsState.suites[0].id : null;
     evalsRender();
-    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/evals.json';
+    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/history/history.sqlite';
   } catch (e) { evalsToast('加载评测失败：' + e.message); }
   finally { evalsState.loading = false; }
 }
@@ -5341,7 +5018,7 @@ function monRender(){
   parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
   parts.push('<h3 style="margin:0">在线监控</h3>');
   parts.push('<button type="button" class="btn small" id="monRefresh">刷新</button>');
-  parts.push('<span class="hint">data/monitor.json · 样本来自 data/samples.json</span></div>');
+  parts.push('<span class="hint">data/history/history.sqlite</span></div>');
   parts.push('<p class="muted small" style="margin:0 0 8px">基于已沉淀样本做汇总与趋势；巡检用固定 Query 调用当前对话接口。告警仅本机记录不外发；AB/影子见「对比实验」标签。</p>');
   parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>样本汇总</h3>');
   parts.push('<div class="mon-stats">');
@@ -5632,7 +5309,7 @@ function initMonitor(){
 
 
 /* =====================================================================
- * 对比实验（AB / 影子）：本机 /__api__/experiments → data/experiments.json
+ * 对比实验（AB / 影子）：本机 /__api__/experiments → SQLite page_document
  * 调试页发起，不是网关分流
  * ===================================================================== */
 const EXP_NOTICE_HTML = '<div class="exp-notice"><b>说明</b>：接口文档没有 AB 分流或影子流量接口。这里是<strong>调试页发起的对比实验</strong>：'
@@ -5705,7 +5382,7 @@ function expRender(){
   parts.push('<div class="hd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">');
   parts.push('<h3 style="margin:0">对比实验</h3>');
   parts.push('<button type="button" class="btn small" id="expRefresh">刷新</button>');
-  parts.push('<span class="hint">data/experiments.json</span></div>');
+  parts.push('<span class="hint">data/history/history.sqlite</span></div>');
   parts.push(EXP_NOTICE_HTML);
   parts.push('<div class="mon-sec" style="border-top:none;padding-top:0;margin-top:0"><h3>发起实验</h3>');
   parts.push('<div class="mon-form">');
@@ -5967,15 +5644,20 @@ async function casesRefluxToSuite(caseIds, suiteId){
 }
 
 
-initTop();
-renderAll();
-initChat();
-initSamples();
-initCases();
-initEvals();
-initMonitor();
-initExperiments();
-initViewTabs();
-</script>
-</body>
-</html>
+async function bootApp(){
+  try { await loadPageState(); }
+  catch (e) { console.warn(e); }
+  initTop();
+  renderAll();
+  initChat();
+  if (chat._boot) await chat._boot;
+  initSamples();
+  initCases();
+  initEvals();
+  initMonitor();
+  initExperiments();
+  initViewTabs();
+  await loadAgentCatalog();
+  window.__pageReady = true;
+}
+bootApp();

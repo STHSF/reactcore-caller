@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReactCore 可视化调用 · 对话</title>
+<link rel="stylesheet" href="css/app.css">
+
+</head>
+<body data-view="debug">
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">RC</div>
+    <h1>ReactCore 可视化调用<small>znkf-agent-template · 填写参数 → 调用 → 实时查看响应</small></h1>
+  </div>
+  <div class="view-tabs" id="viewTabs" role="tablist">
+    <button type="button" data-view="debug" class="active">接口调试</button>
+    <button type="button" data-view="chat">对话 / Chatbot</button>
+    <button type="button" data-view="history">对话历史</button>
+  </div>
+  <div class="env">
+    <label for="envSel">环境</label>
+    <select id="envSel">
+      <option value="test">测试环境</option>
+      <option value="dev">本机 dev</option>
+      <option value="mock">本地 mock</option>
+      <option value="custom">自定义</option>
+    </select>
+    <label for="baseInput">BASE</label>
+    <input id="baseInput" type="text" spellcheck="false" placeholder="http://host:port/prefix">
+  </div>
+  <div class="proxy-note">浏览器只请求本机页面服务（同源），由 <b>server.py</b> 转发到 BASE，<b>无需后端开 CORS</b>；代理只监听 127.0.0.1，转发时不走系统 http_proxy。</div>
+  <a class="page-link" href="eval.html">Agent 评测</a>
+</header>
+
+<main class="layout">
+  <!-- 左：接口一览 -->
+  <nav class="card">
+    <h2>接口一览</h2>
+    <ul class="ep-list" id="epList"></ul>
+    <div class="side-help">SSE 接口：HTTP 200 只表示流已建立，业务仍可能失败；最终答案以 <code>done.answer</code> / <code>finish</code> 信封为准。预览的 <code>system</code> 已含 reminders，不要再拼一次。状态码：400 入参非法，404 未命中或端点未注册，406 Not Acceptable，503 依赖未就绪，429 限流（看 Retry-After，不要无条件重试业务 POST）。<code>health</code> / <code>list</code> / <code>info</code> 是模板工程入口，不属于本内核。</div>
+  </nav>
+
+  <!-- 中：请求表单 -->
+  <section class="card" id="formCard">
+    <div class="form-head">
+      <div class="t" id="formTitle"></div>
+      <div class="p" id="formPath"></div>
+      <div class="d" id="formDesc"></div>
+    </div>
+    <div class="form-body" id="formBody"></div>
+    <div class="actions" id="formActions"></div>
+    <div class="curl">
+      <div class="hd"><span>等效 curl（直连 BASE，已加 <code>--noproxy '*'</code>）</span><button class="btn small" id="copyCurl">复制</button></div>
+      <pre id="curlBox"></pre>
+    </div>
+  </section>
+
+  <!-- 右：响应 -->
+  <section class="card resp-col" id="respCard">
+    <div class="resp-status" id="respStatus"></div>
+    <div class="resp-body" id="respBody"></div>
+  </section>
+</main>
+
+<main class="chat-layout" id="chatView">
+  <aside class="card chat-list">
+    <div class="hist-head"><span class="t">对话</span><span class="sp"></span><button type="button" class="btn small" id="chatNew">＋ 新对话</button></div>
+    <div class="hist-list" id="chatConvList"></div>
+  </aside>
+  <section class="card chat-col">
+    <div class="chat-head">
+      <span class="t">灵犀对话</span>
+      <span class="pill" id="chatContractPill"></span>
+      <span class="meta" id="chatBaseMeta"></span>
+      <span class="sp"></span>
+    </div>
+    <div class="chat-msgs" id="chatMsgs"></div>
+    <div class="composer">
+      <div class="composer-box">
+        <textarea id="chatInput" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+        <button type="button" class="stop" id="chatStop" hidden>■ 停止生成</button>
+        <button type="button" class="send" id="chatSend">发送</button>
+      </div>
+      <div class="composer-hint"><span id="chatComposerHint"></span><span>「停止生成」调用 POST /api/agent/chat/cancel（204 仅表示已接受取消）</span></div>
+    </div>
+  </section>
+<aside class="chat-side">
+    <div class="card chat-settings" id="chatSettings">
+      <div class="chat-side-hd" id="chatSettingsHd"><span>对话设置</span><span class="chev">▾</span></div>
+      <div class="chat-side-body">
+        <div class="field">
+          <label>接口契约</label>
+          <div class="seg" id="chatContract">
+            <button type="button" data-c="official">正式契约</button>
+            <button type="button" data-c="compat">兼容契约</button>
+          </div>
+          <div class="seg-hint" id="chatContractHint"></div>
+        </div>
+        <div class="field">
+          <label><span class="k">sessionId</span><span class="opt">多轮会话，整段对话保持不变</span></label>
+          <div class="inline"><input type="text" id="chatSessionId" spellcheck="false"><button type="button" class="btn small" id="chatRegenSession" title="生成新的 sessionId">换一个</button></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label><span class="k">userId</span></label><input type="text" id="chatUserId" spellcheck="false"></div>
+          <div class="field"><label id="chatAgentLabel"><span class="k">agentCode</span></label>
+            <select id="chatAgent"></select>
+            <div class="hint" id="chatAgentHint"></div>
+          </div>
+        </div>
+        <div class="field" id="chatChannelField"><label><span class="k">channel</span><span class="opt">兼容契约</span></label><input type="text" id="chatChannel" spellcheck="false"></div>
+        <div class="field"><label><span class="k">systemPrompt</span><span class="opt">可选，显式优先</span></label><textarea id="chatSystem" rows="2" placeholder="留空则使用 agent 配置的系统提示词"></textarea></div>
+        <div class="field"><label><span class="k">skills</span><span class="opt">可选，逗号分隔或 JSON 数组</span></label><input type="text" id="chatSkills" spellcheck="false" placeholder="例如 skill_a, skill_b"></div>
+        <details class="field" id="chatProfileBox">
+          <summary style="cursor:pointer;font-weight:600">profile 执行参数（留空则不传）</summary>
+          <div class="hint" id="chatProfileHint"></div>
+          <div class="field"><label><span class="k">thinking</span><span class="opt">思考档位</span></label>
+            <select id="chatThinking">
+              <option value="">不传（默认档）</option>
+              <option value="off">off 关思考</option>
+              <option value="low">low 精简思考</option>
+              <option value="medium">medium</option>
+              <option value="high">high 仅提示词加深</option>
+            </select>
+          </div>
+          <div class="field"><label><span class="k">historyMode</span><span class="opt">跨轮历史形态</span></label>
+            <select id="chatHistoryMode">
+              <option value="">不传（跟随渠道 / agent / 全局）</option>
+              <option value="pairs">pairs 只回放问答对</option>
+              <option value="full">full 重发完整消息链</option>
+            </select>
+          </div>
+          <div class="row2">
+            <div class="field"><label><span class="k">historyTurns</span><span class="opt">整数，留空不传</span></label><input type="text" id="chatHistoryTurns" spellcheck="false" placeholder="0 = 本轮不加载历史"></div>
+            <div class="field"><label><span class="k">maxSteps</span><span class="opt">留空不传</span></label><input type="text" id="chatMaxSteps" spellcheck="false" placeholder="显式 0 才是直答"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label><span class="k">modelId</span><span class="opt">可选</span></label><input type="text" id="chatModelId" spellcheck="false" placeholder="留空不传"></div>
+            <div class="field"><label><span class="k">showThinking</span><span class="opt">文档未给取值</span></label>
+              <select id="chatShowThinking">
+                <option value="">不传</option>
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+            </div>
+          </div>
+        </details>
+        <div class="field" id="chatExtendField"><label><span class="k">extend</span><span class="opt">兼容契约，JSON 对象</span></label><textarea id="chatExtend" rows="2" spellcheck="false"></textarea></div>
+        <label class="mock-scn" id="chatTraceFullField"><input type="checkbox" id="chatTraceFull"> 查询轨迹时附带 full=true（微调视图 rounds[]）</label>
+        <div class="chat-mock" id="chatMockOpts" hidden>
+          <div>本地 mock 演示选项</div>
+          <label class="mock-scn" for="chatMockScenario">调试场景</label>
+          <select id="chatMockScenario"></select>
+          <div class="hint muted small" id="chatMockScenarioHint"></div>
+          <label><input type="checkbox" id="chatMockSlow"> 慢速回放（便于点「停止生成」）</label>
+          <label><input type="checkbox" id="chatMockError"> 正式契约最后一帧改为 error</label>
+          <label><input type="checkbox" id="chatMockTrace404"> 轨迹查询总是返回 404</label>
+          <label><input type="checkbox" id="chatMockTraceLate"> 轨迹前 2 次查询 404（模拟落库延迟）</label>
+          <label><input type="checkbox" id="chatMockTrace503"> 轨迹查询返回 503（未配置数据源）</label>
+        </div>
+        <div class="hint muted small" id="chatSettingsNote" style="margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>当前会话</h2>
+      <div class="chat-side-body sess-info" id="chatSessInfo"></div>
+    </div>
+
+    <details class="card chat-legend-card">
+      <summary>展示说明</summary>
+      <div class="chat-side-body chat-legend">
+        <b>思考</b>：正式契约 <code>thinking</code> 帧 / 兼容契约 <code>thinking:</code> 前缀。默认收起，可手动展开。<br>
+        <b>工具调用</b>：<code>tool_start</code> / <code>tool_end</code> 按 <code>toolUseId</code> 配对，显示状态与耗时。<br>
+        <b>最终输出</b>：正式契约取 <code>done</code> 帧的 <code>answer</code>；兼容契约取 <code>finish:</code> 信封的 <code>data.data.readMessage</code>。<code>content</code> / 裸文本分片只用于流式展示。<br>
+        <b>轨迹 toolCalls</b>：每轮结束后按本轮 traceId 调 <code>GET /api/agent/trace/{traceId}</code>，展示轨迹里的 <code>toolCalls</code>；404 会间隔重试，最多 3 次。勾选 full=true 时响应会多 <code>rounds[]</code>。<code>refer</code> / <code>referList</code>、<code>profile.historyMode</code> 有则展示。契约已删除 <code>messagesFull</code>。
+      </div>
+    </details>
+  </aside>
+
+  </main>
+
+<main class="history-layout" id="historyView">
+  <aside class="card hist-side">
+    <div class="hist-head"><span class="t">会话</span><span class="sp"></span><button type="button" class="btn small" id="histRefresh">刷新</button></div>
+    <div class="hist-list" id="histList"></div>
+  </aside>
+  <section class="card hist-main" id="histDetail">
+    <div class="hist-empty">打开后从本机 SQLite 读取对话历史。</div>
+  </section>
+</main>
+<div class="samp-toast" id="sampToast"></div>
+
+<script src="js/app.js"></script>
+
+</body>
+</html>

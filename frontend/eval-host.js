@@ -15,14 +15,6 @@ const chat = {
   },
   turns: 0,
 };
-try {
-  const savedBase = localStorage.getItem('reactcore.base');
-  if (savedBase) state.base = savedBase;
-  const savedChat = JSON.parse(localStorage.getItem('reactcore.chat.cfg') || 'null');
-  if (savedChat && typeof savedChat === 'object') {
-    Object.assign(chat.cfg, savedChat, {mockSlow:false, mockError:false, mockScenario:''});
-  }
-} catch (e) {}
 function detectEnv(base){
   for (const k of Object.keys(ENVS)) if (ENVS[k] === base) return k;
   return 'custom';
@@ -46,8 +38,23 @@ function switchView(v){
     b.classList.toggle('active', b.dataset.view === v);
   });
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+  persistEvalState({evalView: v});
   if (v !== 'online' && typeof evalClearTimer === 'function') evalClearTimer();
   if (typeof evalOnView === 'function') evalOnView();
+}
+function persistEvalState(patch){
+  fetch('/__api__/state', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(patch),
+  }).catch(function(){});
+}
+function applyEvalState(data){
+  if (!data || typeof data !== 'object') return;
+  if (data.base) state.base = data.base;
+  state.env = data.env || detectEnv(state.base);
+  if (data.chat && typeof data.chat === 'object') Object.assign(chat.cfg, data.chat);
+  state._evalView = data.evalView || 'overview';
 }
 function evalHostSyncFromBar(){
   const base = document.getElementById('evalBase');
@@ -57,15 +64,17 @@ function evalHostSyncFromBar(){
   if (contract) chat.cfg.contract = contract.value || 'official';
   if (agent && agent.value.trim()) chat.cfg.agentCode = agent.value.trim();
   state.env = detectEnv(state.base);
-  try {
-    localStorage.setItem('reactcore.base', state.base);
-    localStorage.setItem('reactcore.chat.cfg', JSON.stringify(chat.cfg));
-  } catch (e) {}
+  persistEvalState({
+    base: state.base,
+    env: state.env,
+    chat: {contract: chat.cfg.contract, agentCode: chat.cfg.agentCode},
+  });
 }
 function evalHostInit(){
   const h = location.hash.slice(1);
   const alias = {samples:'observe', evals:'offline', monitor:'online', experiments:'online'};
   let v = alias[h] || h;
+  if (EVAL_PAGE_VIEWS.indexOf(v) < 0) v = state._evalView || 'overview';
   if (EVAL_PAGE_VIEWS.indexOf(v) < 0) v = 'overview';
   document.body.dataset.view = v;
   document.querySelectorAll('#evalTabs button').forEach(function(b){
@@ -705,4 +714,10 @@ async function casesApplyAutoSuggest(c, opts){
   return js.case || Object.assign({}, c, patch);
 }
 
-evalHostInit();
+window.pageStateReady = fetch('/__api__/state', {cache: 'no-store'})
+  .then(function(r){ return r.ok ? r.json() : {}; })
+  .catch(function(){ return {}; })
+  .then(function(data){
+    applyEvalState(data);
+    evalHostInit();
+  });
