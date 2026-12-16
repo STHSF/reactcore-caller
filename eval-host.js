@@ -1,5 +1,5 @@
 'use strict';
-/* 评测页运行时：回放、轨迹代理、以及评测脚本要用到的少量对话解析。不包含调用页界面。 */
+/* 评测页运行时：对话回放、轨迹代理、规则判定、监控汇总。界面在 eval-ui.js。不包含调用页。 */
 const ENVS = {
   test: 'http://10.187.144.41:9090/znkf-reactcore',
   dev:  'http://127.0.0.1:9911',
@@ -428,102 +428,6 @@ function evalsJudge(item, result){
   return { verdict, verdictReason, rubricResults };
 }
 function evalsVerdictLabel(v){ if (v==='pass') return '通过'; if (v==='fail') return '失败'; return '无法判定'; }
-
-async function evalsApi(path, opts){
-  opts = opts || {};
-  const resp = await fetch('/__api__/evals' + path, Object.assign({ cache: 'no-store' }, opts));
-  const js = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error((js && js.error) || ('HTTP ' + resp.status));
-  return js;
-}
-
-async function evalsLoad(){
-  if (evalsState.loading) return; evalsState.loading = true;
-  try {
-    const js = await evalsApi('');
-    evalsState.suites = Array.isArray(js.suites) ? js.suites : [];
-    evalsState.runs = Array.isArray(js.runs) ? js.runs : [];
-    evalsState.stats = js.stats || null;
-    if (!evalsState.suites.some(s => s.id === evalsState.selectedSuiteId)) evalsState.selectedSuiteId = evalsState.suites[0] ? evalsState.suites[0].id : null;
-    evalsRender();
-    const hint = document.getElementById('evalSideHint'); if (hint) hint.textContent = 'data/evals.json';
-  } catch (e) { evalsToast('加载评测失败：' + e.message); }
-  finally { evalsState.loading = false; }
-}
-function evalsSelectedSuite(){ return evalsState.suites.find(s => s.id === evalsState.selectedSuiteId) || null; }
-
-function evalsRenderSuiteList(){
-  const ul = document.getElementById('evalSuiteList'); if (!ul) return;
-  if (!evalsState.suites.length){ ul.innerHTML = '<li class="samp-empty" style="border:none;cursor:default;background:transparent">暂无评测集，点上方新建。</li>'; return; }
-  ul.innerHTML = evalsState.suites.map(s => {
-    const active = s.id === evalsState.selectedSuiteId ? ' active' : '';
-    const n = (s.items || []).length;
-    return '<li class="' + active + '" data-suite="' + esc(s.id) + '"><div class="nm">' + esc(s.name || '') + '</div><div class="meta">' + n + ' 条 · ' + esc(s.updatedAt || s.createdAt || '') + '</div></li>';
-  }).join('');
-}
-function evalsParseToolsInput(s){
-  if (!s || !String(s).trim()) return [];
-  return String(s).split(/[,，\s]+/).map(x => x.trim()).filter(Boolean);
-}
-
-async function evalsCreateSuite(){
-  const name = prompt('评测集名称', '默认评测集');
-  if (!name || !name.trim()) return;
-  try {
-    const js = await evalsApi('/suites', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name: name.trim(), items: [] }) });
-    evalsState.selectedSuiteId = js.suite && js.suite.id;
-    evalsToast('已创建评测集');
-    await evalsLoad();
-  } catch (e) { evalsToast('创建失败：' + e.message); }
-}
-
-async function evalsAddItem(payload){
-  const suite = evalsSelectedSuite();
-  if (!suite) throw new Error('请先选择评测集');
-  const js = await evalsApi('/suites/' + encodeURIComponent(suite.id) + '/items', {
-    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
-  });
-  return js;
-}
-
-async function evalsAddFromSample(sample){
-  if (!sample) throw new Error('样本无效');
-  if (!evalsSelectedSuite()) {
-    await evalsLoad();
-    if (!evalsSelectedSuite()) await evalsCreateSuite();
-  }
-  const tools = (sample.tools || []).map(t => t.tool).filter(Boolean);
-  const payload = {
-    query: sample.query || '',
-    expectNote: '来自样本 ' + (sample.id || ''),
-    expectContains: '',
-    expectTools: tools.slice(0, 3),
-    expectNotFail: sample.status === 'success',
-    source: 'sample',
-    sourceId: sample.id || '',
-  };
-  await evalsAddItem(payload);
-  evalsToast('已加入评测集');
-  await evalsLoad();
-}
-
-async function evalsAddFromCase(c){
-  if (!c) throw new Error('Case 无效');
-  const snap = c.snapshot || {};
-  if (!evalsSelectedSuite()) { await evalsLoad(); if (!evalsSelectedSuite()) await evalsCreateSuite(); }
-  const tools = (snap.tools || []).map(t => t.tool).filter(Boolean);
-  await evalsAddItem({
-    query: snap.query || '',
-    expectNote: (c.reason || c.note || ('来自 Case ' + (c.id || ''))),
-    expectContains: '',
-    expectTools: tools.slice(0, 3),
-    expectNotFail: true,
-    source: 'case',
-    sourceId: c.id || '',
-  });
-  evalsToast('已从 Case 加入评测集');
-  await evalsLoad();
-}
 
 async function evalsReplayOne(item, versionMeta){
   const query = item.query || '';
