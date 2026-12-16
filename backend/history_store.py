@@ -520,12 +520,20 @@ class ProxyCapture:
             conn = _db()
             _begin_transaction(conn)
             try:
+                # 用户已明确停止时，后到的 failure/incomplete 不能把 stopped 盖掉。
+                # success 和真正的失败原因仍然可以写入。
                 conn.execute(
                     """UPDATE turn SET
                          trace_id = COALESCE(?, trace_id),
                          reply = ?,
-                         status = ?,
-                         end_reason = ?,
+                         status = CASE
+                           WHEN status = 'stopped' AND ? = 'failure' AND ? = 'incomplete' THEN status
+                           ELSE ?
+                         END,
+                         end_reason = CASE
+                           WHEN status = 'stopped' AND ? = 'failure' AND ? = 'incomplete' THEN end_reason
+                           ELSE ?
+                         END,
                          http_status = ?,
                          elapsed_ms = ?,
                          ended_at = ?,
@@ -535,6 +543,10 @@ class ProxyCapture:
                         self.trace_id,
                         summary.get("reply"),
                         status,
+                        end_reason,
+                        status,
+                        status,
+                        end_reason,
                         end_reason,
                         http_status,
                         elapsed_ms,
@@ -983,6 +995,56 @@ def read_conversation(conversation_id):
             turn["trace_snapshots"] = snapshots
         conversation["turns"] = turns
     return conversation
+
+
+def mark_latest_turn_stopped(conversation_id):
+    """把这段对话里尚未正常结束的最新一轮记成 stopped。
+
+    只改空状态，或代理抢先写成的 failure/incomplete。
+    success 和带真实失败原因的 failure 保持不变。
+    """
+    if not conversation_id or not os.path.isfile(HISTORY_DB):
+        return None
+    now = _now_iso()
+    with _lock:
+        conn = _db()
+        _begin_transaction(conn)
+        try:
+            row = conn.execute(
+                """SELECT id, status, end_reason FROM turn
+                    WHERE conversation_id = ?
+                    ORDER BY turn_no DESC
+                    LIMIT 1""",
+                (conversation_id,),
+            ).fetchone()
+            if row is None:
+                conn.execute("COMMIT")
+                return None
+            status = row["status"]
+            reason = row["end_reason"]
+            can_mark = (
+                status is None or status == ""
+                or (status == "failure" and (reason is None or reason == "incomplete"))
+            )
+            if can_mark:
+                conn.execute(
+                    """UPDATE turn
+                          SET status = 'stopped',
+                              end_reason = 'cancelled',
+                              ended_at = COALESCE(ended_at, ?),
+                              saved_at = ?
+                        WHERE id = ?""",
+                    (now, now, row["id"]),
+                )
+            conn.execute("COMMIT")
+        except Exception:
+            _rollback(conn)
+            raise
+    return {
+        "id": row["id"],
+        "updated": can_mark,
+        "status": "stopped" if can_mark else status,
+    }
 
 
 def _settings_text(settings):

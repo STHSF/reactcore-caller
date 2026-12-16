@@ -2100,9 +2100,16 @@ async function chatStop(){
   if (!turn || turn.stopRequested) return;
   turn.stopRequested = true;
   const tid = turn.traceId;
+  const convId = turn.conversationId || chat.streamingConvId || chat.activeId;
   turn.cancelInfo = {pending: true};
   chatRenderAll();
-  // 先断开本页读取，代理才能把这一轮记成 stopped。取消请求放在后面，避免上游先正常结束、被记成 incomplete。
+  // 直接把这一轮写成 stopped。不能只等代理看见浏览器断开：
+  // 取消会让上游先结束，代理往往在断开之前就把无 done 帧记成 failure/incomplete。
+  if (convId){
+    try {
+      await fetch('/__api__/history/' + encodeURIComponent(convId) + '/stop', {method: 'POST'});
+    } catch (e) {}
+  }
   try { turn.controller.abort(); } catch(e){}
   if (tid){
     try {
@@ -2239,7 +2246,8 @@ function chatRestoreTurn(record, contract){
     turn.finalAnswer = String(record.reply);
     turn.finalSource = (contract === 'compat') ? 'finish.data.data.readMessage' : 'done.answer';
   }
-  if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
+  if (status === 'stopped') turn.errorMsg = null;
+  else if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
   const snaps = record.trace_snapshots || [];
   const snap = [...snaps].reverse().find(s => s && s.source !== 'sft' && s.body && s.http_status >= 200 && s.http_status < 300);
   if (snap){

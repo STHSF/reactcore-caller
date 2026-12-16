@@ -2030,6 +2030,14 @@ class Handler(BaseHTTPRequestHandler):
             if not path.startswith(prefix):
                 return self._json(404, {"error": "not found"})
             conversation_id = unquote(path[len(prefix):]).strip("/")
+            if conversation_id.endswith("/stop") and self.command == "POST":
+                conversation_id = conversation_id[: -len("/stop")].strip("/")
+                if not conversation_id or "/" in conversation_id:
+                    return self._json(404, {"error": "not found"})
+                marked = history_store.mark_latest_turn_stopped(conversation_id)
+                if marked is None:
+                    return self._json(404, {"error": "会话不存在或还没有轮次"})
+                return self._json(200, {"ok": True, "turn": marked})
             if not conversation_id or "/" in conversation_id:
                 return self._json(404, {"error": "not found"})
             if self.command == "PATCH":
