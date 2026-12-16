@@ -719,6 +719,36 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
 .exp-item .meta{font-size:12px;color:var(--muted)}
 .mon-alert-list{display:grid;gap:8px;margin-top:8px}
 
+/* ======================= 对话历史（只读 SQLite） ======================= */
+.history-layout{display:none}
+body[data-view="history"] .layout,
+body[data-view="history"] .chat-layout{display:none}
+body[data-view="history"] .history-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;padding:14px;align-items:start}
+@media (max-width:900px){body[data-view="history"] .history-layout{grid-template-columns:1fr}}
+.hist-side,.hist-main{min-width:0}
+.hist-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line2)}
+.hist-head .t{font-weight:650}
+.hist-head .sp{flex:1}
+.hist-list{display:flex;flex-direction:column;gap:6px;padding:10px;max-height:calc(100vh - 120px);overflow:auto}
+.hist-item{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit}
+.hist-item.active{border-color:#c7d4ff;background:var(--brand-bg)}
+.hist-item .sid{font-family:var(--mono);font-size:12px;word-break:break-all}
+.hist-item .meta{font-size:12px;color:var(--muted);margin-top:3px}
+.hist-main{padding:14px 16px;max-height:calc(100vh - 88px);overflow:auto}
+.hist-empty{color:var(--muted);font-size:13px;line-height:1.6;padding:8px 2px}
+.hist-kvs{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12.5px;color:var(--muted);margin:6px 0 10px}
+.hist-kvs b{color:var(--text);font-weight:600}
+.hist-turn{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:#fff}
+.hist-turn h3{margin:0 0 6px;font-size:14px}
+.hist-q{font-weight:600;margin:4px 0}
+.hist-reply{white-space:pre-wrap;word-break:break-word;font-size:13px}
+.hist-table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.hist-table th,.hist-table td{border-bottom:1px solid var(--line2);text-align:left;padding:4px 6px;vertical-align:top}
+.hist-table th{color:var(--muted);font-weight:600}
+.hist-pre{white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;background:#f8fafc;border:1px solid var(--line2);border-radius:6px;padding:8px;font-family:var(--mono);font-size:12px;margin:6px 0}
+.hist-block{margin:8px 0}
+.hist-block > summary{cursor:pointer;font-weight:600;font-size:12.5px;color:#334155}
+
 </style>
 </head>
 <body data-view="debug">
@@ -730,6 +760,7 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
   <div class="view-tabs" id="viewTabs" role="tablist">
     <button type="button" data-view="debug" class="active">接口调试</button>
     <button type="button" data-view="chat">对话 / Chatbot</button>
+    <button type="button" data-view="history">对话历史</button>
   </div>
   <div class="env">
     <label for="envSel">环境</label>
@@ -886,6 +917,16 @@ details.tool-card.trace-only .tool-trace{padding-left:26px}
       </div>
       <div class="composer-hint"><span id="chatComposerHint"></span><span>「停止生成」调用 POST /api/agent/chat/cancel（204 仅表示已接受取消）</span></div>
     </div>
+  </section>
+</main>
+
+<main class="history-layout" id="historyView">
+  <aside class="card hist-side">
+    <div class="hist-head"><span class="t">会话</span><span class="sp"></span><button type="button" class="btn small" id="histRefresh">刷新</button></div>
+    <div class="hist-list" id="histList"></div>
+  </aside>
+  <section class="card hist-main" id="histDetail">
+    <div class="hist-empty">打开后从本机 SQLite 读取对话历史。</div>
   </section>
 </main>
 <div class="samp-toast" id="sampToast"></div>
@@ -2325,25 +2366,150 @@ function renderAll(){ renderEpList(); renderForm(); renderResp(); }
 /* =====================================================================
  * 视图切换：接口调试 / 对话（Chatbot）
  * ===================================================================== */
+const PAGE_VIEWS = {debug: 1, chat: 1, history: 1};
 function switchView(v){
-  if (v !== 'chat') v = 'debug';
+  if (!PAGE_VIEWS[v]) v = 'debug';
   document.body.dataset.view = v;
   $$('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   try { localStorage.setItem('reactcore.view', v); } catch(e){}
   if (v === 'chat'){ chatRenderHead(); chatRenderSide(); chatScrollBottom(true); setTimeout(() => $('#chatInput').focus(), 0); }
+  if (v === 'history') historyLoad();
 }
 function initViewTabs(){
+  const refresh = document.getElementById('histRefresh');
+  if (refresh) refresh.onclick = () => historyLoad();
   $$('#viewTabs button').forEach(b => b.onclick = () => switchView(b.dataset.view));
   window.addEventListener('hashchange', () => {
     const h = location.hash.slice(1);
-    if (h === 'chat' || h === 'debug') switchView(h);
+    if (PAGE_VIEWS[h]) switchView(h);
   });
   let v = 'debug';
   try { v = localStorage.getItem('reactcore.view') || 'debug'; } catch(e){}
-  if (v !== 'chat') v = 'debug';
+  if (!PAGE_VIEWS[v]) v = 'debug';
   const h = location.hash.slice(1);
-  if (h === 'chat' || h === 'debug') v = h;
+  if (PAGE_VIEWS[h]) v = h;
   switchView(v);
+}
+
+/* =====================================================================
+ * 对话历史：只读查看 data/history/history.sqlite
+ * ===================================================================== */
+const historyState = {selectedId: null, req: 0};
+function historyPre(text){
+  if (text === null || text === undefined) return '<pre class="hist-pre"></pre>';
+  const s = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+  return '<pre class="hist-pre">' + esc(s) + '</pre>';
+}
+function historyTable(headers, rows){
+  if (!rows.length) return '<div class="hist-empty">（无）</div>';
+  return '<table class="hist-table"><thead><tr>' + headers.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => '<td>' + (c == null ? '' : esc(String(c))) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table>';
+}
+function historyLoad(){
+  const req = ++historyState.req;
+  const list = $('#histList');
+  if (list) list.innerHTML = '<div class="hist-empty">正在读取…</div>';
+  fetch('/__api__/history', {cache: 'no-store'}).then(r => r.json()).then(data => {
+    if (req !== historyState.req) return;
+    historyState.index = data;
+    historyRenderList(data);
+    const items = data.conversations || [];
+    if (!items.length){ historyRenderEmpty(data); return; }
+    const still = items.some(c => c.id === historyState.selectedId);
+    historySelect(still ? historyState.selectedId : items[0].id);
+  }).catch(err => {
+    if (req !== historyState.req) return;
+    $('#histDetail').innerHTML = '<div class="hist-empty">读取失败：' + esc(err.message) + '。请通过 python3 server.py 打开本页。</div>';
+  });
+}
+function historyRenderEmpty(data){
+  const missing = !data || data.dbExists === false;
+  $('#histDetail').innerHTML = '<div class="hist-empty">' + (missing
+    ? '还没有对话历史。在「对话 / Chatbot」里完成一轮之后，记录会写入 <code>data/history/history.sqlite</code>。库文件还不存在时这里就是空的。'
+    : '库文件已在，还没有任何会话。去「对话 / Chatbot」发一轮后再刷新。') + '</div>';
+}
+function historyRenderList(data){
+  const items = (data && data.conversations) || [];
+  const list = $('#histList');
+  if (!items.length){
+    list.innerHTML = '<div class="hist-empty">' + (data && data.dbExists === false ? '库文件尚未创建' : '暂无会话') + '</div>';
+    return;
+  }
+  list.innerHTML = items.map(c => {
+    const title = c.session_id || c.id;
+    return '<button type="button" class="hist-item' + (c.id === historyState.selectedId ? ' active' : '') + '" data-hid="' + esc(c.id) + '">' +
+      '<div class="sid">' + esc(title) + '</div>' +
+      '<div class="meta">' + esc(String(c.turn_count || 0)) + ' 轮 · ' + esc(c.contract || '') + ' · ' + esc(c.agent_code || '') + '</div>' +
+      '</button>';
+  }).join('');
+  $$('#histList [data-hid]').forEach(b => b.onclick = () => historySelect(b.getAttribute('data-hid')));
+}
+function historySelect(id){
+  historyState.selectedId = id;
+  $$('#histList .hist-item').forEach(b => b.classList.toggle('active', b.getAttribute('data-hid') === id));
+  const req = ++historyState.req;
+  $('#histDetail').innerHTML = '<div class="hist-empty">正在读取这一次对话…</div>';
+  fetch('/__api__/history/' + encodeURIComponent(id), {cache: 'no-store'}).then(r => r.json().then(j => ({ok: r.ok, j}))).then(({ok, j}) => {
+    if (req !== historyState.req) return;
+    if (!ok || !j.conversation){
+      $('#histDetail').innerHTML = '<div class="hist-empty">' + esc((j && j.error) || '没有读到这次对话') + '</div>';
+      return;
+    }
+    historyRenderDetail(j.conversation);
+  }).catch(err => {
+    if (req !== historyState.req) return;
+    $('#histDetail').innerHTML = '<div class="hist-empty">读取失败：' + esc(err.message) + '</div>';
+  });
+}
+function historyRenderDetail(c){
+  const turns = c.turns || [];
+  let html = '<h2 style="margin:0 0 4px;font-size:16px">' + esc(c.session_id || '（无 sessionId）') + '</h2>';
+  html += '<div class="hist-kvs"><span>id <b>' + esc(c.id) + '</b></span>' +
+    '<span>契约 <b>' + esc(c.contract || '—') + '</b></span>' +
+    '<span>user <b>' + esc(c.user_id || '—') + '</b></span>' +
+    '<span>agent <b>' + esc(c.agent_code || '—') + '</b></span>' +
+    '<span>创建 <b>' + esc(c.created_at || '') + '</b></span></div>';
+  html += '<div class="hist-empty">按 turn_no 从早到晚。流式帧、消息、模型调用、工具调用和 rounds 都按 seq。</div>';
+  if (!turns.length) html += '<div class="hist-empty">这次对话还没有轮次。</div>';
+  turns.forEach(t => { html += historyTurnHtml(t); });
+  $('#histDetail').innerHTML = html;
+}
+function historyTurnHtml(t){
+  const events = t.stream_events || [];
+  const snaps = t.trace_snapshots || [];
+  let html = '<article class="hist-turn"><h3>轮 ' + esc(String(t.turn_no)) + ' · ' + esc(t.status || '—') + '</h3>';
+  html += '<div class="hist-kvs"><span>traceId <b>' + esc(t.trace_id || '—') + '</b></span>' +
+    '<span>historyMode <b>' + esc(t.history_mode || '—') + '</b></span>' +
+    '<span>HTTP <b>' + esc(t.http_status == null ? '—' : String(t.http_status)) + '</b></span>' +
+    '<span>耗时 <b>' + esc(t.elapsed_ms == null ? '—' : String(t.elapsed_ms) + ' ms') + '</b></span></div>';
+  html += '<div class="hist-q">' + esc(t.query || '（无 query）') + '</div>';
+  if (t.reply) html += '<div class="hist-reply">' + esc(t.reply) + '</div>';
+  html += '<div class="hist-block"><div class="hist-empty">流式帧 ' + events.length + ' 条，按 seq</div>' +
+    historyTable(['seq', 'event', 'received_at'], events.map(e => [e.seq, e.event_name || '', e.received_at || ''])) +
+    '<details><summary>帧原文</summary>' + events.map(e => '<div class="hist-empty">seq ' + esc(String(e.seq)) + '</div>' + historyPre(e.payload_json)).join('') + '</details></div>';
+  html += '<div class="hist-block"><div class="hist-empty">轨迹快照 ' + snaps.length + ' 条，按取得顺序</div>';
+  snaps.forEach(s => { html += historySnapshotHtml(s); });
+  html += '</div>';
+  if (t.request_json) html += '<details class="hist-block"><summary>请求原文</summary>' + historyPre(t.request_json) + '</details>';
+  html += '</article>';
+  return html;
+}
+function historySnapshotHtml(s){
+  const messages = s.messages || [];
+  const calls = s.model_calls || [];
+  const tools = s.tool_calls || [];
+  const rounds = s.session_rounds || [];
+  let html = '<details class="hist-block" open><summary>' + esc(s.source || '') + ' · HTTP ' + esc(s.http_status == null ? '—' : String(s.http_status)) + ' · ' + esc(s.fetched_at || '') + '</summary>';
+  html += '<div class="hist-empty">messages ' + messages.length + ' · model_call ' + calls.length + ' · tool_call ' + tools.length + ' · session_round ' + rounds.length + '</div>';
+  html += historyTable(['seq', 'role', 'tool_call_id'], messages.map(m => [m.seq, m.role || '', m.tool_call_id || '']));
+  if (messages.length) html += '<details><summary>message_json</summary>' + messages.map(m => '<div class="hist-empty">seq ' + esc(String(m.seq)) + '</div>' + historyPre(m.message_json)).join('') + '</details>';
+  html += historyTable(['seq', 'model', 'step'], calls.map(m => [m.seq, m.model || '', m.step == null ? '' : m.step]));
+  html += historyTable(['seq', 'tool', 'tool_call_id', 'success'], tools.map(m => [m.seq, m.tool || '', m.tool_call_id || '', m.success == null ? '' : m.success]));
+  html += historyTable(['seq', 'turn_no', 'trace_id'], rounds.map(m => [m.seq, m.turn_no == null ? '' : m.turn_no, m.trace_id || '']));
+  html += '<details><summary>响应原文</summary>' + historyPre(s.body) + '</details>';
+  html += '</details>';
+  return html;
 }
 
 /* =====================================================================

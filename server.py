@@ -16,6 +16,7 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
   - *    /__api__/evals…   本机离线评测读写（落盘到 data/evals.json）
   - 对话 POST /api/agent/chat 与 /compat 结束后，把该轮写入 data/history/history.sqlite；
     轨迹与 /sft 的代理响应再追加快照。写入失败只记日志，不改变返回给页面的响应。
+  - GET  /__api__/history…  只读查看上述 SQLite（页面「对话历史」）
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
   SSE 响应逐块透传，同时留一份给会话历史；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
@@ -48,6 +49,7 @@ CASES_API = "/__api__/cases"
 EVALS_API = "/__api__/evals"
 MONITOR_API = "/__api__/monitor"
 EXPERIMENTS_API = "/__api__/experiments"
+HISTORY_API = "/__api__/history"
 CASE_CATEGORIES = {
     "": "未分类",
     "intent": "意图识别",
@@ -1987,6 +1989,35 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._json(404, {"error": "not found"})
 
+    # ------------------------------------------------------------ history viewer (read-only)
+    def _history_api(self):
+        if self.command not in ("GET", "HEAD"):
+            return self._json(405, {"error": "method not allowed"})
+        path = urlsplit(self.path).path.rstrip("/")
+        try:
+            if path == HISTORY_API:
+                return self._json(200, history_store.read_history_index())
+            prefix = HISTORY_API + "/"
+            if not path.startswith(prefix):
+                return self._json(404, {"error": "not found"})
+            conversation_id = unquote(path[len(prefix):]).strip("/")
+            if not conversation_id or "/" in conversation_id:
+                return self._json(404, {"error": "not found"})
+            conversation = history_store.read_conversation(conversation_id)
+        except Exception as exc:
+            history_store.log_failure("read", exc)
+            return self._json(500, {"error": "读取对话历史失败"})
+        if conversation is None:
+            if not os.path.isfile(history_store.HISTORY_DB):
+                return self._json(200, {
+                    "empty": True,
+                    "dbExists": False,
+                    "path": "data/history/history.sqlite",
+                    "conversation": None,
+                })
+            return self._json(404, {"error": "会话不存在"})
+        return self._json(200, {"empty": False, "dbExists": True, "conversation": conversation})
+
     # ------------------------------------------------------------ dispatch
     def _dispatch(self):
         path = urlsplit(self.path).path
@@ -2002,6 +2033,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._monitor_api()
         if path.startswith(EXPERIMENTS_API):
             return self._experiments_api()
+        if path.startswith(HISTORY_API):
+            return self._history_api()
         if self.command in ("GET", "HEAD"):
             return self._serve_static()
         return self._json(405, {"error": "method not allowed"})

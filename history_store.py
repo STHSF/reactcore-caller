@@ -884,6 +884,95 @@ def _insert_trace_children(conn, snapshot_id, turn_id, conversation_id, body_tex
         )
 
 
+def _as_dicts(conn, sql, args=()):
+    return [dict(row) for row in conn.execute(sql, args).fetchall()]
+
+
+def read_history_index():
+    """只读会话列表。库文件还不存在时不创建它。"""
+    rel = "data/history/history.sqlite"
+    if not os.path.isfile(HISTORY_DB):
+        return {"empty": True, "dbExists": False, "path": rel, "conversations": []}
+    with _lock:
+        conn = _db()
+        conversations = _as_dicts(
+            conn,
+            """SELECT conversation.*,
+                      (SELECT COUNT(*) FROM turn WHERE turn.conversation_id = conversation.id) AS turn_count
+                 FROM conversation
+                ORDER BY created_at ASC, id ASC""",
+        )
+    return {
+        "empty": len(conversations) == 0,
+        "dbExists": True,
+        "path": rel,
+        "conversations": conversations,
+    }
+
+
+def read_conversation(conversation_id):
+    """按存储顺序读出一次对话。库文件不存在或没有这条会话时返回 None。"""
+    if not conversation_id or not os.path.isfile(HISTORY_DB):
+        return None
+    with _lock:
+        conn = _db()
+        row = conn.execute(
+            "SELECT * FROM conversation WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        conversation = dict(row)
+        turns = _as_dicts(
+            conn,
+            "SELECT * FROM turn WHERE conversation_id = ? ORDER BY turn_no ASC",
+            (conversation_id,),
+        )
+        for turn in turns:
+            turn_id = turn["id"]
+            turn["stream_events"] = _as_dicts(
+                conn,
+                """SELECT id, turn_id, seq, event_name, payload_json, received_at
+                     FROM stream_event WHERE turn_id = ? ORDER BY seq ASC""",
+                (turn_id,),
+            )
+            snapshots = _as_dicts(
+                conn,
+                """SELECT * FROM trace_snapshot
+                    WHERE turn_id = ? ORDER BY fetched_at ASC, id ASC""",
+                (turn_id,),
+            )
+            for snapshot in snapshots:
+                snapshot_id = snapshot["id"]
+                snapshot["messages"] = _as_dicts(
+                    conn,
+                    """SELECT id, snapshot_id, turn_id, seq, role, tool_call_id, message_json
+                         FROM trace_message WHERE snapshot_id = ? ORDER BY seq ASC""",
+                    (snapshot_id,),
+                )
+                snapshot["model_calls"] = _as_dicts(
+                    conn,
+                    """SELECT id, snapshot_id, turn_id, seq, step, model, start_time, end_time, call_json
+                         FROM model_call WHERE snapshot_id = ? ORDER BY seq ASC""",
+                    (snapshot_id,),
+                )
+                snapshot["tool_calls"] = _as_dicts(
+                    conn,
+                    """SELECT id, snapshot_id, turn_id, seq, tool, tool_call_id, success, call_json
+                         FROM tool_call WHERE snapshot_id = ? ORDER BY seq ASC""",
+                    (snapshot_id,),
+                )
+                snapshot["session_rounds"] = _as_dicts(
+                    conn,
+                    """SELECT id, snapshot_id, conversation_id, seq, trace_id, turn_no, round_json
+                         FROM session_round WHERE snapshot_id = ? ORDER BY seq ASC""",
+                    (snapshot_id,),
+                )
+            turn["trace_snapshots"] = snapshots
+        conversation["turns"] = turns
+    return conversation
+
+
 def _tool_rows(tools):
     if isinstance(tools, list):
         items = [(seq, item, None) for seq, item in enumerate(tools)]

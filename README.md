@@ -16,6 +16,8 @@ python3 server.py
 
 库文件是 `data/history/history.sqlite`。目录和源码、`data/*.json` 样本文件分开；目录不存在时服务会创建。`data/*.json` 的读写不变。运行时生成的库文件不提交到仓库。
 
+本机打开页面后，顶部「对话历史」只读查看这个库。会话按保存先后，轮次按 `turn_no`，帧和轨迹行按 `seq`。库文件还不存在时页面显示空状态。
+
 写入时机：
 
 - `POST /api/agent/chat`（正式契约）和 `POST /api/agent/chat/compat`（兼容契约）结束时写一轮。包括上游返回错误、流中途出错，以及浏览器中止。请求原文、`traceId`（没有也写）、状态、答案，以及按到达顺序编号的流式帧，都写在这一轮上。同一次对话用请求里的 `sessionId` 归到同一条 `conversation`；兼容契约读 `extend.sessionId`。没有 `sessionId` 时仍为这一轮单独建一条对话。`turn_no` 在请求开始时按发生顺序占位，后一轮只追加。
