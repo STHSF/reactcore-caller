@@ -206,7 +206,7 @@ function renderForm(){
   if (state.ep === 'official'){
     html += field('query', 'query', {required:true, type:'textarea', rows:2});
     html += '<div class="row2">' + field('sessionId', 'sessionId', {optional:true, hint:'多轮会话标识'}) + field('userId', 'userId', {optional:true, hint:'用 ops 类测试账号'}) + '</div>';
-    html += field('agentCode', 'agentCode', {type:'select', options:['lingxi', 'lingxi-guard'], hint:'决定 agent_config 基座/技能/白名单。文档样例用 lingxi；换 lingxi-guard 该题会被红线拒答。'});
+    html += `<div class="field" data-field="agentCode"><label><span class="k">agentCode</span><span class="opt">可选</span></label>${agentSelectHtml(f.agentCode, 'data-k="agentCode"')}<div class="hint${agentCatalog.status === 'error' ? ' warn' : ''}" id="agentCatalogHint">${esc(agentCatalogHintText())}</div></div>`;
     html += field('systemPrompt', 'systemPrompt', {optional:true, type:'textarea', rows:2, hint:'调用方直传，显式优先'});
     html += field('skills', 'skills', {optional:true, placeholder:'JSON 数组，如 ["skill_a"]；或逗号分隔', hint:'用户显式技能，触发严格模式'});
     html += field('extensions', 'extensions', {optional:true, type:'textarea', rows:2, placeholder:'JSON 对象，如 {"k":"v"}', hint:'业务自由袋，需为 JSON 对象'});
@@ -1470,7 +1470,127 @@ function initTop(){
     renderCurl();
   };
 }
-function persistBase(){ persistPageState({base: state.base, env: state.env}); }
+function persistBase(){
+  persistPageState({base: state.base, env: state.env});
+  scheduleAgentCatalog();
+}
+
+const agentCatalog = {items: [], status: 'idle', error: '', seq: 0};
+function scheduleAgentCatalog(){
+  clearTimeout(scheduleAgentCatalog._t);
+  scheduleAgentCatalog._t = setTimeout(() => { loadAgentCatalog(); }, 400);
+}
+function agentRecords(json){
+  if (Array.isArray(json)) return json;
+  if (json && typeof json === 'object' && Array.isArray(json.agents)) return json.agents;
+  return null;
+}
+function agentItemsFrom(json){
+  const list = agentRecords(json);
+  if (!list) return null;
+  const items = [];
+  const seen = new Set();
+  list.forEach(item => {
+    let code = '';
+    let name = '';
+    if (typeof item === 'string') code = item.trim();
+    else if (item && typeof item === 'object'){
+      code = String(item.agentCode || item.code || '').trim();
+      name = String(item.name || item.displayName || item.display_name || '').trim();
+    }
+    if (!code || seen.has(code)) return;
+    seen.add(code);
+    items.push({code, name});
+  });
+  return items;
+}
+function agentOptionLabel(item){
+  if (item.missing) return item.code ? item.code + '（不在当前目录）' : '（无）';
+  if (item.name && item.name !== item.code) return item.name + ' · ' + item.code;
+  return item.code;
+}
+function agentOptionTags(selected){
+  const items = (agentCatalog.items || []).map(it => ({code: it.code, name: it.name}));
+  const seen = new Set(items.map(it => it.code));
+  if (selected && !seen.has(selected)) items.unshift({code: selected, name: '', missing: agentCatalog.status === 'ok'});
+  if (!items.length) items.push({code: selected || '', name: '', missing: true});
+  return items.map(it => `<option value="${esc(it.code)}"${it.code === selected ? ' selected' : ''}>${esc(agentOptionLabel(it))}</option>`).join('');
+}
+function agentSelectHtml(selected, attrs){
+  return `<select ${attrs}>${agentOptionTags(selected)}</select>`;
+}
+function agentCatalogHintText(){
+  if (agentCatalog.status === 'loading') return '正在请求 GET /internal/agents …';
+  if (agentCatalog.status === 'error') return '无法读取 agent 目录（' + agentCatalog.error + '）。下拉仍保留已保存的编码。';
+  if (agentCatalog.status === 'ok') return '选项来自 GET /internal/agents，提交值是编码。';
+  return '打开页面后从当前 BASE 的 GET /internal/agents 读取。';
+}
+function fillChatAgentSelect(){
+  const sel = $('#chatAgent');
+  if (!sel) return;
+  const selected = chat.cfg.agentCode || '';
+  sel.innerHTML = agentOptionTags(selected);
+  if ([...sel.options].some(o => o.value === selected)) sel.value = selected;
+  const hint = $('#chatAgentHint');
+  if (hint){
+    hint.textContent = agentCatalogHintText();
+    hint.classList.toggle('warn', agentCatalog.status === 'error');
+  }
+}
+function refreshAgentSelects(){
+  const debug = document.querySelector('#formBody select[data-k="agentCode"]');
+  if (debug){
+    const selected = (forms.official && forms.official.agentCode) || '';
+    debug.innerHTML = agentOptionTags(selected);
+    if ([...debug.options].some(o => o.value === selected)) debug.value = selected;
+  }
+  const hint = document.getElementById('agentCatalogHint');
+  if (hint){
+    hint.textContent = agentCatalogHintText();
+    hint.classList.toggle('warn', agentCatalog.status === 'error');
+  }
+  fillChatAgentSelect();
+}
+async function loadAgentCatalog(){
+  const seq = ++agentCatalog.seq;
+  agentCatalog.status = 'loading';
+  agentCatalog.error = '';
+  refreshAgentSelects();
+  try {
+    const {resp} = await proxyFetch('GET', '/internal/agents');
+    const text = await resp.text();
+    if (seq !== agentCatalog.seq) return;
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!resp.ok){
+      const msg = data && (data.message || data.error) ? String(data.message || data.error) : ('HTTP ' + resp.status);
+      agentCatalog.status = 'error';
+      agentCatalog.error = msg;
+      agentCatalog.items = [];
+    } else {
+      const items = agentItemsFrom(data);
+      if (!items){
+        agentCatalog.status = 'error';
+        agentCatalog.error = '响应里没有 agents 数组';
+        agentCatalog.items = [];
+      } else if (!items.length){
+        agentCatalog.status = 'error';
+        agentCatalog.error = '目录为空';
+        agentCatalog.items = [];
+      } else {
+        agentCatalog.status = 'ok';
+        agentCatalog.error = '';
+        agentCatalog.items = items;
+      }
+    }
+  } catch (e) {
+    if (seq !== agentCatalog.seq) return;
+    agentCatalog.status = 'error';
+    agentCatalog.error = e.message || '请求失败';
+    agentCatalog.items = [];
+  }
+  refreshAgentSelects();
+}
 
 function renderAll(){ renderEpList(); renderForm(); renderResp(); }
 
@@ -2610,7 +2730,7 @@ function chatFillForm(){
   const c = chat.cfg;
   $('#chatSessionId').value = c.sessionId;
   $('#chatUserId').value = c.userId;
-  $('#chatAgent').value = c.agentCode;
+  fillChatAgentSelect();
   $('#chatChannel').value = c.channel;
   $('#chatSystem').value = c.systemPrompt;
   $('#chatSkills').value = c.skills;
@@ -5537,6 +5657,7 @@ async function bootApp(){
   initMonitor();
   initExperiments();
   initViewTabs();
+  await loadAgentCatalog();
   window.__pageReady = true;
 }
 bootApp();

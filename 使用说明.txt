@@ -507,7 +507,10 @@ ReactCore 可视化调用页面 —— 使用说明
        无配对行 404。未配数据源：正文写 503 空体；后面又给了一份带 message 的 503 JSON。页面两种都能看，默认 mock 用空体。
      - GET /internal/agents
        接口一览：编码 + 展示名，需数据源否则 503。正文没有参数和响应样例。
-       mock 用 agentCode / name 演示，页面上写明这不是契约。
+       接口调试里正式契约的 agentCode，以及对话设置里的 agentCode，都用当前 BASE 调这个接口填充下拉。
+       提交值用 agentCode（没有该字段时用 code）。有 name / displayName 时显示在选项上。
+       请求失败或目录为空时，下拉保留已经保存的编码，并在下面写出失败原因。
+       mock 返回 agents[].agentCode 与 name。
      - POST/GET /internal/feedback
        接口一览：赞/踩/问题，需数据源否则 503。正文没有字段。
        调试页的 vote / issue 只是占位，可以改成任意 JSON 再发给真实后端。
@@ -533,7 +536,8 @@ ReactCore 可视化调用页面 —— 使用说明
      兼容契约 execution_terminal 仍只按模板的 SUCCEEDED / FAILED 理解，TIMED_OUT 是预留。
 
   5) 文档写了、这个页面做不到的
-     - agent 目录和反馈的真实字段：正文没有，页面不能当成已经对齐。
+     - agent 目录的真实字段：正文没有。页面只认 agents 数组里的编码和展示名；对不上时保留已保存编码。
+     - 反馈的真实字段：正文没有，调试页的请求体只是占位。
      - SFT 的「503 空体」和后面那份带 message 的 503，文档自己不一致。
      - historyMode / thinking 的渠道、agent、全局优先级是服务端的，页面只负责把请求里的 profile 送出去，并在轨迹里展示服务端返回的字段。
      - 思考档位在模型网关上的实际效果（enable_thinking、reasoning_effort）要在部署环境里看，mock 不会真的改模型。
