@@ -13,3 +13,7 @@ monitor.json   在线监控：固定巡检 Query、巡检历史与周期设置�
 
 experiments.json  对比实验（AB/影子）记录。由 server.py 读写。
 monitor.json 的 alerts  在线监控告警记录。
+
+history/       对话历史 SQLite，文件为 history/history.sqlite。
+               server.py 在对话请求结束后写入，和上面的 json 样本分开。
+               这是运行时文件，不提交到仓库。请勿把数据库密码写入此库。

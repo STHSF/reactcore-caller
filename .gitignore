@@ -5,3 +5,9 @@ screenshot-*.png
 *.tmp
 *.log
 .DS_Store
+
+# 运行时对话历史，不入库
+data/history/*.sqlite
+data/history/*.sqlite-journal
+data/history/*.sqlite-wal
+data/history/*.sqlite-shm

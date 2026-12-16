@@ -14,8 +14,10 @@ ReactCore 可视化调用页面 —— 本机页面服务 + 转发代理（仅 P
   - *    /__api__/samples… 本机样本沉淀读写（落盘到 data/samples.json）
   - *    /__api__/cases…   本机 Case 池读写（落盘到 data/cases.json）
   - *    /__api__/evals…   本机离线评测读写（落盘到 data/evals.json）
+  - 对话 POST /api/agent/chat 与 /compat 结束后，把该轮写入 data/history/history.sqlite；
+    轨迹与 /sft 的代理响应再追加快照。写入失败只记日志，不改变返回给页面的响应。
   浏览器只访问 127.0.0.1 上的本服务（同源），由本服务去请求 BASE，因此不存在浏览器跨域（CORS）问题。
-  SSE 响应逐块透传、不缓冲；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
+  SSE 响应逐块透传，同时留一份给会话历史；响应状态码和响应头（含 MCP 的 Mcp-Session-Id）原样带回。
   只监听 127.0.0.1，不对外网开放。转发时不使用系统 http_proxy（等同 curl 的 --noproxy '*'）。
 """
 import argparse
@@ -30,6 +32,8 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit, unquote
+
+import history_store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -1556,6 +1560,12 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n > 0 else None
 
+        capture = None
+        try:
+            capture = history_store.begin_proxy(self.command, rest, body, base)
+        except Exception as exc:
+            history_store.log_failure("begin", exc)
+
         headers = {}
         for k, v in self.headers.items():
             if k.lower() in DROP_REQ:
@@ -1565,26 +1575,41 @@ class Handler(BaseHTTPRequestHandler):
         headers["Accept-Encoding"] = "identity"
 
         port = b.port or (443 if b.scheme == "https" else 80)
-        try:
-            if b.scheme == "https":
-                conn = http.client.HTTPSConnection(b.hostname, port, timeout=30, context=ssl.create_default_context())
-            else:
-                conn = http.client.HTTPConnection(b.hostname, port, timeout=30)
-            conn.request(self.command, target_path, body=body, headers=headers)
-            resp = conn.getresponse()
-        except (socket.timeout, TimeoutError) as e:
-            return self._json(504, {"proxyError": True, "message": "连接 BASE 超时：%s://%s（%s）" % (b.scheme, b.netloc, e)})
-        except (ConnectionRefusedError, socket.gaierror, OSError) as e:
-            return self._json(502, {"proxyError": True, "message": "无法连接 BASE %s://%s：%s" % (b.scheme, b.netloc, e)})
+        conn = None
+        upstream_status = None
+        aborted = False
 
-        # 流式阶段不设读超时：SSE 可能长时间没有数据
-        try:
-            if conn.sock is not None:
-                conn.sock.settimeout(None)
-        except OSError:
-            pass
+        def save_history():
+            if capture is None:
+                return
+            try:
+                capture.finish(upstream_status, aborted)
+            except Exception as exc:
+                history_store.log_failure("finish", exc)
 
         try:
+            try:
+                if b.scheme == "https":
+                    conn = http.client.HTTPSConnection(b.hostname, port, timeout=30, context=ssl.create_default_context())
+                else:
+                    conn = http.client.HTTPConnection(b.hostname, port, timeout=30)
+                conn.request(self.command, target_path, body=body, headers=headers)
+                resp = conn.getresponse()
+            except (socket.timeout, TimeoutError) as e:
+                upstream_status = 504
+                return self._json(504, {"proxyError": True, "message": "连接 BASE 超时：%s://%s（%s）" % (b.scheme, b.netloc, e)})
+            except (ConnectionRefusedError, socket.gaierror, OSError) as e:
+                upstream_status = 502
+                return self._json(502, {"proxyError": True, "message": "无法连接 BASE %s://%s：%s" % (b.scheme, b.netloc, e)})
+
+            upstream_status = resp.status
+            # 流式阶段不设读超时：SSE 可能长时间没有数据
+            try:
+                if conn.sock is not None:
+                    conn.sock.settimeout(None)
+            except OSError:
+                pass
+
             self.send_response(resp.status, resp.reason)
             for k, v in resp.getheaders():
                 if k.lower() in HOP_BY_HOP:
@@ -1600,20 +1625,30 @@ class Handler(BaseHTTPRequestHandler):
                 chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
                 if not chunk:
                     break
+                if capture is not None:
+                    try:
+                        capture.feed(chunk)
+                    except Exception as exc:
+                        history_store.log_failure("feed", exc)
                 if self.command != "HEAD":
                     self.wfile.write(b"%X\r\n" % len(chunk) + chunk + b"\r\n")
                     self.wfile.flush()
+            # 正文已经转发完，先落库再写 chunked 结束块，避免调用方看到响应结束时库里还没有这一轮。
+            save_history()
             if self.command != "HEAD":
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            # 浏览器中止了请求（如点了停止生成）：关闭上游连接
+            # 浏览器中止了请求（如点了停止生成）：关闭上游连接。已收到的内容仍会落库。
+            aborted = True
             self.close_connection = True
         finally:
-            try:
-                conn.close()
-            except Exception:
-                pass
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            save_history()
 
 
     def _monitor_api(self):
@@ -1999,6 +2034,10 @@ def main():
     ap.add_argument("--mock-port", type=int, default=18080)
     args = ap.parse_args()
     _ensure_data_dir()
+    try:
+        history_store.init()
+    except Exception as exc:
+        history_store.log_failure("init", exc)
     if not os.path.exists(SAMPLES_PATH):
         with _samples_lock:
             _save_samples_unlocked(_empty_store())
@@ -2023,6 +2062,7 @@ def main():
     print("离线评测数据文件：%s" % EVALS_PATH, flush=True)
     print("在线监控数据文件：%s" % MONITOR_PATH, flush=True)
     print("对比实验数据文件：%s" % EXPERIMENTS_PATH, flush=True)
+    print("对话历史数据库：%s" % history_store.HISTORY_DB, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

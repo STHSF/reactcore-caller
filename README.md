@@ -12,11 +12,16 @@ python3 server.py
 
 ## 对话历史轨迹（SQLite）
 
-数据库先用 SQLite，用来保存对话历史轨迹。本节只定 schema，不表示存储逻辑已经实现。
+数据库用 SQLite。本机 `server.py` 在每次用户对话或调用请求结束后，把这一轮写入数据库。响应先按原样转发给页面；保存失败只记到本服务日志（`会话历史保存失败`），已经成功的对话仍然成功返回。
+
+库文件是 `data/history/history.sqlite`。目录和源码、`data/*.json` 样本文件分开；目录不存在时服务会创建。`data/*.json` 的读写不变。运行时生成的库文件不提交到仓库。
+
+写入时机：
+
+- `POST /api/agent/chat`（正式契约）和 `POST /api/agent/chat/compat`（兼容契约）结束时写一轮。包括上游返回错误、流中途出错，以及浏览器中止。请求原文、`traceId`（没有也写）、状态、答案，以及按到达顺序编号的流式帧，都写在这一轮上。同一次对话用请求里的 `sessionId` 归到同一条 `conversation`；兼容契约读 `extend.sessionId`。没有 `sessionId` 时仍为这一轮单独建一条对话。`turn_no` 在请求开始时按发生顺序占位，后一轮只追加。
+- 随后经本机代理的 `GET /api/agent/trace/{traceId}` 和 `GET /api/agent/trace/{traceId}/sft` 结束时，按 `traceId` 找到对应轮次，追加一条轨迹快照。`full=true` 记为 `trace_full`，`/sft` 记为 `sft`，其余记为 `trace`。同一次查询再来一次就再追加一条，旧响应留着。JSON 轨迹里的 `messages`、`modelCalls`、`toolCalls`、`rounds` 按数组原来的顺序拆行；`/sft` 的 JSONL 原文整段留在快照的 `body` 里。
 
 目标是：一次对话里的每一轮都留下，历史轮不因为后面又问了一轮而被覆盖或删掉；同一轮内部的流式帧、消息链、模型调用和工具调用，都按原来的顺序保存。接口返回的原文也留下，避免拆字段时丢掉未单独建列的内容。
-
-建议库文件：`data/history.sqlite`。现在的 `data/*.json` 仍是页面现有的样本文件，本节不改它们的读写。
 
 ### 怎么保证完整、按顺序
 
