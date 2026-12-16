@@ -52,8 +52,7 @@ CASE_CATEGORIES = {
     "harness": "其他 Harness 异常",
 }
 CASE_STATUSES = ("pending", "attributed", "ignored")
-# sample / feedback 是原有入口；monitor / rule / random 对应白皮书四类来源里的后三类。
-# 线上反馈仍用 feedback。观测 Trace 进入 Case 仍用 sample。
+# sample：观测样本。feedback：用户反馈。monitor：巡检或监控。rule：规则筛选。random：本机随机抽样。
 CASE_SOURCES = ("sample", "feedback", "monitor", "rule", "random")
 CASE_POOLS = ("", "good", "bad")
 CASE_ASSETS = ("", "golden", "challenge", "error")
