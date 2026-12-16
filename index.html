@@ -3350,6 +3350,8 @@ function chatTraceFullHtml(turn){
  *  5) messages 中 role=tool：仅按 tool_call_id == 卡片 toolUseId 匹配；不按名称。
  *     若该卡片已有带结果字段的 toolCalls 条目，优先 toolCalls，不重复展示 messages 结果。
  *     否则用 messages[].content 作为执行结果。未匹配的 tool 消息显示为「仅轨迹」。
+ *     最后一条 role=user 之前的未匹配 tool 消息是历史轮带回的结果，对话区不重复展开；
+ *     最后一条 user 之后的仍显示（本轮工具结果，兼容契约可能只有这里）。完整消息链不裁。
  * ===================================================================== */
 /* 归一化：对象 / JSON 字符串 */
 function tcAsObject(v){
@@ -3594,6 +3596,24 @@ function chatToolTraceHtml(turn, tool, match){
   }
   return html;
 }
+function chatLastUserMessageIndex(messages){
+  if (!Array.isArray(messages)) return -1;
+  let last = -1;
+  for (let i = 0; i < messages.length; i++){
+    const m = messages[i];
+    if (m && typeof m === 'object' && !Array.isArray(m) && m.role === 'user') last = i;
+  }
+  return last;
+}
+// 对话区只展开本轮未对应的 tool 消息：下标在最后一条 role=user 之后。
+// 之前的是 historyMode=full 重放的历史轮工具结果。没有 user 时无法划分，全部保留。
+function chatCurrentUnmatchedMsgs(turn, match){
+  const all = (match && match.unmatchedMsgs) ? match.unmatchedMsgs.slice() : [];
+  const msgs = turn && turn.trace && turn.trace.data && Array.isArray(turn.trace.data.messages) ? turn.trace.data.messages : [];
+  const lastUser = chatLastUserMessageIndex(msgs);
+  if (lastUser < 0) return all;
+  return all.filter(i => i > lastUser);
+}
 function chatUnmatchedTraceToolsHtml(turn, match){
   let html = '';
   if (match.unmatched && match.unmatched.length){
@@ -3610,10 +3630,11 @@ function chatUnmatchedTraceToolsHtml(turn, match){
           '<div class="tool-trace hit"><div class="tr-hd"><span class="tr-t">轨迹执行结果</span><span class="tr-src">来自轨迹 toolCalls #' + (i + 1) + '</span>' + tcSuccessBadge(tc) + '</div>' + chatTraceResultFieldsHtml(tc, turn, 'trfields:only:' + i) + '</div></details>';
       }).join('');
   }
-  if (match.unmatchedMsgs && match.unmatchedMsgs.length){
+  const visibleMsgs = chatCurrentUnmatchedMsgs(turn, match);
+  if (visibleMsgs.length){
     const msgs = (turn.trace && turn.trace.data && turn.trace.data.messages) || [];
-    html += '<div class="trace-only-hd">轨迹 messages 中未对应到流式工具调用的 tool 消息（' + match.unmatchedMsgs.length + ' 条）</div>' +
-      match.unmatchedMsgs.map(i => {
+    html += '<div class="trace-only-hd">轨迹 messages 中未对应到流式工具调用的 tool 消息（' + visibleMsgs.length + ' 条）</div>' +
+      visibleMsgs.map(i => {
         const msg = msgs[i];
         const key = 'traceonly-msg:' + i;
         const open = chatFoldOpen(turn, key, true);
@@ -3650,7 +3671,7 @@ function chatTraceHtml(turn){
     status = '轨迹已获取 · HTTP ' + tr.status +
       (n !== null ? ' · toolCalls ' + n + ' 条' + (n ? '（已对应到工具卡片 ' + m.matchedCount + ' 条' + (m.unmatched.length ? '，未对应 ' + m.unmatched.length + ' 条' : '') + '）' : '') : (Array.isArray(j.messages) ? '' : ' · 响应中没有 toolCalls')) +
       (nMsg ? ' · messages 工具结果已挂到卡片 ' + nMsg + ' 条' : '') +
-      ((m.unmatchedMsgs && m.unmatchedMsgs.length) ? ' · messages 未对应 ' + m.unmatchedMsgs.length + ' 条' : '') +
+      (chatCurrentUnmatchedMsgs(turn, m).length ? ' · messages 未对应 ' + chatCurrentUnmatchedMsgs(turn, m).length + ' 条' : '') +
       (j.tool_call_count !== undefined ? ' · tool_call_count ' + esc(String(j.tool_call_count)) : '') +
       (tr.tries > 1 ? ' · 第 ' + tr.tries + ' 次查询成功' : '');
     if (j.traceId && tid && String(j.traceId) !== String(tid))

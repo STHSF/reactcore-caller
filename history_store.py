@@ -816,6 +816,8 @@ def _insert_trace_children(conn, snapshot_id, turn_id, conversation_id, body_tex
     if not isinstance(obj, dict):
         return
     messages = obj.get("messages")
+    # 整段按原下标写入。最后一条 user 之前的历史轮 tool 消息也留着；
+    # 页面可以不在对话区重复展开，存储不跟着藏。
     if isinstance(messages, list):
         conn.executemany(
             """INSERT INTO trace_message (
