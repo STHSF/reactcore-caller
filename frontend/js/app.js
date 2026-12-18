@@ -210,7 +210,7 @@ function renderForm(){
     html += field('systemPrompt', 'systemPrompt', {optional:true, type:'textarea', rows:2, hint:'调用方直传，显式优先'});
     html += field('skills', 'skills', {optional:true, placeholder:'JSON 数组，如 ["skill_a"]；或逗号分隔', hint:'用户显式技能，触发严格模式'});
     html += field('extensions', 'extensions', {optional:true, type:'textarea', rows:2, placeholder:'JSON 对象，如 {"k":"v"}', hint:'业务自由袋，需为 JSON 对象'});
-    html += '<details class="mock-opts" open><summary>profile（执行参数；全部留空则请求体不带 profile，与文档样例 curl 一致）</summary>';
+    html += '<details class="mock-opts" open><summary>profile（执行参数。showThinking 留空也发送 true；其余键留空不传）</summary>';
     html += selectField('thinking', 'thinking', [
       ['', '不传（默认档：思考开，走网关默认）'],
       ['off', 'off 关思考（enable_thinking=false）'],
@@ -224,7 +224,7 @@ function renderForm(){
       ['full', 'full 历史轮重发完整消息链（user → assistant(tool_calls) → tool → assistant）'],
     ], '2026-12-15 起 dev/sit/test/prod 的 yml 已显式配置 history-mode: full。优先级：请求 profile &gt; 渠道 channels.*.history-mode &gt; agent profile_json.historyMode &gt; 全局 reactcore.context.history-mode。轨迹可见 profile.historyMode、state["conversation.historyMode"]、state["conversation.chainTurns"]。');
     html += '<div class="row2">' + field('historyTurns', 'historyTurns', {optional:true, placeholder:'留空=跟随配置；0=本轮不加载历史', hint:'整数。运行期仍受会话存储可回源轮数封顶。'}) + field('maxSteps', 'maxSteps', {optional:true, placeholder:'留空=未指定；0=直答一次', hint:'可空。只传 thinking 等字段时不要顺带传 0，否则会误进 SKIP_PLANNER。'}) + '</div>';
-    html += '<div class="row2">' + field('modelId', 'modelId', {optional:true, placeholder:'留空不传'}) + selectField('showThinking', 'showThinking', [['', '不传'], ['true', 'true'], ['false', 'false']], '文档把 showThinking 列为 profile 字段，但没有给出取值。页面按布尔发送，留空则省略。') + '</div>';
+    html += '<div class="row2">' + field('modelId', 'modelId', {optional:true, placeholder:'留空不传'}) + selectField('showThinking', 'showThinking', [['', '留空（发送 true）'], ['true', 'true'], ['false', 'false']], '文档没有给出取值。留空或选 true 都发送布尔 true；选了 thinking 档位时一并带上。明确选 false 时发送 false。') + '</div>';
     html += '</details>';
     html += mockOpts([['mockSlow', '慢速回放（帧间隔约 2.5 秒，便于测试「停止生成」）'], ['mockError', '最后一帧改为 error（替代 done）']]);
     actions = `<button class="btn primary" data-act="call">调用</button><button class="btn" data-act="reset">恢复样例</button>`;
@@ -393,6 +393,10 @@ function parseSkills(s){
 }
 function buildProfile(f){
   const p = {};
+  // 文档把 showThinking 列进 profile，但没有给取值。默认负载带 {"showThinking":true}、不带 thinking；
+  // 选了档位时同时带 showThinking:true 和 thinking。只有页面明确选 false 才发送 false。
+  const st = String(f.showThinking ?? '').trim();
+  p.showThinking = st === 'false' ? false : true;
   const thinking = String(f.thinking || '').trim();
   if (thinking) p.thinking = thinking;
   const hm = String(f.historyMode || '').trim();
@@ -409,10 +413,7 @@ function buildProfile(f){
   }
   const mid = String(f.modelId || '').trim();
   if (mid) p.modelId = mid;
-  const st = String(f.showThinking || '').trim();
-  if (st === 'true') p.showThinking = true;
-  else if (st === 'false') p.showThinking = false;
-  return Object.keys(p).length ? p : undefined;
+  return p;
 }
 function parseObj(s, name){
   s = (s || '').trim();
@@ -2070,7 +2071,13 @@ function chatOnOfficialFrame(turn, f){
     if (out !== undefined) tool.output = out;
     if (dur !== undefined) tool.durationMs = dur;
     if (ev === 'tool_start'){ tool.tStart = performance.now(); }
-    else { tool.done = true; tool.success = q.success; tool.tEnd = performance.now(); }
+    else {
+      tool.done = true; tool.success = q.success; tool.tEnd = performance.now();
+      // 当时测到的毫秒数固定下来。重放历史帧时两端几乎同时到达，不能再用那个间隔。
+      if (!turn.replaying && tool.durationMs === undefined && tool.tStart != null) {
+        tool.durationMs = Math.max(0, Math.round(tool.tEnd - tool.tStart));
+      }
+    }
   } else if (ev === 'done'){
     // 最终答案以 done.answer 为准（不是 content 分片拼接）
     turn.finalAnswer = p && p.answer !== undefined ? String(p.answer ?? '') : f.data;
@@ -2251,8 +2258,10 @@ function chatFinishTurn(turn, phase){
   }
   chatRenderAll();
   if (document.body.dataset.view === 'chat') $('#chatInput').focus();
+  // 先把当时显示的耗时写回这一轮，刷新后按这个数字显示，而不是重放帧时重算。
+  const timingsSaved = chatSaveTimings(turn);
   // 先落盘拿到 sampleId，再查轨迹，便于轨迹到达后补写摘要
-  Promise.resolve(samplesSaveFromTurn(turn)).finally(() => chatFetchTrace(turn, false));
+  Promise.resolve(timingsSaved).finally(() => samplesSaveFromTurn(turn)).finally(() => chatFetchTrace(turn, false));
 }
 
 async function chatStop(){
@@ -2382,14 +2391,63 @@ function chatApplyConversation(conv){
   chatFillForm();
   chat.hydrating = false;
 }
+function chatMeasuredTools(turn){
+  const out = [];
+  for (const t of Object.values(turn.tools || {})) {
+    let durationMs = t.durationMs;
+    if ((durationMs === undefined || durationMs === null) && t.tStart != null && t.tEnd != null) {
+      durationMs = Math.round(t.tEnd - t.tStart);
+    }
+    if (durationMs == null || !Number.isFinite(Number(durationMs))) continue;
+    out.push({
+      toolUseId: t.toolUseId || '',
+      tool: t.tool || '',
+      step: t.step == null ? null : t.step,
+      durationMs: Math.max(0, Math.round(Number(durationMs))),
+    });
+  }
+  return out;
+}
+function chatSaveTimings(turn){
+  if (!turn || turn.replaying || !turn.conversationId) return Promise.resolve();
+  const tools = chatMeasuredTools(turn);
+  const elapsedMs = Math.max(0, Math.round(Number(turn.elapsed) || 0));
+  return fetch('/__api__/history/' + encodeURIComponent(turn.conversationId) + '/timings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({traceId: turn.traceId || '', elapsedMs: elapsedMs, tools: tools}),
+    cache: 'no-store',
+    keepalive: true,
+  }).then(resp => {
+    if (!resp.ok) console.warn('耗时保存失败', resp.status);
+  }).catch(e => console.warn('耗时保存失败', e && e.message));
+}
+function chatApplySavedTimings(turn, record){
+  let raw = record && record.timings_json;
+  if (raw == null || raw === '') return;
+  const timings = typeof raw === 'string' ? tryJson(raw) : raw;
+  const list = timings && Array.isArray(timings.tools) ? timings.tools : null;
+  if (!list) return;
+  const tools = Object.values(turn.tools || {});
+  for (const saved of list) {
+    if (!saved || saved.durationMs == null || !Number.isFinite(Number(saved.durationMs))) continue;
+    const id = saved.toolUseId ? String(saved.toolUseId) : '';
+    let tool = id ? tools.find(t => String(t.toolUseId || '') === id) : null;
+    if (!tool && saved.tool) {
+      tool = tools.find(t => t.tool === saved.tool && (saved.step == null || String(t.step) === String(saved.step)));
+    }
+    if (tool) tool.durationMs = Math.max(0, Math.round(Number(saved.durationMs)));
+  }
+}
 function chatRestoreTurn(record, contract){
   const turn = chatNewTurn(contract || 'official', record.query || '', null);
+  turn.replaying = true;
   const status = record.status;
   turn.phase = status === 'stopped' ? 'stopped' : status === 'failure' ? 'error' : 'done';
   if (status === 'stopped') turn.errorMsg = null;
   turn.traceId = record.trace_id || '';
   turn.httpStatus = record.http_status;
-  turn.elapsed = record.elapsed_ms || 0;
+  turn.elapsed = record.elapsed_ms == null ? 0 : record.elapsed_ms;
   turn.conversationId = record.conversation_id;
   const events = record.stream_events || [];
   turn.frameCount = events.length;
@@ -2409,6 +2467,8 @@ function chatRestoreTurn(record, contract){
   }
   if (status === 'stopped') turn.errorMsg = null;
   else if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
+  turn.replaying = false;
+  chatApplySavedTimings(turn, record);
   const snaps = record.trace_snapshots || [];
   const snap = [...snaps].reverse().find(s => s && s.source !== 'sft' && s.body && s.http_status >= 200 && s.http_status < 300);
   if (snap){
@@ -2500,10 +2560,10 @@ function chatRenderSide(){
   $('#chatExtendField').hidden = c.contract !== 'compat';
   $('#chatMockOpts').hidden = state.env !== 'mock';
   $('#chatProfileBox').hidden = c.contract !== 'official';
-  $('#chatProfileHint').textContent = '正式契约才有 profile。留空的键不会发送，因此也不会把缺省的 maxSteps 变成 0。thinking：off 关思考，low 为精简（合规不稳），medium/不传为默认，high 只加深提示词。historyMode：pairs 只回放问答对，full 重发完整工具链。historyTurns 留空跟随配置，0 表示本轮不加载历史。';
+  $('#chatProfileHint').textContent = '正式契约才有 profile。showThinking 留空或选 true 都发送 true；明确选 false 才发送 false。选了 thinking 档位时，profile 同时带 showThinking 和对应 thinking。其余留空的键不发送，因此也不会把缺省的 maxSteps 变成 0。thinking：off 关思考，low 为精简（合规不稳），medium 或不传 thinking 为默认，high 只加深提示词。historyMode：pairs 只回放问答对，full 重发完整工具链。historyTurns 留空跟随配置，0 表示本轮不加载历史。';
   $('#chatSettingsNote').textContent = c.contract === 'compat'
     ? '兼容契约请求体没有顶层 sessionId，也没有 profile：sessionId 会放进 extend.sessionId；skills / systemPrompt 若填写则放进 extend.skills / extend.systemPrompt。extend.max_rounds 由服务端映射为 profile.maxSteps。'
-    : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。profile 留空时请求与文档样例一样，不带 profile。';
+    : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。默认请求带 profile.showThinking=true，不带 thinking，也不带 traceId。';
   const users = chat.msgs.filter(m => m.role === 'user').length;
   const last = [...chat.msgs].reverse().find(m => m.role === 'assistant');
   $('#chatSessInfo').innerHTML =
