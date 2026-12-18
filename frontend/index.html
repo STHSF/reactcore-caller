@@ -112,7 +112,7 @@
         <div class="field"><label><span class="k">systemPrompt</span><span class="opt">可选，显式优先</span></label><textarea id="chatSystem" rows="2" placeholder="留空则使用 agent 配置的系统提示词"></textarea></div>
         <div class="field"><label><span class="k">skills</span><span class="opt">可选，逗号分隔或 JSON 数组</span></label><input type="text" id="chatSkills" spellcheck="false" placeholder="例如 skill_a, skill_b"></div>
         <details class="field" id="chatProfileBox">
-          <summary style="cursor:pointer;font-weight:600">profile 执行参数（留空则不传）</summary>
+          <summary style="cursor:pointer;font-weight:600">profile 执行参数（showThinking 留空也发送 true，其余留空不传）</summary>
           <div class="hint" id="chatProfileHint"></div>
           <div class="field"><label><span class="k">thinking</span><span class="opt">思考档位</span></label>
             <select id="chatThinking">
@@ -138,7 +138,7 @@
             <div class="field"><label><span class="k">modelId</span><span class="opt">可选</span></label><input type="text" id="chatModelId" spellcheck="false" placeholder="留空不传"></div>
             <div class="field"><label><span class="k">showThinking</span><span class="opt">文档未给取值</span></label>
               <select id="chatShowThinking">
-                <option value="">不传</option>
+                <option value="">留空（发送 true）</option>
                 <option value="true">true</option>
                 <option value="false">false</option>
               </select>
