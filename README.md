@@ -20,12 +20,12 @@ python3 server.py
 
 本机打开页面后，顶部「对话历史」只读查看这个库。会话按保存先后，轮次按 `turn_no`，帧和轨迹行按 `seq`。库文件还不存在时页面显示空状态。
 
-「对话 / Chatbot」左侧是数据库里的对话列表，右侧是对话设置，中间是当前对话。新对话会立刻写入 `conversation`，之后每一轮仍按原来的方式追加。重开页面后从库里恢复列表、轮次和设置。
+「对话 / Chatbot」左侧是数据库里的对话列表，右侧是对话设置和当前会话，中间是当前对话。当前会话里的统计按这一段对话已有的轮次、轨迹和耗时累计。新对话会立刻写入 `conversation`，之后每一轮仍按原来的方式追加。重开页面后从库里恢复列表、轮次和设置。
 
 写入时机：
 
 - `POST /api/agent/chat`（正式契约）和 `POST /api/agent/chat/compat`（兼容契约）结束时写一轮。包括上游返回错误、流中途出错，以及浏览器中止。请求原文、`traceId`（没有也写）、状态、答案，以及按到达顺序编号的流式帧，都写在这一轮上。同一次对话用请求里的 `sessionId` 归到同一条 `conversation`；兼容契约读 `extend.sessionId`。没有 `sessionId` 时仍为这一轮单独建一条对话。`turn_no` 在请求开始时按发生顺序占位，后一轮只追加。
-- 这一轮在页面上结束时，把当时显示的整轮耗时写回 `turn.elapsed_ms`，把每次工具调用的耗时写回 `turn.timings_json`。刷新后对话页按这两个数字显示，不再用重放流式帧的本地时钟重算。流式帧原文不改，更早的轮次不改。
+- 这一轮在页面上结束时，把当时显示的整轮耗时写回 `turn.elapsed_ms`，把每次工具调用的耗时和本轮首字耗时写回 `turn.timings_json`（`tools` 与 `ttftMs`）。刷新后对话页按这些数字显示，不再用重放流式帧的本地时钟重算。流式帧原文不改，更早的轮次不改。没带上的字段留着原来的值。
 - 随后经本机代理的 `GET /api/agent/trace/{traceId}` 和 `GET /api/agent/trace/{traceId}/sft` 结束时，按 `traceId` 找到对应轮次，追加一条轨迹快照。`full=true` 记为 `trace_full`，`/sft` 记为 `sft`，其余记为 `trace`。同一次查询再来一次就再追加一条，旧响应留着。JSON 轨迹里的 `messages`、`modelCalls`、`toolCalls`、`rounds` 按数组原来的顺序拆行；`/sft` 的 JSONL 原文整段留在快照的 `body` 里。
 
 目标是：一次对话里的每一轮都留下，历史轮不因为后面又问了一轮而被覆盖或删掉；同一轮内部的流式帧、消息链、模型调用和工具调用，都按原来的顺序保存。接口返回的原文也留下，避免拆字段时丢掉未单独建列的内容。
@@ -78,7 +78,7 @@ CREATE TABLE turn (
   end_reason      TEXT,
   http_status     INTEGER,
   elapsed_ms      INTEGER,         -- 本轮耗时，毫秒；页面显示过的数字会写回，刷新后沿用
-  timings_json    TEXT,            -- 工具调用耗时 {"tools":[{"toolUseId","tool","step","durationMs"}]}
+  timings_json    TEXT,            -- {"tools":[{"toolUseId","tool","step","durationMs"}], "ttftMs":首字毫秒}
   history_mode    TEXT,            -- pairs / full，有则记录
   request_json    TEXT,            -- 本轮请求原文
   started_at      TEXT,

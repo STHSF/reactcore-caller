@@ -174,6 +174,19 @@ ReactCore 可视化调用页面 —— 使用说明
      - mock 每一轮生成新的 traceId；收到的对话请求体会打印在终端（[mock] chat ... / [mock] compat ...），
        可核对每轮的 sessionId。mock 本身不保存会话历史，所以第二轮回答内容与第一轮相同。
 
+  5) 右侧「当前会话」里的统计
+     「当前会话」在右栏最上方。卡片里先是本段对话的累计，默认展开，可收起。数字跟着当前选中的这段对话走，不是写死的样例。
+     - 轮次：用户发出的消息条数。
+     - 工具调用：这一轮轨迹里的 tool_call_count；还没有轨迹时，按已经出现的工具卡片计。
+     - 步骤、Token 合计、输入 / 输出：各轮轨迹的 steps、prompt_tokens、completion_tokens 相加。
+       没有这些字段时显示 —。
+     - 总耗时：各轮在页面上显示的耗时相加，用的是写回 turn.elapsed_ms 的那个数字。
+     - 平均首字 / TTFT：各轮从发出请求到第一个思考或回答文字的时间，再取平均。
+       这一轮结束时把当时的毫秒数写入 timings_json.ttftMs，刷新后沿用。
+       更早、没有这个数字的轮次，用 started_at 到首个文字帧 received_at 的间隔。
+       started_at 只记到秒，所以这种回退最多差不到 1 秒。
+     - 缓存命中：接口文档、对话帧和轨迹字段里没有缓存 token 或命中率，显示 —，不估算。
+
 十、Chatbot：按 traceId 查询完整轨迹，展示 toolCalls
   对话界面中，每一轮助手回复结束后（完成 / 出错 / 已停止），页面会自动用「本轮 traceId」
   调用 GET {BASE}/api/agent/trace/{traceId}（经本机代理、使用本轮发送时的 BASE），
