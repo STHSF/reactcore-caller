@@ -8,8 +8,10 @@
 
 写入时机：
   - POST /api/agent/chat 与 POST /api/agent/chat/compat 结束（含上游失败、浏览器中止）
+  - 页面把当时显示的整轮耗时和工具耗时写回对应 turn（不改帧原文）
   - GET /api/agent/trace/{traceId} 与 /sft 结束，按 traceId 追加一条快照
 """
+import calendar
 import codecs
 import json
 import os
@@ -18,6 +20,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,7 +60,8 @@ CREATE TABLE turn (
   status          TEXT,            -- success / failure / stopped
   end_reason      TEXT,
   http_status     INTEGER,
-  elapsed_ms      INTEGER,
+  elapsed_ms      INTEGER,         -- 本轮耗时，毫秒；页面显示过的数字会写回，刷新后沿用
+  timings_json    TEXT,            -- 工具调用耗时 {"tools":[{"toolUseId","tool","step","durationMs"}]}
   history_mode    TEXT,            -- pairs / full，有则记录
   request_json    TEXT,            -- 本轮请求原文
   started_at      TEXT,
@@ -182,6 +186,19 @@ def _now_iso():
     return time.strftime("%Y-%m-%dT%H:%M:%S", lt) + ("%s%02d:%02d" % (sign, oh, om))
 
 
+def _now_iso_ms():
+    """流式帧到达时间，保留毫秒，用来计算工具调用间隔。"""
+    t = time.time()
+    lt = time.localtime(t)
+    off = -time.timezone if lt.tm_isdst == 0 else -time.altzone
+    sign = "+" if off >= 0 else "-"
+    oh, om = divmod(abs(int(off)) // 60, 60)
+    ms = int((t % 1) * 1000)
+    if ms > 999:
+        ms = 999
+    return time.strftime("%Y-%m-%dT%H:%M:%S", lt) + (".%03d%s%02d:%02d" % (ms, sign, oh, om))
+
+
 def _executable_schema(sql):
     return (
         sql.replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ")
@@ -206,6 +223,9 @@ def _migrate(conn):
     cols = [row[1] for row in conn.execute("PRAGMA table_info(conversation)")]
     if cols and "settings_json" not in cols:
         conn.execute("ALTER TABLE conversation ADD COLUMN settings_json TEXT")
+    turn_cols = [row[1] for row in conn.execute("PRAGMA table_info(turn)")]
+    if turn_cols and "timings_json" not in turn_cols:
+        conn.execute("ALTER TABLE turn ADD COLUMN timings_json TEXT")
 
 
 def init():
@@ -805,7 +825,7 @@ class ProxyCapture:
             self._add_frame(block + "\n\n")
 
     def _add_frame(self, raw):
-        received_at = _now_iso()
+        received_at = _now_iso_ms()
         event, data, sse_id = _frame_parts(raw)
         self.frames.append({
             "raw": raw,
@@ -848,6 +868,8 @@ class ProxyCapture:
             self.trace_id = summary["trace_id"]
         status, end_reason = _turn_status(aborted, http_status, summary)
         elapsed_ms = int((time.monotonic() - self.t0) * 1000)
+        tool_timings = _tool_timings_from_frames(self.frames)
+        timings_json = json.dumps({"tools": tool_timings}, ensure_ascii=False) if tool_timings else None
         now = _now_iso()
         frames = self.frames
         if not frames and self._raw:
@@ -875,7 +897,8 @@ class ProxyCapture:
                            ELSE ?
                          END,
                          http_status = ?,
-                         elapsed_ms = ?,
+                         elapsed_ms = COALESCE(elapsed_ms, ?),
+                         timings_json = COALESCE(timings_json, ?),
                          ended_at = ?,
                          saved_at = ?
                        WHERE id = ?""",
@@ -890,6 +913,7 @@ class ProxyCapture:
                         end_reason,
                         http_status,
                         elapsed_ms,
+                        timings_json,
                         now,
                         now,
                         self.turn_id,
@@ -1105,6 +1129,102 @@ def _turn_status(aborted, http_status, summary):
     if http_status and 200 <= http_status < 300:
         return "failure", "incomplete"
     return "failure", "incomplete"
+
+
+_MAX_ELAPSED_MS = 24 * 60 * 60 * 1000
+
+
+def _epoch_ms(text):
+    """把带时区的 ISO 时间换成毫秒。解析不了时返回 None。"""
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return None
+    try:
+        epoch = calendar.timegm(dt.utctimetuple())
+    except (OverflowError, ValueError):
+        return None
+    return epoch * 1000 + (dt.microsecond // 1000)
+
+
+def _bounded_ms(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and value != value:  # NaN
+        return None
+    n = int(round(value))
+    if n < 0 or n > _MAX_ELAPSED_MS:
+        return None
+    return n
+
+
+def _tool_key(obj):
+    tool_use_id = _text_or_none(obj.get("toolUseId") or obj.get("tool_use_id"))
+    step = obj.get("step")
+    step_i = step if isinstance(step, int) and not isinstance(step, bool) else None
+    if tool_use_id:
+        return tool_use_id, tool_use_id, step_i
+    return "%s#%s" % (obj.get("tool") or "", "" if step_i is None else step_i), "", step_i
+
+
+def _tool_timings_from_frames(frames):
+    """用相邻 tool_start / tool_end 的到达时间得到工具耗时。没有成对的帧不记。"""
+    pending = {}
+    tools = []
+    for frame in frames or []:
+        event = frame.get("event") or ""
+        if event not in ("tool_start", "tool_end"):
+            continue
+        obj = _loads(frame.get("data") or "")
+        if not isinstance(obj, dict):
+            continue
+        key, tool_use_id, step_i = _tool_key(obj)
+        ts = _epoch_ms(frame.get("received_at"))
+        if event == "tool_start":
+            pending[key] = {"ts": ts, "obj": obj, "toolUseId": tool_use_id, "step": step_i}
+            continue
+        start = pending.get(key)
+        if not start or start.get("ts") is None or ts is None:
+            continue
+        dur = _bounded_ms(ts - start["ts"])
+        if dur is None:
+            continue
+        tools.append({
+            "toolUseId": tool_use_id or start["toolUseId"] or "",
+            "tool": _text_or_none(obj.get("tool") or start["obj"].get("tool")) or "",
+            "step": step_i if step_i is not None else start["step"],
+            "durationMs": dur,
+        })
+        if len(tools) >= 50:
+            break
+    return tools
+
+
+def _clean_tool_timings(tools):
+    if tools is None:
+        return []
+    if not isinstance(tools, list):
+        raise ValueError("tools 必须是数组")
+    cleaned = []
+    for item in tools[:50]:
+        if not isinstance(item, dict):
+            continue
+        dur = _bounded_ms(item.get("durationMs"))
+        if dur is None:
+            continue
+        step = item.get("step")
+        step_i = step if isinstance(step, int) and not isinstance(step, bool) else None
+        cleaned.append({
+            "toolUseId": (_text_or_none(item.get("toolUseId")) or "")[:200],
+            "tool": (_text_or_none(item.get("tool")) or "")[:200],
+            "step": step_i,
+            "durationMs": dur,
+        })
+    return cleaned
 
 
 def save_trace_response(trace_id, source, http_status, request_query, body_text):
@@ -1385,6 +1505,65 @@ def mark_latest_turn_stopped(conversation_id):
         "updated": can_mark,
         "status": "stopped" if can_mark else status,
     }
+
+
+def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
+    """把页面上已经显示的本轮耗时、工具耗时写回这一轮。
+
+    只补这两个数字。不改 query、reply、状态、流式帧原文，也不改更早的轮。
+    """
+    if not conversation_id:
+        return None
+    elapsed = _bounded_ms(elapsed_ms) if elapsed_ms is not None else None
+    cleaned = _clean_tool_timings(tools)
+    if elapsed is None and not cleaned:
+        raise ValueError("没有可保存的耗时")
+    timings_json = json.dumps({"tools": cleaned}, ensure_ascii=False) if cleaned else None
+    trace_id = _text_or_none(trace_id)
+    with _lock:
+        conn = _db()
+        _begin_transaction(conn)
+        try:
+            turn = None
+            if trace_id:
+                turn = conn.execute(
+                    """SELECT id FROM turn
+                        WHERE conversation_id = ? AND trace_id = ?
+                        ORDER BY turn_no DESC
+                        LIMIT 1""",
+                    (conversation_id, trace_id),
+                ).fetchone()
+            if turn is None:
+                turn = conn.execute(
+                    """SELECT id FROM turn
+                        WHERE conversation_id = ?
+                        ORDER BY turn_no DESC
+                        LIMIT 1""",
+                    (conversation_id,),
+                ).fetchone()
+            if turn is None:
+                conn.execute("COMMIT")
+                return None
+            if elapsed is not None and timings_json is not None:
+                conn.execute(
+                    "UPDATE turn SET elapsed_ms = ?, timings_json = ? WHERE id = ?",
+                    (elapsed, timings_json, turn["id"]),
+                )
+            elif elapsed is not None:
+                conn.execute(
+                    "UPDATE turn SET elapsed_ms = ? WHERE id = ?",
+                    (elapsed, turn["id"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE turn SET timings_json = ? WHERE id = ?",
+                    (timings_json, turn["id"]),
+                )
+            conn.execute("COMMIT")
+        except Exception:
+            _rollback(conn)
+            raise
+    return {"id": turn["id"], "elapsedMs": elapsed, "tools": cleaned}
 
 
 def _settings_text(settings):

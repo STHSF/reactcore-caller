@@ -2070,7 +2070,13 @@ function chatOnOfficialFrame(turn, f){
     if (out !== undefined) tool.output = out;
     if (dur !== undefined) tool.durationMs = dur;
     if (ev === 'tool_start'){ tool.tStart = performance.now(); }
-    else { tool.done = true; tool.success = q.success; tool.tEnd = performance.now(); }
+    else {
+      tool.done = true; tool.success = q.success; tool.tEnd = performance.now();
+      // 当时测到的毫秒数固定下来。重放历史帧时两端几乎同时到达，不能再用那个间隔。
+      if (!turn.replaying && tool.durationMs === undefined && tool.tStart != null) {
+        tool.durationMs = Math.max(0, Math.round(tool.tEnd - tool.tStart));
+      }
+    }
   } else if (ev === 'done'){
     // 最终答案以 done.answer 为准（不是 content 分片拼接）
     turn.finalAnswer = p && p.answer !== undefined ? String(p.answer ?? '') : f.data;
@@ -2251,8 +2257,10 @@ function chatFinishTurn(turn, phase){
   }
   chatRenderAll();
   if (document.body.dataset.view === 'chat') $('#chatInput').focus();
+  // 先把当时显示的耗时写回这一轮，刷新后按这个数字显示，而不是重放帧时重算。
+  const timingsSaved = chatSaveTimings(turn);
   // 先落盘拿到 sampleId，再查轨迹，便于轨迹到达后补写摘要
-  Promise.resolve(samplesSaveFromTurn(turn)).finally(() => chatFetchTrace(turn, false));
+  Promise.resolve(timingsSaved).finally(() => samplesSaveFromTurn(turn)).finally(() => chatFetchTrace(turn, false));
 }
 
 async function chatStop(){
@@ -2382,14 +2390,63 @@ function chatApplyConversation(conv){
   chatFillForm();
   chat.hydrating = false;
 }
+function chatMeasuredTools(turn){
+  const out = [];
+  for (const t of Object.values(turn.tools || {})) {
+    let durationMs = t.durationMs;
+    if ((durationMs === undefined || durationMs === null) && t.tStart != null && t.tEnd != null) {
+      durationMs = Math.round(t.tEnd - t.tStart);
+    }
+    if (durationMs == null || !Number.isFinite(Number(durationMs))) continue;
+    out.push({
+      toolUseId: t.toolUseId || '',
+      tool: t.tool || '',
+      step: t.step == null ? null : t.step,
+      durationMs: Math.max(0, Math.round(Number(durationMs))),
+    });
+  }
+  return out;
+}
+function chatSaveTimings(turn){
+  if (!turn || turn.replaying || !turn.conversationId) return Promise.resolve();
+  const tools = chatMeasuredTools(turn);
+  const elapsedMs = Math.max(0, Math.round(Number(turn.elapsed) || 0));
+  return fetch('/__api__/history/' + encodeURIComponent(turn.conversationId) + '/timings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({traceId: turn.traceId || '', elapsedMs: elapsedMs, tools: tools}),
+    cache: 'no-store',
+    keepalive: true,
+  }).then(resp => {
+    if (!resp.ok) console.warn('耗时保存失败', resp.status);
+  }).catch(e => console.warn('耗时保存失败', e && e.message));
+}
+function chatApplySavedTimings(turn, record){
+  let raw = record && record.timings_json;
+  if (raw == null || raw === '') return;
+  const timings = typeof raw === 'string' ? tryJson(raw) : raw;
+  const list = timings && Array.isArray(timings.tools) ? timings.tools : null;
+  if (!list) return;
+  const tools = Object.values(turn.tools || {});
+  for (const saved of list) {
+    if (!saved || saved.durationMs == null || !Number.isFinite(Number(saved.durationMs))) continue;
+    const id = saved.toolUseId ? String(saved.toolUseId) : '';
+    let tool = id ? tools.find(t => String(t.toolUseId || '') === id) : null;
+    if (!tool && saved.tool) {
+      tool = tools.find(t => t.tool === saved.tool && (saved.step == null || String(t.step) === String(saved.step)));
+    }
+    if (tool) tool.durationMs = Math.max(0, Math.round(Number(saved.durationMs)));
+  }
+}
 function chatRestoreTurn(record, contract){
   const turn = chatNewTurn(contract || 'official', record.query || '', null);
+  turn.replaying = true;
   const status = record.status;
   turn.phase = status === 'stopped' ? 'stopped' : status === 'failure' ? 'error' : 'done';
   if (status === 'stopped') turn.errorMsg = null;
   turn.traceId = record.trace_id || '';
   turn.httpStatus = record.http_status;
-  turn.elapsed = record.elapsed_ms || 0;
+  turn.elapsed = record.elapsed_ms == null ? 0 : record.elapsed_ms;
   turn.conversationId = record.conversation_id;
   const events = record.stream_events || [];
   turn.frameCount = events.length;
@@ -2409,6 +2466,8 @@ function chatRestoreTurn(record, contract){
   }
   if (status === 'stopped') turn.errorMsg = null;
   else if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
+  turn.replaying = false;
+  chatApplySavedTimings(turn, record);
   const snaps = record.trace_snapshots || [];
   const snap = [...snaps].reverse().find(s => s && s.source !== 'sft' && s.body && s.http_status >= 200 && s.http_status < 300);
   if (snap){

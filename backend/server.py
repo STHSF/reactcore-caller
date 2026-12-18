@@ -2014,6 +2014,22 @@ class Handler(BaseHTTPRequestHandler):
                 if marked is None:
                     return self._json(404, {"error": "会话不存在或还没有轮次"})
                 return self._json(200, {"ok": True, "turn": marked})
+            if conversation_id.endswith("/timings") and self.command == "POST":
+                conversation_id = conversation_id[: -len("/timings")].strip("/")
+                if not conversation_id or "/" in conversation_id:
+                    return self._json(404, {"error": "not found"})
+                body = self._history_body()
+                if body is None:
+                    return
+                saved = history_store.save_turn_timings(
+                    conversation_id,
+                    body.get("traceId"),
+                    body.get("elapsedMs"),
+                    body.get("tools"),
+                )
+                if saved is None:
+                    return self._json(404, {"error": "会话不存在或还没有轮次"})
+                return self._json(200, {"ok": True, "turn": saved})
             if not conversation_id or "/" in conversation_id:
                 return self._json(404, {"error": "not found"})
             if self.command == "PATCH":
