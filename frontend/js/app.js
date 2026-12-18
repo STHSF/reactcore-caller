@@ -1893,6 +1893,8 @@ const chat = {
   turns: 0,
   stick: true,
   renderQueued: false,
+  statsOpen: true,
+  statsTimer: null,
 };
 function chatSaveCfg(){
   if (!chat.hydrating) persistPageState({chat: chat.cfg});
@@ -2019,7 +2021,7 @@ function chatNewTurn(contract, query, reqBody){
     terminal: null, finishError: null,
     cancelInfo: null, stopRequested: false,
     controller: null, base: '',
-    t0: performance.now(), startedAt: Date.now(), elapsed: 0,
+    t0: performance.now(), startedAt: Date.now(), elapsed: 0, ttftMs: null,
     frameCount: 0, raw: '',
     fold: {},                 // 用户手动展开/收起：key -> bool
     trace: null,              // 完整轨迹查询状态
@@ -2049,9 +2051,13 @@ function chatOnOfficialFrame(turn, f){
     const t = p && p.text !== undefined ? p.text : f.data;
     turn.progress = t; turn.progressList.push(t);
   } else if (ev === 'thinking'){
-    chatAddThinking(turn, p && p.text !== undefined ? String(p.text) : f.data);
+    const text = p && p.text !== undefined ? String(p.text) : f.data;
+    chatAddThinking(turn, text);
+    if (!chatContentIsBlank(text)) chatNoteFirstToken(turn);
   } else if (ev === 'content'){
-    chatAddContent(turn, p && p.text !== undefined ? String(p.text) : f.data);
+    const text = p && p.text !== undefined ? String(p.text) : f.data;
+    chatAddContent(turn, text);
+    if (!chatContentIsBlank(text)) chatNoteFirstToken(turn);
   } else if (ev === 'tool_start' || ev === 'tool_end'){
     const q = p || {};
     const key = chatToolKey(q);
@@ -2100,7 +2106,9 @@ function chatOnCompatFrame(turn, f){
     const t = d.slice('progress:'.length).replace(/^ /, '');
     turn.progress = t; turn.progressList.push(t);
   } else if (d.startsWith('thinking:')){
-    chatAddThinking(turn, d.slice('thinking:'.length).replace(/^ /, ''));
+    const text = d.slice('thinking:'.length).replace(/^ /, '');
+    chatAddThinking(turn, text);
+    if (!chatContentIsBlank(text)) chatNoteFirstToken(turn);
   } else if (d.startsWith('finish:')){
     const js = d.slice('finish:'.length).trim();
     const env = tryJson(js);
@@ -2112,6 +2120,7 @@ function chatOnCompatFrame(turn, f){
   } else {
     // 无前缀裸文本 = 答案分片（同一事件多条 data: 行已按 \n 连接），仅用于流式展示
     chatAddContent(turn, d);
+    if (!chatContentIsBlank(d)) chatNoteFirstToken(turn);
   }
 }
 
@@ -2412,10 +2421,13 @@ function chatSaveTimings(turn){
   if (!turn || turn.replaying || !turn.conversationId) return Promise.resolve();
   const tools = chatMeasuredTools(turn);
   const elapsedMs = Math.max(0, Math.round(Number(turn.elapsed) || 0));
+  const body = {traceId: turn.traceId || '', elapsedMs: elapsedMs, tools: tools};
+  const ttft = chatFiniteNumber(turn.ttftMs);
+  if (ttft !== null) body.ttftMs = Math.max(0, Math.round(ttft));
   return fetch('/__api__/history/' + encodeURIComponent(turn.conversationId) + '/timings', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({traceId: turn.traceId || '', elapsedMs: elapsedMs, tools: tools}),
+    body: JSON.stringify(body),
     cache: 'no-store',
     keepalive: true,
   }).then(resp => {
@@ -2426,7 +2438,10 @@ function chatApplySavedTimings(turn, record){
   let raw = record && record.timings_json;
   if (raw == null || raw === '') return;
   const timings = typeof raw === 'string' ? tryJson(raw) : raw;
-  const list = timings && Array.isArray(timings.tools) ? timings.tools : null;
+  if (!timings || typeof timings !== 'object') return;
+  const savedTtft = chatFiniteNumber(timings.ttftMs);
+  if (savedTtft !== null) turn.ttftMs = savedTtft;
+  const list = Array.isArray(timings.tools) ? timings.tools : null;
   if (!list) return;
   const tools = Object.values(turn.tools || {});
   for (const saved of list) {
@@ -2469,6 +2484,10 @@ function chatRestoreTurn(record, contract){
   else if (status === 'failure' && turn.errorMsg == null) turn.errorMsg = record.end_reason || '本轮失败';
   turn.replaying = false;
   chatApplySavedTimings(turn, record);
+  if (turn.ttftMs == null){
+    const derived = chatTtftFromEvents(record, contract || 'official');
+    if (derived !== null) turn.ttftMs = derived;
+  }
   const snaps = record.trace_snapshots || [];
   const snap = [...snaps].reverse().find(s => s && s.source !== 'sft' && s.body && s.http_status >= 200 && s.http_status < 300);
   if (snap){
@@ -2539,7 +2558,7 @@ async function chatBoot(){
 function chatScheduleRender(){
   if (chat.renderQueued) return;
   chat.renderQueued = true;
-  setTimeout(() => { chat.renderQueued = false; chatRenderMsgs(); }, 50);
+  setTimeout(() => { chat.renderQueued = false; chatRenderMsgs(); chatRenderSessionStats(); }, 50);
 }
 function chatRenderAll(){ chatRenderHead(); chatRenderSide(); chatRenderList(); chatRenderMsgs(); chatRenderComposer(); }
 
@@ -2564,13 +2583,290 @@ function chatRenderSide(){
   $('#chatSettingsNote').textContent = c.contract === 'compat'
     ? '兼容契约请求体没有顶层 sessionId，也没有 profile：sessionId 会放进 extend.sessionId；skills / systemPrompt 若填写则放进 extend.skills / extend.systemPrompt。extend.max_rounds 由服务端映射为 profile.maxSteps。'
     : 'lingxi-guard 会按红线拒答通识类问题（如水的沸点），属预期。默认请求带 profile.showThinking=true，不带 thinking，也不带 traceId。';
-  const users = chat.msgs.filter(m => m.role === 'user').length;
-  const last = [...chat.msgs].reverse().find(m => m.role === 'assistant');
-  $('#chatSessInfo').innerHTML =
-    `<div class="r"><span>sessionId</span><span>${esc(c.sessionId || '（空）')}</span></div>` +
-    `<div class="r"><span>已发送</span><span>${users} 轮</span></div>` +
-    `<div class="r"><span>最近 traceId</span><span>${esc(last && last.turn.traceId || '—')}</span></div>` +
-    `<div class="r"><span>状态</span><span>${chat.busy && chat.streamingConvId === chat.activeId ? '生成中…' : (chat.busy ? '另一段对话生成中' : '空闲')}</span></div>`;
+  chatRenderSessionStats();
+  chatSyncStatsTimer();
+}
+
+function chatNoteFirstToken(turn){
+  if (!turn || turn.replaying || turn.ttftMs != null) return;
+  if (typeof turn.t0 !== 'number') return;
+  const ms = Math.round(performance.now() - turn.t0);
+  if (!Number.isFinite(ms) || ms < 0) return;
+  turn.ttftMs = ms;
+}
+function chatFiniteNumber(v){
+  if (typeof v === 'boolean' || v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function chatSseDataLines(raw){
+  const out = [];
+  String(raw || '').split('\n').forEach(line => {
+    if (line.startsWith('data:')) out.push(line.slice(5).replace(/^ /, ''));
+  });
+  return out.join('\n');
+}
+function chatEventHasFirstToken(contract, eventName, raw){
+  const data = chatSseDataLines(raw);
+  const ev = eventName || '';
+  if (contract === 'compat'){
+    if (ev === 'execution_terminal' || ev === 'tool_start' || ev === 'tool_end') return false;
+    if (data.startsWith('progress:') || data.startsWith('finish:')) return false;
+    if (data.startsWith('thinking:')) return !chatContentIsBlank(data.slice('thinking:'.length).replace(/^ /, ''));
+    return !chatContentIsBlank(data);
+  }
+  if (ev !== 'thinking' && ev !== 'content') return false;
+  const parsed = tryJson(data);
+  const text = parsed && typeof parsed === 'object' && parsed.text !== undefined ? String(parsed.text) : data;
+  return !chatContentIsBlank(text);
+}
+function chatTtftFromEvents(record, contract){
+  const start = Date.parse(record && record.started_at || '');
+  if (!Number.isFinite(start)) return null;
+  const events = (record && record.stream_events) || [];
+  for (let i = 0; i < events.length; i++){
+    const ev = events[i];
+    if (!ev || !chatEventHasFirstToken(contract, ev.event_name || '', ev.payload_json || '')) continue;
+    const at = Date.parse(ev.received_at || '');
+    if (!Number.isFinite(at)) continue;
+    const ms = Math.round(at - start);
+    if (ms < 0 || ms > 24 * 60 * 60 * 1000) continue;
+    return ms;
+  }
+  return null;
+}
+function fmtStatCount(n){
+  if (!Number.isFinite(n)) return '—';
+  if (Math.abs(n - Math.round(n)) < 1e-6) return String(Math.round(n));
+  return String(n);
+}
+function fmtStatTok(n){
+  if (!Number.isFinite(n)) return '—';
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (abs < 1000) return sign + String(Math.round(abs));
+  const k = abs / 1000;
+  return sign + (k >= 100 ? String(Math.round(k)) : k.toFixed(1)) + 'k';
+}
+function fmtStatDuration(ms){
+  if (!Number.isFinite(ms) || ms < 0) return '—';
+  if (ms === 0) return '0s';
+  if (ms < 1000) return Math.round(ms) + 'ms';
+  const sec = ms / 1000;
+  return (sec >= 100 ? String(Math.round(sec)) : sec.toFixed(1)) + 's';
+}
+function fmtStatPct(ratio){
+  if (!Number.isFinite(ratio) || ratio < 0) return '—';
+  return Math.round(ratio * 100) + '%';
+}
+function chatTraceOk(turn){
+  const tr = turn && turn.trace;
+  if (!tr || tr.state !== 'ok' || !tr.data || typeof tr.data !== 'object' || Array.isArray(tr.data)) return null;
+  return tr.data;
+}
+function chatCacheTokensFromObject(obj, depth){
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const keys = ['cache_read_input_tokens', 'cache_read_tokens', 'cached_tokens', 'cacheReadInputTokens', 'cachedTokens'];
+  for (let i = 0; i < keys.length; i++){
+    if (obj[keys[i]] === undefined || obj[keys[i]] === null) continue;
+    const n = chatFiniteNumber(obj[keys[i]]);
+    if (n !== null && n >= 0) return n;
+  }
+  const details = obj.prompt_tokens_details || obj.promptTokensDetails;
+  if (details && typeof details === 'object'){
+    const n = chatFiniteNumber(details.cached_tokens != null ? details.cached_tokens : details.cachedTokens);
+    if (n !== null && n >= 0) return n;
+  }
+  if ((depth || 0) > 0) return null;
+  if (obj.usage && typeof obj.usage === 'object') return chatCacheTokensFromObject(obj.usage, 1);
+  return null;
+}
+function chatTraceCacheTokens(data){
+  const top = chatCacheTokensFromObject(data, 0);
+  if (top !== null) return top;
+  const calls = Array.isArray(data.modelCalls) ? data.modelCalls : [];
+  let sum = 0, any = false;
+  for (let i = 0; i < calls.length; i++){
+    const n = chatCacheTokensFromObject(calls[i], 0);
+    if (n === null) continue;
+    sum += n;
+    any = true;
+  }
+  return any ? sum : null;
+}
+function chatTraceCacheRate(data){
+  const keys = ['cache_hit_rate', 'cacheHitRate', 'cache_hit_ratio'];
+  for (let i = 0; i < keys.length; i++){
+    if (data[keys[i]] === undefined || data[keys[i]] === null) continue;
+    const n = chatFiniteNumber(data[keys[i]]);
+    if (n === null || n < 0) continue;
+    return n > 1 ? n / 100 : n;
+  }
+  return null;
+}
+function chatTurnToolCount(turn){
+  const data = chatTraceOk(turn);
+  if (data){
+    const n = chatFiniteNumber(data.tool_call_count);
+    if (n !== null && n >= 0) return n;
+    const tc = data.toolCalls;
+    if (Array.isArray(tc)) return tc.length;
+    if (tc && typeof tc === 'object') return Object.keys(tc).length;
+  }
+  return Object.keys(turn.tools || {}).length;
+}
+function chatTurnSettled(turn){
+  return !!turn && turn.phase !== 'connecting' && turn.phase !== 'streaming';
+}
+function chatTracePending(turn){
+  if (!turn || !turn.traceId) return false;
+  const st = turn.trace && turn.trace.state;
+  return !st || st === 'idle' || st === 'loading' || st === 'retrying';
+}
+function chatCollectSessionStats(){
+  const msgs = chat.msgs || [];
+  const turns = msgs.filter(m => m.role === 'assistant' && m.turn).map(m => m.turn);
+  const rounds = msgs.filter(m => m.role === 'user').length;
+  let steps = 0, stepsKnown = 0, stepsMissing = 0, tools = 0;
+  let prompt = 0, completion = 0, promptKnown = 0, completionKnown = 0, tokenMissing = 0;
+  let cached = 0, cachePrompt = 0, cacheTokenTurns = 0, cacheRateSum = 0, cacheRateN = 0;
+  let elapsed = 0, elapsedN = 0, ttftSum = 0, ttftN = 0;
+  const now = performance.now();
+  turns.forEach(turn => {
+    const data = chatTraceOk(turn);
+    const settled = chatTurnSettled(turn);
+    const pending = chatTracePending(turn);
+    const stepN = data ? chatFiniteNumber(data.steps) : null;
+    if (stepN !== null && stepN >= 0){ steps += stepN; stepsKnown++; }
+    else if (settled && !pending) stepsMissing++;
+    tools += chatTurnToolCount(turn);
+    const pin = data ? chatFiniteNumber(data.prompt_tokens) : null;
+    const pout = data ? chatFiniteNumber(data.completion_tokens) : null;
+    if (pin !== null && pin >= 0){ prompt += pin; promptKnown++; }
+    if (pout !== null && pout >= 0){ completion += pout; completionKnown++; }
+    if (settled && !pending && pin === null && pout === null) tokenMissing++;
+    if (data){
+      const ctok = chatTraceCacheTokens(data);
+      if (ctok !== null){
+        cacheTokenTurns++;
+        cached += ctok;
+        if (pin !== null && pin > 0) cachePrompt += pin;
+      } else {
+        const rate = chatTraceCacheRate(data);
+        if (rate !== null){ cacheRateSum += rate; cacheRateN++; }
+      }
+    }
+    const live = !turn.replaying && !settled && typeof turn.t0 === 'number';
+    let ms = null;
+    if (live) ms = Math.max(0, now - turn.t0);
+    else {
+      const saved = chatFiniteNumber(turn.elapsed);
+      if (saved !== null) ms = Math.max(0, saved);
+    }
+    if (ms !== null){ elapsed += ms; elapsedN++; }
+    const ttft = chatFiniteNumber(turn.ttftMs);
+    if (ttft !== null && ttft >= 0){ ttftSum += ttft; ttftN++; }
+  });
+  let cacheRatio = null;
+  if (cacheTokenTurns > 0 && cachePrompt > 0) cacheRatio = cached / cachePrompt;
+  else if (cacheTokenTurns === 0 && cacheRateN > 0) cacheRatio = cacheRateSum / cacheRateN;
+  return {
+    rounds: rounds, steps: steps, stepsKnown: stepsKnown, stepsMissing: stepsMissing, tools: tools,
+    prompt: prompt, completion: completion, promptKnown: promptKnown, completionKnown: completionKnown, tokenMissing: tokenMissing,
+    cacheRatio: cacheRatio, elapsed: elapsed, elapsedN: elapsedN,
+    ttft: ttftN ? ttftSum / ttftN : null, ttftN: ttftN,
+    anySettled: turns.some(chatTurnSettled),
+  };
+}
+function chatStatCell(key, label, text, raw){
+  const rawAttr = raw === null || raw === undefined ? '' : ' data-raw="' + esc(String(raw)) + '"';
+  return '<div class="r"><span>' + esc(label) + '</span><b data-stat="' + esc(key) + '"' + rawAttr + '>' + esc(text) + '</b></div>';
+}
+function chatSessionStatsHtml(s){
+  const stepsText = s.rounds === 0 ? '0' : (s.stepsKnown ? fmtStatCount(s.steps) : '—');
+  const stepsRaw = s.rounds === 0 ? 0 : (s.stepsKnown ? s.steps : null);
+  const hasTok = s.promptKnown > 0 || s.completionKnown > 0;
+  const tokText = hasTok ? fmtStatTok(s.prompt + s.completion) : '—';
+  const tokRaw = hasTok ? s.prompt + s.completion : null;
+  const cacheText = s.cacheRatio === null ? '—' : fmtStatPct(s.cacheRatio);
+  const elapsedText = s.rounds === 0 ? '0s' : (s.elapsedN ? fmtStatDuration(s.elapsed) : '—');
+  const elapsedRaw = s.rounds === 0 ? 0 : (s.elapsedN ? Math.round(s.elapsed) : null);
+  const ttftText = s.ttft === null ? '—' : fmtStatDuration(s.ttft);
+  const ttftRaw = s.ttft === null ? null : Math.round(s.ttft);
+  const inText = s.promptKnown ? fmtStatTok(s.prompt) : '—';
+  const outText = s.completionKnown ? fmtStatTok(s.completion) : '—';
+  const ioText = hasTok ? (inText + ' / ' + outText) : '—';
+  const notes = [];
+  if (s.stepsMissing > 0 && s.stepsKnown > 0) notes.push('步骤只加了轨迹里带 steps 的 ' + s.stepsKnown + ' 轮，还有 ' + s.stepsMissing + ' 轮没有。');
+  else if (s.stepsMissing > 0 && s.stepsKnown === 0) notes.push('步骤没有数据：轨迹里没有 steps。');
+  if (s.tokenMissing > 0 && hasTok) notes.push('Token 只加了轨迹里带 prompt_tokens 或 completion_tokens 的轮次。');
+  else if (s.tokenMissing > 0 && !hasTok) notes.push('Token 没有数据：轨迹里没有 prompt_tokens / completion_tokens。');
+  if (s.anySettled && s.cacheRatio === null) notes.push('缓存命中没有数据来源：轨迹和对话帧里没有缓存 token 或命中率。');
+  if (s.anySettled && s.ttftN === 0 && s.rounds > 0) notes.push('平均首字没有数据：这些轮次还没有可计时的首个思考或回答文字。');
+  const attr = function(name, value){
+    return ' data-' + name + '="' + esc(value === null || value === undefined ? '' : String(value)) + '"';
+  };
+  const open = chat.statsOpen !== false;
+  let html = '<details class="sess-stats" id="chatSessStats"' + (open ? ' open' : '') +
+    attr('rounds', s.rounds) + attr('steps', stepsRaw) + attr('tools', s.tools) +
+    attr('prompt', s.promptKnown ? s.prompt : null) + attr('completion', s.completionKnown ? s.completion : null) +
+    attr('tokens', tokRaw) + attr('elapsed', elapsedRaw) + attr('ttft', ttftRaw) +
+    attr('cache', s.cacheRatio === null ? null : Math.round(s.cacheRatio * 100)) + '>' +
+    '<summary><span class="sess-sum">' + esc(fmtStatCount(s.rounds) + ' 轮 · ' + stepsText + ' 步 · ' + fmtStatCount(s.tools) + ' 工具') + '</span>' +
+    '<span class="sess-chip">' + esc(tokText === '—' ? '— tok' : tokText + ' tok') + '</span>' +
+    '<span class="sess-chip">缓存 ' + esc(cacheText) + '</span>' +
+    '<span class="sess-chip">' + esc(elapsedText) + '</span>' +
+    '<span class="sess-chip">TTFT ' + esc(ttftText) + '</span></summary>' +
+    '<div class="sess-grid"><div class="sess-col">' +
+    chatStatCell('rounds', '轮次', fmtStatCount(s.rounds), s.rounds) +
+    chatStatCell('tools', '工具调用', fmtStatCount(s.tools), s.tools) +
+    chatStatCell('tokens', 'Token 合计', tokText, tokRaw) +
+    chatStatCell('cache', '缓存命中', cacheText, s.cacheRatio === null ? null : Math.round(s.cacheRatio * 100)) +
+    '</div><div class="sess-col">' +
+    chatStatCell('steps', '步骤', stepsText, stepsRaw) +
+    chatStatCell('elapsed', '总耗时', elapsedText, elapsedRaw) +
+    chatStatCell('io', '输入 / 输出', ioText, null) +
+    chatStatCell('ttft', '平均首字', ttftText, ttftRaw) +
+    '</div></div>';
+  if (notes.length) html += '<div class="sess-note">' + notes.map(esc).join('<br>') + '</div>';
+  html += '</details>';
+  return html;
+}
+function chatRenderSessionStats(){
+  const box = $('#chatSessInfo');
+  if (!box) return;
+  const s = chatCollectSessionStats();
+  const c = chat.cfg;
+  const users = (chat.msgs || []).filter(m => m.role === 'user').length;
+  const last = [...(chat.msgs || [])].reverse().find(m => m.role === 'assistant');
+  const status = chat.busy && chat.streamingConvId === chat.activeId ? '生成中…' : (chat.busy ? '另一段对话生成中' : '空闲');
+  box.innerHTML = chatSessionStatsHtml(s) +
+    '<div class="r"><span>sessionId</span><span>' + esc(c.sessionId || '（空）') + '</span></div>' +
+    '<div class="r"><span>已发送</span><span>' + users + ' 轮</span></div>' +
+    '<div class="r"><span>最近 traceId</span><span>' + esc(last && last.turn.traceId || '—') + '</span></div>' +
+    '<div class="r"><span>状态</span><span>' + esc(status) + '</span></div>';
+  const details = $('#chatSessStats');
+  if (details) details.addEventListener('toggle', () => { chat.statsOpen = details.open; });
+}
+function chatSyncStatsTimer(){
+  const live = document.body.dataset.view === 'chat' && chat.busy && chat.streamingConvId === chat.activeId;
+  if (live){
+    if (!chat.statsTimer){
+      chat.statsTimer = setInterval(() => {
+        if (document.body.dataset.view !== 'chat' || !(chat.busy && chat.streamingConvId === chat.activeId)){
+          clearInterval(chat.statsTimer);
+          chat.statsTimer = null;
+          return;
+        }
+        chatRenderSessionStats();
+      }, 400);
+    }
+    return;
+  }
+  if (chat.statsTimer){
+    clearInterval(chat.statsTimer);
+    chat.statsTimer = null;
+  }
 }
 function chatRenderComposer(){
   const here = !!(chat.busy && chat.streamingConvId === chat.activeId);

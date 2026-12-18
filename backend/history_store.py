@@ -8,7 +8,7 @@
 
 写入时机：
   - POST /api/agent/chat 与 POST /api/agent/chat/compat 结束（含上游失败、浏览器中止）
-  - 页面把当时显示的整轮耗时和工具耗时写回对应 turn（不改帧原文）
+  - 页面把当时显示的整轮耗时、工具耗时和首字耗时写回对应 turn（不改帧原文）
   - GET /api/agent/trace/{traceId} 与 /sft 结束，按 traceId 追加一条快照
 """
 import calendar
@@ -61,7 +61,7 @@ CREATE TABLE turn (
   end_reason      TEXT,
   http_status     INTEGER,
   elapsed_ms      INTEGER,         -- 本轮耗时，毫秒；页面显示过的数字会写回，刷新后沿用
-  timings_json    TEXT,            -- 工具调用耗时 {"tools":[{"toolUseId","tool","step","durationMs"}]}
+  timings_json    TEXT,            -- {"tools":[{"toolUseId","tool","step","durationMs"}], "ttftMs":首字毫秒}
   history_mode    TEXT,            -- pairs / full，有则记录
   request_json    TEXT,            -- 本轮请求原文
   started_at      TEXT,
@@ -1507,18 +1507,29 @@ def mark_latest_turn_stopped(conversation_id):
     }
 
 
-def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
-    """把页面上已经显示的本轮耗时、工具耗时写回这一轮。
+def _timings_obj(raw):
+    if not raw:
+        return {}
+    try:
+        obj = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return obj if isinstance(obj, dict) else {}
 
-    只补这两个数字。不改 query、reply、状态、流式帧原文，也不改更早的轮。
+
+def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools, ttft_ms=None):
+    """把页面上已经显示的本轮耗时、工具耗时、首字耗时写回这一轮。
+
+    只补这些数字。不改 query、reply、状态、流式帧原文，也不改更早的轮。
+    没带 tools 时保留这一轮已经写下的工具耗时；没带 ttftMs 时也不清掉已有的首字耗时。
     """
     if not conversation_id:
         return None
     elapsed = _bounded_ms(elapsed_ms) if elapsed_ms is not None else None
     cleaned = _clean_tool_timings(tools)
-    if elapsed is None and not cleaned:
+    ttft = _bounded_ms(ttft_ms) if ttft_ms is not None else None
+    if elapsed is None and not cleaned and ttft is None:
         raise ValueError("没有可保存的耗时")
-    timings_json = json.dumps({"tools": cleaned}, ensure_ascii=False) if cleaned else None
     trace_id = _text_or_none(trace_id)
     with _lock:
         conn = _db()
@@ -1527,7 +1538,7 @@ def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
             turn = None
             if trace_id:
                 turn = conn.execute(
-                    """SELECT id FROM turn
+                    """SELECT id, timings_json FROM turn
                         WHERE conversation_id = ? AND trace_id = ?
                         ORDER BY turn_no DESC
                         LIMIT 1""",
@@ -1535,7 +1546,7 @@ def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
                 ).fetchone()
             if turn is None:
                 turn = conn.execute(
-                    """SELECT id FROM turn
+                    """SELECT id, timings_json FROM turn
                         WHERE conversation_id = ?
                         ORDER BY turn_no DESC
                         LIMIT 1""",
@@ -1544,6 +1555,14 @@ def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
             if turn is None:
                 conn.execute("COMMIT")
                 return None
+            timings_json = None
+            if cleaned or ttft is not None:
+                obj = _timings_obj(turn["timings_json"])
+                if cleaned:
+                    obj["tools"] = cleaned
+                if ttft is not None:
+                    obj["ttftMs"] = ttft
+                timings_json = json.dumps(obj, ensure_ascii=False)
             if elapsed is not None and timings_json is not None:
                 conn.execute(
                     "UPDATE turn SET elapsed_ms = ?, timings_json = ? WHERE id = ?",
@@ -1563,7 +1582,7 @@ def save_turn_timings(conversation_id, trace_id, elapsed_ms, tools):
         except Exception:
             _rollback(conn)
             raise
-    return {"id": turn["id"], "elapsedMs": elapsed, "tools": cleaned}
+    return {"id": turn["id"], "elapsedMs": elapsed, "tools": cleaned, "ttftMs": ttft}
 
 
 def _settings_text(settings):

@@ -2026,6 +2026,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("traceId"),
                     body.get("elapsedMs"),
                     body.get("tools"),
+                    body.get("ttftMs"),
                 )
                 if saved is None:
                     return self._json(404, {"error": "会话不存在或还没有轮次"})
